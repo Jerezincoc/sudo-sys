@@ -4,6 +4,8 @@ ERP contábil, trabalhista e administrativo para escritórios de contabilidade e
 
 > **Status:** em desenvolvimento ativo. O 2.0 é um reinício do zero; o sistema anterior (Electron/TypeScript/SQLite) está preservado nas branches `backup/*`.
 
+> **Sobre a autoria:** projeto de aprendizado. O código é gerado em grande parte com agentes de IA; o autor define as regras de negócio a partir da experiência em Departamento Pessoal (CLT, eSocial) e está aprendendo C#/.NET estudando e revisando esse código.
+
 ## Por que existe
 
 Nasceu de uma lacuna dos ERPs contábeis: administrar e documentar pagamentos de profissionais que não são empregados CLT, mas ainda precisam de recibos e controles. A visão evoluiu para um produto completo de DP, sem abandonar essa flexibilidade.
