@@ -17,7 +17,8 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(user => user.Id).HasColumnName("id").ValueGeneratedNever();
         builder.Property(user => user.OfficeId).HasColumnName("office_id").IsRequired();
         builder.Property(user => user.UserName).HasColumnName("user_name").HasMaxLength(64).IsRequired();
-        builder.Property(user => user.DisplayName).HasColumnName("display_name").IsRequired();
+        builder.Property(user => user.DisplayName).HasColumnName("display_name")
+            .HasMaxLength(User.MaxDisplayNameLength).IsRequired();
         builder.Property(user => user.RoleId).HasColumnName("role_id").IsRequired();
         builder.Property(user => user.Status).HasColumnName("status").HasConversion<string>().HasMaxLength(20).IsRequired();
         builder.Property(user => user.MustChangePassword).HasColumnName("must_change_password").IsRequired();

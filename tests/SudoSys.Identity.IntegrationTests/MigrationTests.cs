@@ -141,6 +141,31 @@ public sealed class MigrationTests(PostgreSqlFixture database)
         Assert.Empty(role.Permissions);
     }
 
+    [Fact]
+    public async Task UpgradeFailsInsteadOfTruncatingALongDisplayName()
+    {
+        var connectionString = await database.CreateEmptyDatabaseAsync();
+        await using var context = CreateContext(connectionString);
+        var migrator = context.GetService<IMigrator>();
+        await migrator.MigrateAsync("UserRoleForeignKey");
+        var longName = new string('a', User.MaxDisplayNameLength + 1);
+        await ExecuteAsync(connectionString, $"""
+            INSERT INTO identity.roles (id, office_id, name, is_system, permissions)
+            VALUES ('{RoleWithPermissions}', '{Office}', 'Custom', false, '{EmptyArray}');
+            INSERT INTO identity.users (id, office_id, user_name, display_name, role_id, status,
+                must_change_password, failed_login_count, company_scope_all, company_ids)
+            VALUES ('{ScopedUser}', '{Office}', 'long', '{longName}', '{RoleWithPermissions}', 'Active',
+                true, 0, true, '{EmptyArray}');
+            """);
+
+        var exception = await Assert.ThrowsAsync<PostgresException>(() => migrator.MigrateAsync());
+
+        Assert.Equal(PostgresErrorCodes.StringDataRightTruncation, exception.SqlState);
+        Assert.Equal(longName, await ScalarAsync(connectionString, "SELECT display_name FROM identity.users"));
+    }
+
+    private const string EmptyArray = "{}";
+
     private const string ScopeRows =
         "SELECT concat_ws('|', user_id, company_id, office_id) FROM identity.user_company_scope ORDER BY 1";
 

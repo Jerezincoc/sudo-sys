@@ -67,6 +67,18 @@ public class UserTests
     }
 
     [Fact]
+    public void CreateLimitsDisplayNameToTheColumnSizeAfterTrimming()
+    {
+        // Caractere fora do plano básico conta como um, igual ao varchar do PostgreSQL.
+        var atLimit = string.Concat(Enumerable.Repeat("\U00020000", User.MaxDisplayNameLength));
+
+        Assert.Equal(atLimit, CreateUserWith("john", $"  {atLimit}  ").Value.DisplayName);
+        Assert.Equal(
+            "user.display_name.too_long",
+            CreateUserWith("john", new string('a', User.MaxDisplayNameLength + 1)).Error.Code);
+    }
+
+    [Fact]
     public void CreateRejectsLoginLongerThan64CharactersAndEmptyDisplayName()
     {
         Assert.True(CreateUserWith(new string('a', 65), "John").IsFailure);

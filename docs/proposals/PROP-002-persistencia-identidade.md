@@ -22,6 +22,8 @@ Fundação de persistência dos outros módulos, replicação, pooling avançado
 - `users` e `roles` usam o `xmin` como token de concorrência. O `UnitOfWork` descarta o que estava rastreado e lança `ConcurrencyConflictException`.
 - Perfil de sistema não é gravável por escritório; o banco exige `is_system = (office_id IS NULL)`.
 - `users.role_id` tem chave estrangeira para `roles`; o domínio recusa perfil de outro escritório.
+- `users.display_name` é limitado a 120 caracteres no domínio e no banco. A migration falha, sem alterar dados, se houver nome maior. O número é escolha técnica, revisável.
+- O nome de usuário recusa caracteres invisíveis, de controle e de formatação, além de espaços. Registros já gravados não são reavaliados.
 
 ## Limites conhecidos
 

@@ -6,6 +6,9 @@ namespace SudoSys.Identity.Domain;
 
 public sealed class User
 {
+    /// <summary>Em caracteres Unicode, a mesma contagem do <c>varchar</c> do PostgreSQL.</summary>
+    public const int MaxDisplayNameLength = 120;
+
     private User()
     {
         UserName = null!;
@@ -88,6 +91,13 @@ public sealed class User
         if (string.IsNullOrEmpty(normalizedDisplayName))
         {
             return Failure("user.display_name.empty", "Display name cannot be empty.");
+        }
+
+        if (normalizedDisplayName.EnumerateRunes().Count() > MaxDisplayNameLength)
+        {
+            return Failure(
+                "user.display_name.too_long",
+                $"Display name cannot exceed {MaxDisplayNameLength} characters.");
         }
 
         if (scope is null)
