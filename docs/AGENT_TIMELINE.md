@@ -173,3 +173,12 @@ Regras:
 - Ação/tarefa: início da fase 1, um commit por correção: (A) coleções nativas, (B) concorrência, (C) perfil de sistema, (D) perfil de outro escritório, (E) limites e pendências
 - Arquivos esperados: `src/core/Identity/*`, `tests/SudoSys.Identity.*`, `docs/proposals/PROP-002-persistencia-identidade.md`, `docs/AGENT_TIMELINE.md`
 - Próximo passo: coleções nativas, com teste vermelho antes de cada correção
+## 2026-12-23T00:29:30-03:00 — Claude — fase 1: correções da persistência da Identidade concluídas
+
+- Branch: `claude/project-thread-77gk7j-fase1`
+- Ação/tarefa: coleções como arrays nativos; concorrência por `xmin`; perfil de sistema protegido; perfil de outro escritório recusado, com FK em `users.role_id`; limites e pendências registrados na PROP-002. Nenhuma decisão [FECHADO]/[ABERTO] alterada
+- Arquivos afetados: `src/core/Identity/*` (4 migrations novas; `InitialIdentity` sem edição), `tests/SudoSys.Identity.*`, `docs/proposals/PROP-002-persistencia-identidade.md`, `docs/AGENT_TIMELINE.md`
+- Testes/validações: build Release 0 avisos/0 erros; 86 testes aprovados (46 domínio, 12 arquitetura, 28 integração); sem mudança de modelo pendente. Local com SDK 10.0.116 (`global.json` ajustado só temporariamente) e PostgreSQL 16
+- Commit: HEAD desta entrada
+- Decisões/pendências: aguardam Jeremias: perfis globais ou copiados por escritório; login por e-mail único; permissões de LOW/MEDIUM/HIGH/MASTER e sua instalação. A migration das coleções é destrutiva e exige backup (OD-006)
+- Próximo passo: revisão; a fatia 3 deve seguir as exigências de login registradas na PROP-002
