@@ -71,11 +71,12 @@ app.Use((http, next) =>
 {
     // Respostas têm dados pessoais e tokens.
     http.Response.Headers.CacheControl = "no-store";
-    http.Response.Headers.XContentTypeOptions = "nosniff";
+    WebUi.AddSecurityHeaders(http.Response.Headers);
     return next(http);
 });
 app.UseTlsOutsideLoopback();
 app.UseCsrfProtection(builder.Configuration.GetSection("SudoSys:AllowedOrigins").Get<string[]>() ?? []);
+app.UseWebUiFiles();
 app.UseRouting();
 app.UseRateLimiter();
 app.UseAuthentication();
@@ -85,6 +86,7 @@ app.MapHealthChecks("/health").AllowAnonymous();
 app.MapSetup();
 app.MapAuth();
 app.MapRegistry();
+app.MapWebUiFallback();
 
 await app.RunAsync();
 return 0;
