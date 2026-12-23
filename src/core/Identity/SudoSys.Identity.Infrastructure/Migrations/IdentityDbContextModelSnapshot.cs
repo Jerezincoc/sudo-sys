@@ -73,6 +73,45 @@ namespace SudoSys.Identity.Infrastructure.Migrations
                     b.ToTable("access_events", "identity");
                 });
 
+            modelBuilder.Entity("SudoSys.Identity.Domain.Office", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("MasterRoleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("master_role_id");
+
+                    b.Property<Guid>("MasterUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("master_user_id");
+
+                    b.Property<string>("RecoveryCodeHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("recovery_code_hash");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MasterRoleId");
+
+                    b.HasIndex("Id", "MasterUserId");
+
+                    b.ToTable("offices", "identity");
+                });
+
             modelBuilder.Entity("SudoSys.Identity.Domain.RefreshToken", b =>
                 {
                     b.Property<Guid>("Id")
@@ -301,6 +340,22 @@ namespace SudoSys.Identity.Infrastructure.Migrations
                         .HasForeignKey("OfficeId", "UserId")
                         .HasPrincipalKey("OfficeId", "Id")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("SudoSys.Identity.Domain.Office", b =>
+                {
+                    b.HasOne("SudoSys.Identity.Domain.Role", null)
+                        .WithMany()
+                        .HasForeignKey("MasterRoleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SudoSys.Identity.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("Id", "MasterUserId")
+                        .HasPrincipalKey("OfficeId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("SudoSys.Identity.Domain.RefreshToken", b =>

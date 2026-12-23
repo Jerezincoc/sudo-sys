@@ -40,7 +40,7 @@ public class PermissionTests
     [Fact]
     public void CatalogContainsOnlyValidUniquePermissions()
     {
-        Assert.Equal(6, PermissionCatalog.All.Count);
+        Assert.Equal(12, PermissionCatalog.All.Count);
         Assert.Equal(PermissionCatalog.All.Count, PermissionCatalog.All.Distinct().Count());
         Assert.All(PermissionCatalog.All, permission => Assert.True(Permission.Create(permission.Value).IsSuccess));
     }

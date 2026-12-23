@@ -96,6 +96,11 @@ public sealed class User
             return Failure("user.display_name.empty", "Display name cannot be empty.");
         }
 
+        if (normalizedDisplayName.Any(char.IsControl))
+        {
+            return Failure("user.display_name.invalid", "Display name cannot contain control characters.");
+        }
+
         if (normalizedDisplayName.EnumerateRunes().Count() > MaxDisplayNameLength)
         {
             return Failure(

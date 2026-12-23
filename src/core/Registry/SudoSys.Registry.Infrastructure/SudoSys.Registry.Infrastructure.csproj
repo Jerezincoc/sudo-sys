@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <!-- Explícito para os consumidores: o Design é PrivateAssets e o Npgsql aceita um EF Core mais antigo que o usado na compilação (CS1705). -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.16" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
+    <!-- Versões mínimas corrigidas: o pacote de design do EF traz estas dependências 9.0.0 com vulnerabilidades conhecidas (NU1902/NU1903). -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
+    <PackageReference Include="System.Security.Cryptography.Xml" Version="10.0.16" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SudoSys.Registry.Application\SudoSys.Registry.Application.csproj" />
+    <ProjectReference Include="..\SudoSys.Registry.Domain\SudoSys.Registry.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

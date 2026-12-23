@@ -21,6 +21,9 @@ public sealed record AuthenticationOptions
         init => _sessionAbsoluteLifetime = Positive(value);
     }
 
+    /// <summary>Teto para que uma senha enorme não vire custo de hash.</summary>
+    public int MaximumPasswordLength { get; init; } = 1024;
+
     public LockoutPolicy Lockout { get; init; } = new();
 
     /// <summary>PROVISÓRIO (PROP-003): só tamanho mínimo, sem regra de composição.</summary>

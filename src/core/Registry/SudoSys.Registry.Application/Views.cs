@@ -1,0 +1,60 @@
+using SudoSys.SharedKernel;
+
+namespace SudoSys.Registry.Application;
+
+/// <summary>Empresas que quem pede alcança; nulo em <see cref="Only"/> significa todas as do Escritório.</summary>
+public sealed record CompanyAccess(IReadOnlySet<CompanyId>? Only)
+{
+    public static CompanyAccess All { get; } = new((IReadOnlySet<CompanyId>?)null);
+
+    public bool Allows(CompanyId id) => Only is null || Only.Contains(id);
+}
+
+public sealed record Page<T>(IReadOnlyList<T> Items, int Total, int PageNumber, int PageSize);
+
+public sealed record CompanyView(Guid Id, string LegalName, string Cnpj, string Version);
+
+public sealed record EmployeeView(
+    Guid Id,
+    Guid CompanyId,
+    Guid PersonId,
+    string Name,
+    string Cpf,
+    DateOnly AdmissionDate,
+    decimal BaseSalary,
+    string JobTitle,
+    string Version);
+
+public sealed record CompanyData(string? LegalName, string? Cnpj);
+
+public sealed record EmployeeData(
+    string? Name, string? Cpf, DateOnly AdmissionDate, decimal BaseSalary, string? JobTitle);
+
+public static class RegistryErrors
+{
+    public static Error CompanyNotFound { get; } = new("company.not_found", "Company not found.");
+
+    public static Error EmployeeNotFound { get; } = new("employee.not_found", "Employee not found.");
+
+    public static Error CnpjInUse { get; } = new("company.cnpj_in_use", "Another company already has this CNPJ.");
+
+    public static Error CpfInUse { get; } = new("person.cpf_in_use", "Another person already has this CPF.");
+
+    public static Error NameMismatch { get; } =
+        new("person.name_mismatch", "This CPF is registered with another name.");
+
+    public static Error EmployeeExists { get; } =
+        new("employee.already_exists", "This person already has this admission at this company.");
+
+    public static Error Conflict { get; } =
+        new("registry.version_conflict", "The record was changed by another operation; reload and try again.");
+
+    public static Error ScopeForbidden { get; } =
+        new("registry.scope_forbidden", "Your company scope does not allow this operation.");
+
+    /// <summary>Recusa sem motivo: o registro que impede a gravação está fora do alcance de quem pede.</summary>
+    public static Error Refused { get; } = new("registry.refused", "The data could not be saved.");
+
+    public static Error InvalidPage { get; } =
+        new("registry.page.invalid", "Page must be at least 1 and page size between 1 and 200.");
+}

@@ -11,6 +11,15 @@ public static class PermissionCatalog
     public static Permission IdentityRolesView { get; } = Create("identity.roles.view");
     public static Permission IdentityRolesManage { get; } = Create("identity.roles.manage");
 
+    // Dívida (PROP-005): o Cadastro deveria declarar as suas em Contracts e a API juntar, mas o
+    // catálogo é estático e o Role valida contra ele.
+    public static Permission RegistryCompaniesView { get; } = Create("registry.companies.view");
+    public static Permission RegistryCompaniesCreate { get; } = Create("registry.companies.create");
+    public static Permission RegistryCompaniesEdit { get; } = Create("registry.companies.edit");
+    public static Permission RegistryEmployeesView { get; } = Create("registry.employees.view");
+    public static Permission RegistryEmployeesCreate { get; } = Create("registry.employees.create");
+    public static Permission RegistryEmployeesEdit { get; } = Create("registry.employees.edit");
+
     public static IReadOnlySet<Permission> All { get; } = new[]
     {
         IdentityUsersView,
@@ -18,7 +27,13 @@ public static class PermissionCatalog
         IdentityUsersEdit,
         IdentityUsersDeactivate,
         IdentityRolesView,
-        IdentityRolesManage
+        IdentityRolesManage,
+        RegistryCompaniesView,
+        RegistryCompaniesCreate,
+        RegistryCompaniesEdit,
+        RegistryEmployeesView,
+        RegistryEmployeesCreate,
+        RegistryEmployeesEdit
     }.ToFrozenSet();
 
     public static bool Contains(Permission permission) => All.Contains(permission);

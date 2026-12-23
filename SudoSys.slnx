@@ -15,11 +15,18 @@
   <Folder Name="/src/core/Payroll/">
     <Project Path="src/core/Payroll/SudoSys.Payroll.Domain/SudoSys.Payroll.Domain.csproj" />
   </Folder>
+  <Folder Name="/src/core/Registry/">
+    <Project Path="src/core/Registry/SudoSys.Registry.Application/SudoSys.Registry.Application.csproj" />
+    <Project Path="src/core/Registry/SudoSys.Registry.Domain/SudoSys.Registry.Domain.csproj" />
+    <Project Path="src/core/Registry/SudoSys.Registry.Infrastructure/SudoSys.Registry.Infrastructure.csproj" />
+  </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/SudoSys.Api.IntegrationTests/SudoSys.Api.IntegrationTests.csproj" />
     <Project Path="tests/SudoSys.ArchitectureTests/SudoSys.ArchitectureTests.csproj" />
     <Project Path="tests/SudoSys.Identity.Domain.Tests/SudoSys.Identity.Domain.Tests.csproj" />
     <Project Path="tests/SudoSys.Identity.IntegrationTests/SudoSys.Identity.IntegrationTests.csproj" />
     <Project Path="tests/SudoSys.Payroll.Domain.Tests/SudoSys.Payroll.Domain.Tests.csproj" />
+    <Project Path="tests/SudoSys.Registry.Domain.Tests/SudoSys.Registry.Domain.Tests.csproj" />
     <Project Path="tests/SudoSys.SharedKernel.Tests/SudoSys.SharedKernel.Tests.csproj" />
   </Folder>
 </Solution>

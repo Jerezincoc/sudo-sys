@@ -1,7 +1,95 @@
-﻿var builder = WebApplication.CreateBuilder(args);
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.IdentityModel.Tokens;
+using SudoSys.Api;
+using SudoSys.Api.Commands;
+using SudoSys.Api.Endpoints;
+using SudoSys.Api.Security;
+using SudoSys.Identity.Infrastructure;
+using SudoSys.Registry.Infrastructure;
+using SudoSys.SharedKernel;
+
+// Verbos de linha de comando; o resto dos argumentos é configuração.
+var command = args.FirstOrDefault() is "migrate" or RecoverPasswordCommand.Name ? args[0] : null;
+var builder = WebApplication.CreateBuilder(command is null ? args : args[1..]);
+
+var connectionString = builder.Configuration.GetConnectionString("SudoSys")
+    ?? throw new InvalidOperationException("Set the ConnectionStrings__SudoSys environment variable.");
+
+// Só localhost por padrão (OD-007).
+if (string.IsNullOrWhiteSpace(builder.Configuration["urls"]))
+{
+    builder.WebHost.UseUrls("http://localhost:5140");
+}
+
+builder.WebHost.ConfigureKestrel(kestrel => kestrel.Limits.MaxRequestBodySize = 64 * 1024);
+
 builder.Services.AddHealthChecks();
+builder.Services.AddProblemDetails();
+builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ITenantContext, HttpTenantContext>();
+builder.Services.AddIdentityPersistence(connectionString).AddIdentityAuthentication();
+builder.Services.AddRegistry(connectionString);
+builder.Services.AddSudoRateLimits(builder.Configuration);
+builder.Services.AddSingleton(services => new SymmetricSecurityKey(SigningKey.Load(
+    Environment.GetEnvironmentVariable(SigningKey.Variable),
+    () => services.GetRequiredService<IConfiguration>()["SudoSys:DataDirectory"] is { } custom
+        ? SigningKey.CustomDirectory(
+            custom, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), OperatingSystem.IsWindows())
+        : SigningKey.DefaultDirectory())));
+builder.Services.AddSingleton<AccessTokens>();
+builder.Services.AddSingleton<SetupCode>();
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
+builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+    .Configure<AccessTokens>((options, tokens) => tokens.Configure(options));
+// Falha fechada: rota sem regra própria exige autenticação.
+builder.Services.AddAuthorizationBuilder()
+    .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
 
 var app = builder.Build();
-app.MapHealthChecks("/health");
 
-app.Run();
+if (command == "migrate")
+{
+    await DatabaseMigrator.MigrateAsync(app.Services);
+    Console.WriteLine("Banco atualizado.");
+    return 0;
+}
+
+if (command == RecoverPasswordCommand.Name)
+{
+    return await RecoverPasswordCommand.RunAsync(app.Services);
+}
+
+// Chave curta ou ilegível impede subir, em vez de falhar no primeiro login.
+app.Services.GetRequiredService<SymmetricSecurityKey>();
+
+if (app.Environment.IsDevelopment())
+{
+    await DatabaseMigrator.MigrateAsync(app.Services);
+}
+
+app.UseExceptionHandler(errors => errors.Run(http =>
+    Problems.Write(http, StatusCodes.Status500InternalServerError, "internal_error")));
+app.Use((http, next) =>
+{
+    // Respostas têm dados pessoais e tokens.
+    http.Response.Headers.CacheControl = "no-store";
+    http.Response.Headers.XContentTypeOptions = "nosniff";
+    return next(http);
+});
+app.UseTlsOutsideLoopback();
+app.UseCsrfProtection(builder.Configuration.GetSection("SudoSys:AllowedOrigins").Get<string[]>() ?? []);
+app.UseRouting();
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapHealthChecks("/health").AllowAnonymous();
+app.MapSetup();
+app.MapAuth();
+app.MapRegistry();
+
+await SetupCode.AnnounceIfNeededAsync(app.Services, Console.Out);
+await app.RunAsync();
+return 0;

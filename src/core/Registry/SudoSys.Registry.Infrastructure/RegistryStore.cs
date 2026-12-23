@@ -1,0 +1,139 @@
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using SudoSys.Registry.Application;
+using SudoSys.Registry.Domain;
+using SudoSys.SharedKernel;
+
+namespace SudoSys.Registry.Infrastructure;
+
+internal sealed class RegistryStore(RegistryDbContext context) : IRegistryStore
+{
+    public OfficeId OfficeId => context.RequiredOfficeId;
+
+    public async Task<(IReadOnlyList<Company> Items, int Total)> ListCompaniesAsync(
+        CompanyAccess access, int skip, int take, CancellationToken cancellationToken)
+    {
+        var query = context.Set<Company>().AsQueryable();
+        if (access.Only is not null)
+        {
+            var allowed = access.Only.ToList();
+            query = query.Where(company => allowed.Contains(company.Id));
+        }
+
+        var total = await query.CountAsync(cancellationToken);
+        var items = await query.OrderBy(company => company.LegalName).ThenBy(company => company.Id)
+            .Skip(skip).Take(take).ToListAsync(cancellationToken);
+        return (items, total);
+    }
+
+    public async Task<(IReadOnlyList<(Employment Employment, Person Person)> Items, int Total)> ListEmploymentsAsync(
+        CompanyAccess access, CompanyId? companyId, int skip, int take, CancellationToken cancellationToken)
+    {
+        var query = context.Set<Employment>().AsQueryable();
+        if (access.Only is not null)
+        {
+            var allowed = access.Only.ToList();
+            query = query.Where(employment => allowed.Contains(employment.CompanyId));
+        }
+
+        if (companyId is { } filter)
+        {
+            query = query.Where(employment => employment.CompanyId == filter);
+        }
+
+        var total = await query.CountAsync(cancellationToken);
+        var rows = await query
+            .Join(context.Set<Person>(), employment => employment.PersonId, person => person.Id,
+                (employment, person) => new { employment, person })
+            .OrderBy(row => row.person.Name).ThenBy(row => row.employment.Id)
+            .Skip(skip).Take(take).ToListAsync(cancellationToken);
+        return ([.. rows.Select(row => (row.employment, row.person))], total);
+    }
+
+    public Task<Company?> FindCompanyAsync(CompanyId id, CancellationToken cancellationToken) =>
+        context.Set<Company>().SingleOrDefaultAsync(company => company.Id == id, cancellationToken);
+
+    public async Task<(Employment Employment, Person Person)?> FindEmploymentAsync(
+        EmploymentId id, CancellationToken cancellationToken)
+    {
+        var employment = await context.Set<Employment>()
+            .SingleOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
+        if (employment is null)
+        {
+            return null;
+        }
+
+        var person = await context.Set<Person>()
+            .SingleAsync(candidate => candidate.Id == employment.PersonId, cancellationToken);
+        return (employment, person);
+    }
+
+    public Task<Person?> FindPersonByCpfAsync(Cpf cpf, CancellationToken cancellationToken) =>
+        context.Set<Person>().SingleOrDefaultAsync(person => person.Cpf == cpf, cancellationToken);
+
+    public async Task<CompanyId?> FindCompanyIdByCnpjAsync(Cnpj cnpj, CancellationToken cancellationToken) =>
+        (await context.Set<Company>().AsNoTracking()
+            .SingleOrDefaultAsync(company => company.Cnpj == cnpj, cancellationToken))?.Id;
+
+    public async Task<bool> IsEmployedWithinAsync(
+        PersonId id, CompanyAccess access, CancellationToken cancellationToken)
+    {
+        var query = context.Set<Employment>().Where(employment => employment.PersonId == id);
+        if (access.Only is not null)
+        {
+            var allowed = access.Only.ToList();
+            query = query.Where(employment => allowed.Contains(employment.CompanyId));
+        }
+
+        return await query.AnyAsync(cancellationToken);
+    }
+
+    public async Task<bool> IsEmployedOutsideAsync(
+        PersonId id, CompanyAccess access, CancellationToken cancellationToken)
+    {
+        if (access.Only is null)
+        {
+            return false;
+        }
+
+        var allowed = access.Only.ToList();
+        return await context.Set<Employment>().AnyAsync(
+            employment => employment.PersonId == id && !allowed.Contains(employment.CompanyId), cancellationToken);
+    }
+
+    public void Add(Company company) => context.Add(company);
+
+    public void Add(Person person) => context.Add(person);
+
+    public void Add(Employment employment) => context.Add(employment);
+
+    public uint VersionOf(object entity) => (uint)context.Entry(entity).Property("Version").CurrentValue!;
+
+    public async Task<SaveOutcome> SaveAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+            return SaveOutcome.Saved;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            context.ChangeTracker.Clear();
+            return SaveOutcome.Conflict;
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: Indexes.Cnpj or Indexes.Cpf or Indexes.Employment
+        } postgres)
+        {
+            context.ChangeTracker.Clear();
+            return postgres.ConstraintName switch
+            {
+                Indexes.Cnpj => SaveOutcome.DuplicateCnpj,
+                Indexes.Cpf => SaveOutcome.DuplicateCpf,
+                _ => SaveOutcome.DuplicateEmployment
+            };
+        }
+    }
+}

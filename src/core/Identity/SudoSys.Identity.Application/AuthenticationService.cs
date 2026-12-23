@@ -164,11 +164,9 @@ public sealed class AuthenticationService(
             return Task.FromResult(denied);
         }
 
-        if (newPassword is null || newPassword.EnumerateRunes().Count() < options.MinimumPasswordLength)
+        if (PasswordRules.Check(newPassword, options) is { } invalid)
         {
-            return Task.FromResult(Result.Failure(new Error(
-                "auth.password_too_short",
-                $"Password must have at least {options.MinimumPasswordLength} characters.")));
+            return Task.FromResult(Result.Failure(invalid));
         }
 
         if (string.Equals(newPassword, currentPassword, StringComparison.Ordinal))
