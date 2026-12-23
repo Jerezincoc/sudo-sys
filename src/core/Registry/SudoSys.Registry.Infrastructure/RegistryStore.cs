@@ -71,6 +71,23 @@ internal sealed class RegistryStore(RegistryDbContext context) : IRegistryStore
     public Task<Person?> FindPersonByCpfAsync(Cpf cpf, CancellationToken cancellationToken) =>
         context.Set<Person>().SingleOrDefaultAsync(person => person.Cpf == cpf, cancellationToken);
 
+    public async Task<CompanyId?> FindCompanyIdByCnpjAsync(Cnpj cnpj, CancellationToken cancellationToken) =>
+        (await context.Set<Company>().AsNoTracking()
+            .SingleOrDefaultAsync(company => company.Cnpj == cnpj, cancellationToken))?.Id;
+
+    public async Task<bool> IsEmployedWithinAsync(
+        PersonId id, CompanyAccess access, CancellationToken cancellationToken)
+    {
+        var query = context.Set<Employment>().Where(employment => employment.PersonId == id);
+        if (access.Only is not null)
+        {
+            var allowed = access.Only.ToList();
+            query = query.Where(employment => allowed.Contains(employment.CompanyId));
+        }
+
+        return await query.AnyAsync(cancellationToken);
+    }
+
     public async Task<bool> IsEmployedOutsideAsync(
         PersonId id, CompanyAccess access, CancellationToken cancellationToken)
     {
