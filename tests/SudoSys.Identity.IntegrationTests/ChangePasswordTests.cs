@@ -122,9 +122,9 @@ public sealed class ChangePasswordTests(PostgreSqlFixture database)
         Assert.Empty(await auth.SessionsAsync());
     }
 
-    // O gancho roda na gravação da troca, portanto depois de as sessões terem sido listadas.
+    // O gancho roda na gravação da troca, portanto depois de o usuário ter sido lido.
     [Fact]
-    public async Task SessionOpenedBetweenListingAndSaveIsRevokedToo()
+    public async Task SessionOpenedBetweenReadAndSaveIsRevokedToo()
     {
         var gate = new SwitchableSaveInterceptor();
         var auth = new AuthenticationHarness(database, gate);
@@ -139,7 +139,7 @@ public sealed class ChangePasswordTests(PostgreSqlFixture database)
     }
 
     [Fact]
-    public async Task TokenRotatedBetweenListingAndSaveIsRevokedToo()
+    public async Task TokenRotatedBetweenReadAndSaveIsRevokedToo()
     {
         var gate = new SwitchableSaveInterceptor();
         var auth = new AuthenticationHarness(database, gate);
@@ -152,6 +152,60 @@ public sealed class ChangePasswordTests(PostgreSqlFixture database)
 
         Assert.Equal(SessionRevocationReason.PasswordChanged, Assert.Single(await auth.SessionsAsync()).RevokeReason);
         Assert.True((await auth.RefreshAsync(rotated!.RefreshToken)).IsFailure);
+    }
+
+    [Fact]
+    public async Task RotationInEveryAttemptCannotBlockTheChange()
+    {
+        var gate = new SwitchableSaveInterceptor();
+        var auth = new AuthenticationHarness(database, gate);
+        var user = await auth.AddUserAsync();
+        var latest = (await auth.LoginAsync(user.Id)).Value.Tokens!;
+        async Task RotateAsync()
+        {
+            latest = (await auth.RefreshAsync(latest.RefreshToken)).Value;
+            gate.BeforeNextSave = RotateAsync;
+        }
+
+        gate.BeforeNextSave = RotateAsync;
+
+        var result = await auth.ChangePasswordAsync(user.Id, NewPassword);
+
+        gate.BeforeNextSave = null;
+        Assert.True(result.IsSuccess);
+        Assert.Equal(SessionRevocationReason.PasswordChanged, Assert.Single(await auth.SessionsAsync()).RevokeReason);
+        Assert.True((await auth.RefreshAsync(latest.RefreshToken)).IsFailure);
+    }
+
+    [Fact]
+    public async Task LockBetweenReadAndSaveDeniesTheChangeAndKeepsSessions()
+    {
+        var gate = new SwitchableSaveInterceptor();
+        var auth = new AuthenticationHarness(database, gate);
+        var user = await auth.AddUserAsync();
+        await auth.LoginAsync(user.Id);
+        gate.BeforeNextSave = () => auth.ChangeUserAsync(user.Id, loaded =>
+            loaded.RegisterFailedLogin(auth.Time.Now, new LockoutPolicy(1)));
+
+        var result = await auth.ChangePasswordAsync(user.Id, NewPassword);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(user.PasswordHash, (await auth.UserAsync(user.Id)).PasswordHash);
+        Assert.Null(Assert.Single(await auth.SessionsAsync()).RevokedAt);
+    }
+
+    [Fact]
+    public async Task FailureToRevokeSessionsUndoesTheNewPassword()
+    {
+        var auth = new AuthenticationHarness(database, new FailingSessionUpdateInterceptor());
+        var user = await auth.AddUserAsync();
+        await auth.LoginAsync(user.Id);
+
+        await Assert.ThrowsAnyAsync<Exception>(() => auth.ChangePasswordAsync(user.Id, NewPassword));
+
+        Assert.Equal(user.PasswordHash, (await auth.UserAsync(user.Id)).PasswordHash);
+        Assert.Null(Assert.Single(await auth.SessionsAsync()).RevokedAt);
+        Assert.DoesNotContain(await auth.EventsAsync(), access => access.Type == AccessEventType.PasswordChanged);
     }
 
     [Fact]

@@ -195,16 +195,12 @@ public sealed class AuthenticationService(
                 return denied;
             }
 
-            // A versão do usuário, gravada junto, denuncia sessão aberta depois desta leitura.
             var now = time.GetUtcNow();
-            foreach (var session in await store.ListUnrevokedSessionsAsync(user.Id, cancellationToken))
-            {
-                session.Revoke(now, SessionRevocationReason.PasswordChanged);
-            }
-
             store.Add(AccessEvent.Record(
                 officeId, now, AccessEventType.PasswordChanged, correlationId, user.Id, user.Id));
-            await store.SaveChangesAsync(cancellationToken);
+            // O usuário é gravado antes: login em curso espera por ele e falha pela versão.
+            await store.SaveRevokingSessionsAsync(
+                user.Id, SessionRevocationReason.PasswordChanged, now, cancellationToken);
             return Result.Success();
         });
     }

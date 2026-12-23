@@ -20,8 +20,6 @@ public interface IAuthenticationStore : IAsyncDisposable
 
     Task<RefreshToken?> FindRefreshTokenAsync(string tokenHash, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<Session>> ListUnrevokedSessionsAsync(UserId userId, CancellationToken cancellationToken);
-
     void Add(Session session);
 
     void Add(RefreshToken token);
@@ -42,6 +40,16 @@ public interface IAuthenticationStore : IAsyncDisposable
         SessionRevocationReason reason,
         DateTimeOffset now,
         AccessEvent accessEvent,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Como <see cref="SaveChangesAsync"/> e, na mesma transação e depois dele, revoga as sessões do
+    /// usuário sem depender de versão lida.
+    /// </summary>
+    Task SaveRevokingSessionsAsync(
+        UserId userId,
+        SessionRevocationReason reason,
+        DateTimeOffset now,
         CancellationToken cancellationToken);
 
     /// <summary>Grava tudo numa transação; lança <see cref="ConcurrencyConflictException"/>.</summary>

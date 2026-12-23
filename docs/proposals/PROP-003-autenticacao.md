@@ -19,7 +19,7 @@
 - Padrões (`AuthenticationOptions`): 5 falhas, 15 min de bloqueio, 8 h de inatividade, 30 dias absolutos. No instante exato do limite a sessão já expirou e o bloqueio já acabou.
 - Bloqueio por falhas não derruba sessões abertas.
 - Concorrência: cada tentativa abre um contexto novo, preso ao escritório; há `MaxFailedAttempts + 1` tentativas e, esgotadas, a operação é negada. O login força o `UPDATE` do usuário, o refresh força o da sessão, e `refresh_tokens.consumed_at` é token de concorrência.
-- Revogação por logout, reuso ou usuário inelegível não usa concorrência otimista: `UPDATE ... WHERE revoked_at IS NULL` na mesma transação do evento. Sessão já revogada não gera novo evento.
+- Revogação por logout, reuso ou usuário inelegível não usa concorrência otimista: `UPDATE ... WHERE revoked_at IS NULL` na mesma transação do evento. Sessão já revogada não gera novo evento. A troca de senha grava o usuário e depois, na mesma transação, revoga as sessões do mesmo modo, então rotações concorrentes não a impedem.
 - Cancelamento: contagem de falha e revogação usam token próprio, de 5 s, e não o de quem chamou. Isso vale também para as releituras feitas depois de uma senha recusada ou de um conflito no refresh.
 - `access_events`: tipo, usuário, autor, sessão, correlação (`Guid`) e instante em UTC. Sem IP, user-agent nem login digitado. A guarda do `SaveChanges` recusa alterar ou apagar.
 - Senha inicial: `User.SetInitialPassword` só define a primeira senha e mantém a troca obrigatória. Ainda não há caso de uso que a chame.
@@ -30,7 +30,6 @@
 - **Sem limite por origem.** Quem conhece o par (escritório, usuário) consegue bloquear a conta, e tentativas com ids aleatórios geram eventos sem limite.
 - **A trilha só é protegida na aplicação.** SQL direto ou `ExecuteUpdate`/`ExecuteDelete` passam pela guarda; falta restrição no banco (permissões ou gatilho).
 - **Desativação concorrente com um refresh** pode deixar sair um token; o refresh seguinte revoga. O futuro caso de uso de desativar (e o de redefinir senha) deve revogar as sessões na mesma gravação, senão reativar o usuário revive as sessões que ninguém renovou.
-- **Rotação contínua por um token roubado** pode esgotar as tentativas de uma troca de senha simultânea, que então é negada e precisa ser repetida.
 - **Tempo de resposta:** o hash é sempre verificado, mas os caminhos fazem quantidades diferentes de acesso ao banco.
 - Hash que o Identity marca como desatualizado é aceito e não é regravado. A senha não passa por normalização Unicode.
 - Não há limpeza de sessões e tokens antigos.

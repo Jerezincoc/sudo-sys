@@ -252,3 +252,13 @@ internal sealed class AfterSessionReadInterceptor : DbCommandInterceptor
         return result;
     }
 }
+
+internal sealed class FailingSessionUpdateInterceptor : DbCommandInterceptor
+{
+    public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+        DbCommand command, CommandEventData eventData, InterceptionResult<int> result,
+        CancellationToken cancellationToken = default) =>
+        command.CommandText.Contains("UPDATE identity.sessions", StringComparison.Ordinal)
+            ? throw new InvalidOperationException("banco indisponível")
+            : ValueTask.FromResult(result);
+}

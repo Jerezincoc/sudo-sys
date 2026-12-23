@@ -224,3 +224,12 @@ Regras:
 - Commit: HEAD desta entrada
 - Decisões/pendências: nenhuma nova; PROP-003 §3 segue aberta
 - Próximo passo: revisão
+## 2026-12-23T01:00:40-03:00 — Claude — autenticação: rotação não impede a troca de senha
+
+- Branch: `claude/project-thread-77gk7j-auth`
+- Ação/tarefa: a troca de senha revoga as sessões por `UPDATE` direto, depois de gravar o usuário, na mesma transação
+- Arquivos afetados: `src/core/Identity/*` (Application e Infrastructure), testes de integração, `PROP-003`, `AGENT_TIMELINE.md`
+- Testes/validações: build Release 0 avisos/0 erros; 211 testes aprovados (75 domínio, 30 SharedKernel, 14 arquitetura, 92 integração)
+- Commit: HEAD desta entrada
+- Decisões/pendências: nenhuma nova
+- Próximo passo: revisão
