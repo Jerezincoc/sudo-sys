@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  # Sem filtro de base: PRs empilhados também precisam ser verificados.
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          # Credencial descartável: o banco só existe durante o job.
+          POSTGRES_PASSWORD: ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      # Sem Database: os testes criam e removem o próprio banco.
+      SUDOSYS_TEST_PG: Host=localhost;Port=5432;Username=postgres;Password=ci-only
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore SudoSys.slnx
+
+      - name: Build
+        run: dotnet build SudoSys.slnx -c Release --no-restore
+
+      - name: Test
+        run: dotnet test SudoSys.slnx -c Release --no-build

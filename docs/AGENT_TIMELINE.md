@@ -152,3 +152,9 @@ Regras:
 - Commit: HEAD desta entrada
 - Decisões/pendências: falha Schannel do NuGet no ambiente de Jeremias; perfis de sistema LOW/MEDIUM/HIGH/MASTER e regra do último MASTER seguem pendentes; `IdentityDbContextFactory` usa um Escritório fixo apenas em design-time
 - Próximo passo: fatia 3 (autenticação: ASP.NET Core Identity, login, refresh, auditoria)
+## 2026-12-23T00:19:52-03:00 — Claude — fase 0: início
+
+- Branch: `claude/project-thread-77gk7j`
+- Ação/tarefa: início da fase 0 (CI, pacotes, README e correção de documentos vencidos), sem alterar decisão [FECHADO]/[ABERTO]
+- Arquivos esperados: `.github/workflows/ci.yml`, `.csproj` da Infrastructure da Identidade, `README.md`, `docs/HANDOFF_SUDO_SYS_2.md`, `docs/WORKSTREAMS.md`, `docs/PRODUCT_DECISIONS.md`, `docs/ENVIRONMENT.md`, `docs/AGENT_TIMELINE.md`
+- Próximo passo: adicionar o CI
