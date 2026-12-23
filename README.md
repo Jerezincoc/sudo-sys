@@ -28,11 +28,11 @@ Alvo aprovado; o que já existe está em [Estado atual](#estado-atual).
 
 ## Estado atual
 
-O projeto está no começo: **ainda não é utilizável no dia a dia** e não tem interface.
+O projeto está no começo: **ainda não é utilizável no dia a dia**.
 
-- **Pronto:** primeiro acesso (um escritório e o usuário MASTER), login com usuário e senha, sessão com refresh, troca e recuperação de senha, cadastro mínimo de empresas e empregados, tudo pela API, com PostgreSQL ([PROP-005](docs/proposals/PROP-005-backend-fase2.md)).
+- **Pronto:** primeiro acesso (um escritório e o usuário MASTER), login com usuário e senha, sessão com refresh, troca e recuperação de senha, cadastro mínimo de empresas e empregados, na tela e pela API, com PostgreSQL ([PROP-005](docs/proposals/PROP-005-backend-fase2.md)).
 - **Só no domínio:** cálculo de um salário mensal, ainda não conferido ([PROP-004](docs/proposals/PROP-004-calculo-mensal.md)).
-- **Ainda não existe:** interface, shell desktop, folha utilizável, gestão de usuários, férias, 13º, rescisão e as demais rotinas.
+- **Ainda não existe:** shell desktop, folha utilizável, gestão de usuários, férias, 13º, rescisão e as demais rotinas.
 - **Testes:** domínio, integração com PostgreSQL, API e arquitetura, executados no GitHub Actions.
 
 As decisões em aberto estão em [`docs/OPEN_DECISIONS.md`](docs/OPEN_DECISIONS.md).
@@ -43,19 +43,41 @@ As decisões em aberto estão em [`docs/OPEN_DECISIONS.md`](docs/OPEN_DECISIONS.
 |---|---|
 | `src/core` | Módulos .NET (cada um em `Domain`, `Application`, `Infrastructure` e `Contracts`) e `SharedKernel` |
 | `src/api` | Host ASP.NET Core (REST; SignalR planejado) |
-| `src/ui` | React + TypeScript (planejado) |
+| `src/ui` | Tela em React + TypeScript (Vite), servida pela própria API |
 | `src/desktop` | Shell Tauri (planejado) |
-| `tests` | Unitários, arquitetura e integração (contrato, E2E e golden planejados) |
-| `tools` | Scripts de ambiente e CI (ainda sem scripts) |
+| `tests` | Unitários, arquitetura e integração (contrato e golden planejados); os testes da tela ficam em `src/ui` |
+| `tools` | `subir.sh` e `subir.ps1`: sobem tudo com um comando |
 | `docs` | Fonte de verdade do 2.0 |
 
 O código legado não faz parte desta árvore; está preservado na tag `v1.0-legacy`.
 
 ## Como rodar
 
-Pré-requisitos: .NET SDK na versão de `global.json` e PostgreSQL (baseline 18) com um usuário que possa criar bancos. Node e pnpm só serão necessários quando existir a interface. Detalhes em [`docs/ENVIRONMENT.md`](docs/ENVIRONMENT.md).
+Pré-requisitos: .NET SDK na versão de `global.json` e PostgreSQL (baseline 18) com um usuário que possa criar bancos, Node na versão de `.node-version` e pnpm (a versão é a de `src/ui/package.json`). Detalhes em [`docs/ENVIRONMENT.md`](docs/ENVIRONMENT.md).
 
-A conexão vem da variável `ConnectionStrings__SudoSys` (nunca de arquivo versionado). Crie o banco vazio, aplique as migrations e suba a API:
+A conexão vem da variável `ConnectionStrings__SudoSys` (nunca de arquivo versionado).
+
+### Tudo com um comando
+
+Compila a tela e a API em `.artifacts/app`, atualiza o banco (cria se não existir) e sobe em http://localhost:5140. **Deixe o terminal aberto:** é nele que aparece o código de primeiro acesso. Ctrl+C encerra.
+
+```bash
+# bash
+export ConnectionStrings__SudoSys="Host=localhost;Port=5432;Database=sudosys;Username=postgres;Password=<sua-senha>"
+./tools/subir.sh
+```
+
+```powershell
+# PowerShell
+$env:ConnectionStrings__SudoSys = "Host=localhost;Port=5432;Database=sudosys;Username=postgres;Password=<sua-senha>"
+.\tools\subir.ps1
+```
+
+Se o Windows bloquear o script, rode `powershell -ExecutionPolicy Bypass -File tools\subir.ps1`.
+
+### Desenvolvimento
+
+Aplique as migrations e suba a API:
 
 ```bash
 # bash
@@ -73,6 +95,8 @@ dotnet run --project src/api/SudoSys.Api
 ```
 
 O `dotnet run` usa o perfil `Development` do `launchSettings.json`, que também aplica as migrations ao subir; fora dele, só o `migrate`.
+
+Para mexer na tela, com a API no ar, rode em outro terminal `pnpm install` e `pnpm --filter @sudosys/ui dev` (http://localhost:5173, com proxy para a API).
 
 **Primeiro acesso** (só da própria máquina, uma única vez). Enquanto não há escritório, a API imprime no console um **código de primeiro acesso**, que muda a cada reinício. Use a tela, ou o `curl` abaixo, que lê o corpo da entrada padrão para a senha não ficar no histórico nem na lista de processos:
 
@@ -107,6 +131,8 @@ dotnet test SudoSys.slnx
 $env:SUDOSYS_TEST_PG = "Host=localhost;Port=5432;Username=postgres;Password=<sua-senha>"
 dotnet test SudoSys.slnx
 ```
+
+Na tela: `pnpm --filter @sudosys/ui typecheck`, `test` e `build`. O ponta a ponta (`pnpm --filter @sudosys/ui e2e`) usa a API publicada e um banco temporário; pede `SUDOSYS_TEST_PG`, `psql` e o Playwright já instalado na máquina (não é dependência do projeto), e não roda no CI.
 
 ## Documentação e método de trabalho
 

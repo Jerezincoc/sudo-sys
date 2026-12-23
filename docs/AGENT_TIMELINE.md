@@ -274,3 +274,12 @@ Regras:
 - Commit: HEAD desta entrada
 - Decisões/pendências: nenhuma nova
 - Próximo passo: integração com a tela
+## 2026-12-23T09:08:51+00:00 — Claude — fase 2: tela
+
+- Branch: `claude/project-thread-77gk7j-tela`
+- Ação/tarefa: tela em React (primeiro acesso, sessão, empresas, empregados), servida pela API com CSP; scripts `tools/subir.sh` e `tools/subir.ps1`; job de UI no CI. Nenhum item [ABERTO] fechado
+- Arquivos afetados: `src/ui`, `src/api` (`WebUi.cs`, `Program.cs`, `.csproj`), `tests/SudoSys.Api.IntegrationTests`, `tools`, `.github/workflows/ci.yml`, `README.md`, PROP-005
+- Testes/validações: typecheck, 29 testes da tela, build, testes de integração da API e ponta a ponta em Chromium. `subir.sh` executado; `subir.ps1` **não** foi executado (sem PowerShell no ambiente). Local com Node 22 (o projeto pede 24), SDK 10.0.116 e PostgreSQL 16
+- Commit: HEAD desta entrada
+- Decisões/pendências: PROP-005 §6
+- Próximo passo: revisão
