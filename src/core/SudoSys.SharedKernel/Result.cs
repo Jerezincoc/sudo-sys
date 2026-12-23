@@ -34,5 +34,5 @@ public sealed class Result<T> : Result
 
     public T Value => IsSuccess
         ? _value!
-        : throw new InvalidOperationException("A failed result has no value.");
+        : throw new InvalidOperationException($"A failed result has no value (error: {Error.Code}).");
 }

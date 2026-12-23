@@ -23,6 +23,7 @@ public class ResultTests
 
         Assert.True(result.IsFailure);
         Assert.Equal(error, result.Error);
-        Assert.Throws<InvalidOperationException>(() => result.Value);
+        var exception = Assert.Throws<InvalidOperationException>(() => result.Value);
+        Assert.Contains("test.failure", exception.Message, StringComparison.Ordinal);
     }
 }
