@@ -18,6 +18,9 @@ public class IrrfCalculatorTests
     [InlineData(2026, 1, "2800.00", "227.69", 0, "0.00")]
     // redução zera o imposto
     [InlineData(2026, 1, "4500.00", "431.51", 0, "0.00")]
+    [InlineData(2026, 1, "0.00", "0.00", 0, "0.00")]
+    [InlineData(2026, 1, "5100.00", "515.51", 0, "35.81")]
+    [InlineData(2026, 1, "6000.00", "641.51", 1, "332.97")]
     [InlineData(2026, 1, "5000.00", "501.51", 0, "0.00")]
     [InlineData(2026, 1, "5000.01", "501.52", 0, "0.00")]
     // redução parcial
@@ -129,6 +132,32 @@ public class IrrfCalculatorTests
         Money.Zero,
         Money.Zero,
         null));
+
+    // Bordas das faixas (Lei nº 15.191/2025), em 2025 para não haver redução. O salário é a base
+    // mais o desconto simplificado de 607,20. Os totais até 10,00 caem na dispensa.
+    [Theory]
+    [InlineData("2428.79", "0", "0.00")]
+    [InlineData("2428.80", "0", "0.00")]
+    [InlineData("2428.81", "0.075", "0.00")]
+    [InlineData("2826.64", "0.075", "29.84")]
+    [InlineData("2826.65", "0.075", "29.84")]
+    [InlineData("2826.66", "0.15", "29.84")]
+    [InlineData("3751.04", "0.15", "168.50")]
+    [InlineData("3751.05", "0.15", "168.50")]
+    [InlineData("3751.06", "0.225", "168.50")]
+    [InlineData("4664.67", "0.225", "374.06")]
+    [InlineData("4664.68", "0.225", "374.06")]
+    [InlineData("4664.69", "0.275", "374.06")]
+    public void UsaAFaixaCertaNasBordas(string taxableBase, string rate, string expected)
+    {
+        var gross = (Decimal(taxableBase) + 607.20m).ToString(CultureInfo.InvariantCulture);
+
+        var result = Calculate(2025, 12, gross, "0.00", 0).Value;
+
+        var band = Assert.Single(result.Steps, step => step.Kind == StepKind.IrrfBandTax);
+        Assert.Equal((Amount(taxableBase), Decimal(rate)), (band.Base, band.Rate));
+        Assert.Equal(Amount(expected), result.Total);
+    }
 
     [Theory]
     [InlineData("dependente")]
