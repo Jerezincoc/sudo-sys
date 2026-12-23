@@ -22,6 +22,7 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(user => user.RoleId).HasColumnName("role_id").IsRequired();
         builder.Property(user => user.Status).HasColumnName("status").HasConversion<string>().HasMaxLength(20).IsRequired();
         builder.Property(user => user.MustChangePassword).HasColumnName("must_change_password").IsRequired();
+        builder.Property(user => user.PasswordHash).HasColumnName("password_hash");
         builder.Property(user => user.FailedLoginCount).HasColumnName("failed_login_count").IsRequired();
         builder.Property(user => user.LockedUntil).HasColumnName("locked_until").HasColumnType("timestamp with time zone");
         builder.ComplexProperty(user => user.CompanyScope, scope =>

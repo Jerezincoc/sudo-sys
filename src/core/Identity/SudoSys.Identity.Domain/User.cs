@@ -50,6 +50,9 @@ public sealed class User
 
     public bool MustChangePassword { get; private set; }
 
+    /// <summary>Nulo enquanto não houver senha; nesse estado o usuário não autentica.</summary>
+    public string? PasswordHash { get; private set; }
+
     public int FailedLoginCount { get; private set; }
 
     public DateTimeOffset? LockedUntil { get; private set; }
@@ -244,9 +247,36 @@ public sealed class User
         return Result.Success();
     }
 
-    public Result CompletePasswordChange()
+    /// <summary>
+    /// Só para o primeiro acesso: nunca substitui senha existente e mantém a troca obrigatória.
+    /// </summary>
+    public Result SetInitialPassword(string passwordHash)
     {
-        MustChangePassword = false;
+        if (PasswordHash is not null)
+        {
+            return Result.Failure(new Error("user.password.already_set", "User already has a password."));
+        }
+
+        return StorePassword(passwordHash, mustChange: true);
+    }
+
+    /// <summary>Quem chama deve revogar as sessões do usuário na mesma gravação.</summary>
+    public Result ChangePassword(string passwordHash) => StorePassword(passwordHash, mustChange: false);
+
+    private Result StorePassword(string passwordHash, bool mustChange)
+    {
+        if (Status == UserStatus.Deactivated)
+        {
+            return DeactivatedUser();
+        }
+
+        if (string.IsNullOrWhiteSpace(passwordHash))
+        {
+            return Result.Failure(new Error("user.password_hash.empty", "Password hash is required."));
+        }
+
+        PasswordHash = passwordHash;
+        MustChangePassword = mustChange;
         return Result.Success();
     }
 

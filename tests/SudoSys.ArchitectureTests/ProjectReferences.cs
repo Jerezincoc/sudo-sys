@@ -22,6 +22,12 @@ internal static class ProjectReferences
             .Select(element => (string?)element.Attribute("Include") ?? string.Empty)
             .ToList();
 
+    public static IReadOnlyList<string> FrameworksOf(string projectName) =>
+        XDocument.Load(ProjectFile(projectName))
+            .Descendants("FrameworkReference")
+            .Select(element => (string?)element.Attribute("Include") ?? string.Empty)
+            .ToList();
+
     private static string ProjectFile(string projectName) => Directory
         .EnumerateFiles(RepositoryRoot(), projectName + ".csproj", SearchOption.AllDirectories)
         .Single(path => !path.Contains(
