@@ -18,4 +18,17 @@ public static class IdentityPersistenceServiceCollectionExtensions
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         return services;
     }
+
+    /// <summary>Exige <see cref="AddIdentityPersistence"/>. Não expõe nenhum endpoint.</summary>
+    public static IServiceCollection AddIdentityAuthentication(
+        this IServiceCollection services,
+        AuthenticationOptions? options = null)
+    {
+        services.AddSingleton(options ?? new AuthenticationOptions());
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<IPasswordHasher, IdentityPasswordHasher>();
+        services.AddScoped<IAuthenticationStoreFactory, AuthenticationStoreFactory>();
+        services.AddScoped<AuthenticationService>();
+        return services;
+    }
 }

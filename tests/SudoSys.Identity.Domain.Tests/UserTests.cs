@@ -194,7 +194,7 @@ public class UserTests
     }
 
     [Fact]
-    public void ActiveUserCanChangeRoleAndScopeAndCompletePasswordChange()
+    public void ActiveUserCanChangeRoleAndScopeAndPassword()
     {
         var user = CreateUser();
         var role = NewRole(user.OfficeId);
@@ -202,7 +202,8 @@ public class UserTests
 
         Assert.True(user.AssignRole(role).IsSuccess);
         Assert.True(user.ChangeScope(scope).IsSuccess);
-        Assert.True(user.CompletePasswordChange().IsSuccess);
+        Assert.True(user.ChangePassword("hash-novo").IsSuccess);
+        Assert.Equal("hash-novo", user.PasswordHash);
         Assert.Equal(role.Id, user.RoleId);
         Assert.Equal(scope, user.CompanyScope);
         Assert.False(user.MustChangePassword);
@@ -236,6 +237,54 @@ public class UserTests
 
         Assert.Equal(system.Id, user.RoleId);
         Assert.True(CreateUser().AssignRole(system).IsSuccess);
+    }
+
+    [Fact]
+    public void NewUserHasNoPasswordAndInitialPasswordStillRequiresChange()
+    {
+        var user = CreateUser();
+        Assert.Null(user.PasswordHash);
+
+        Assert.True(user.SetInitialPassword("hash").IsSuccess);
+
+        Assert.Equal("hash", user.PasswordHash);
+        Assert.True(user.MustChangePassword);
+    }
+
+    [Fact]
+    public void InitialPasswordNeverReplacesAnExistingOne()
+    {
+        var user = CreateUser();
+        user.ChangePassword("primeiro");
+
+        Assert.Equal("user.password.already_set", user.SetInitialPassword("outro").Error.Code);
+        Assert.Equal("primeiro", user.PasswordHash);
+    }
+
+    [Fact]
+    public void DeactivatedUserCannotReceivePassword()
+    {
+        var user = CreateUser();
+        user.Deactivate();
+
+        Assert.Equal("user.deactivated", user.ChangePassword("hash").Error.Code);
+        Assert.Equal("user.deactivated", user.SetInitialPassword("hash").Error.Code);
+        Assert.Null(user.PasswordHash);
+        Assert.True(user.MustChangePassword);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void EmptyPasswordHashIsRejected(string? hash)
+    {
+        var user = CreateUser();
+
+        Assert.True(user.ChangePassword(hash!).IsFailure);
+        Assert.True(user.SetInitialPassword(hash!).IsFailure);
+        Assert.Null(user.PasswordHash);
+        Assert.True(user.MustChangePassword);
     }
 
     private static Role NewRole(OfficeId officeId) => Role.CreateCustom(officeId, "Operators", []).Value;
