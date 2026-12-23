@@ -215,3 +215,12 @@ Regras:
 - Commit: HEAD desta entrada
 - Decisões/pendências: PROP-003 §3 aberta para Jeremias; regra de senha provisória
 - Próximo passo: revisão de segurança (PROP-001 §5) antes de expor qualquer endpoint
+## 2026-12-23T00:58:57-03:00 — Claude — autenticação: achados da revisão de segurança
+
+- Branch: `claude/project-thread-77gk7j-auth`
+- Ação/tarefa: revogação sem concorrência otimista; gravações de segurança imunes ao cancelamento do chamador; testes das corridas na troca de senha; reuso em sessão já revogada não gera novo evento; aviso sobre o `Down` da migration `Sessions`
+- Arquivos afetados: `src/core/Identity/*` (Application e Infrastructure, sem migration), `tests/SudoSys.Identity.IntegrationTests`, `PROP-003`, `AGENT_TIMELINE.md`
+- Testes/validações: build Release 0 avisos/0 erros; 208 testes aprovados (75 domínio, 30 SharedKernel, 14 arquitetura, 89 integração)
+- Commit: HEAD desta entrada
+- Decisões/pendências: nenhuma nova; PROP-003 §3 segue aberta
+- Próximo passo: revisão
