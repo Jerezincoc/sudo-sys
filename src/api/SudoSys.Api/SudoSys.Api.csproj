@@ -15,4 +15,20 @@
     <ProjectReference Include="..\..\core\SudoSys.SharedKernel\SudoSys.SharedKernel.csproj" />
   </ItemGroup>
 
+  <!--
+    A publicação leva a tela em wwwroot. Precisa de Node e pnpm; -p:SkipUiBuild=true publica só a API.
+  -->
+  <Target Name="PublishWebUi" AfterTargets="ComputeFilesToPublish" Condition="'$(SkipUiBuild)' != 'true'">
+    <Exec Command="pnpm install --frozen-lockfile" WorkingDirectory="$(MSBuildThisFileDirectory)../../.." />
+    <Exec Command="pnpm --filter @sudosys/ui build" WorkingDirectory="$(MSBuildThisFileDirectory)../../.." />
+    <ItemGroup>
+      <WebUiFile Include="$(MSBuildThisFileDirectory)../../ui/dist/**/*" />
+      <ResolvedFileToPublish Include="@(WebUiFile)">
+        <RelativePath>wwwroot/%(WebUiFile.RecursiveDir)%(WebUiFile.Filename)%(WebUiFile.Extension)</RelativePath>
+        <CopyToPublishDirectory>Always</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+    <Error Condition="'@(WebUiFile)' == ''" Text="O build da tela não gerou arquivos." />
+  </Target>
+
 </Project>

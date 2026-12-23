@@ -51,3 +51,38 @@ jobs:
 
       - name: Test
         run: dotnet test SudoSys.slnx -c Release --no-build
+
+  ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: src/ui/package.json
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Instalar
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm --filter @sudosys/ui typecheck
+
+      - name: Test
+        run: pnpm --filter @sudosys/ui test
+
+      - name: Build
+        run: pnpm --filter @sudosys/ui build
+
+      - name: Publicar a API com a tela
+        run: |
+          dotnet publish src/api/SudoSys.Api -c Release -o publicado
+          test -f publicado/wwwroot/index.html

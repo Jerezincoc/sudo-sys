@@ -52,3 +52,16 @@ Para hospedar em rede (servidor próprio) é preciso configurar HTTPS, `urls` e 
 5. Sem gestão de usuários e perfis pela API.
 6. Os limites conhecidos da PROP-003 §2 continuam (inclusive: quem conhece o nome de usuário pode bloquear a conta, agora com o limite por origem).
 7. Sem assinatura com rotação de chave; trocar a chave invalida os access tokens (o refresh continua).
+
+## 6. Tela (`src/ui`)
+
+Escolhas técnicas, revisáveis; nada aqui fecha item [ABERTO] de UX ou de ambiente.
+
+- React + TypeScript + Vite; em execução só `react` e `react-dom`. Sem roteador nem biblioteca de componentes. pnpm 10.28.0 fixado em `packageManager`.
+- Telas: primeiro acesso (com o código do console e o código de recuperação mostrado uma vez), entrar, trocar senha, sair, empresas e empregados.
+- Direção do [UI_UX_DIRECTION](../UI_UX_DIRECTION.md): abas de trabalho (Empresas e uma por empresa aberta) e janelas contextuais sobre a aba, com o `dialog` nativo (modais; a regra modal × janela interna segue em aberto). **Painel lateral ainda não existe.** O protótipo da Proposta 2 não está no repositório; cores, fonte (a do sistema) e densidade são provisórias, em variáveis no `styles.css`.
+- Access token só em memória. Refresh, login, logout e troca de senha passam por um lock compartilhado entre abas (Web Locks). Se depois da renovação o usuário for outro, a aba volta para a entrada.
+- Teclado: setas, Home e End nas linhas e abas, Enter abre, F2 edita, N cria, Delete fecha a aba, Esc fecha a janela. Textos em `src/i18n/pt-BR.ts`.
+- A API serve o build em `wwwroot` (o `dotnet publish` compila a tela; `-p:SkipUiBuild=true` pula). Endereço desconhecido abre a tela, menos sob `/auth`, `/companies`, `/employees`, `/health`, `/me` e `/setup`. CSP `default-src 'self'` e cabeçalhos básicos em todas as respostas.
+
+Faltam: seletor de tema e de densidade, persistência do workspace (depende de decisão), busca e filtros nas listas, e auditoria de acessibilidade com leitor de tela.
