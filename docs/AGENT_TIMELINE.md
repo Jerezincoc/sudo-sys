@@ -206,3 +206,30 @@ Regras:
 - Commit: HEAD desta entrada
 - Decisões/pendências: aguardam Jeremias: modo e momento do arredondamento (padrão atual provisório); se nome de perfil deve ser único por escritório (PROP-001/002 não tratam; não implementado)
 - Próximo passo: revisão
+## 2026-12-23T00:50:28-03:00 — Claude — núcleo de autenticação da Identidade
+
+- Branch: `claude/project-thread-77gk7j-auth`, empilhada sobre a fundação
+- Ação/tarefa: senha, sessões, refresh token rotativo, trilha de acesso, login com bloqueio, logout e troca de senha (OD-003, PROP-001, PROP-002). Sem endpoints, JWT, bootstrap de MASTER ou perfis padrão
+- Arquivos afetados: `src/core/Identity/*` (migrations `UserPasswordHash` e `Sessions`), `tests/*`, `docs/proposals/PROP-003-autenticacao.md`, `docs/AGENT_TIMELINE.md`
+- Testes/validações: build Release 0 avisos/0 erros; 196 testes aprovados (75 domínio, 30 SharedKernel, 14 arquitetura, 77 integração). Local com SDK 10.0.116 (`global.json` ajustado só temporariamente) e PostgreSQL 16
+- Commit: HEAD desta entrada
+- Decisões/pendências: PROP-003 §3 aberta para Jeremias; regra de senha provisória
+- Próximo passo: revisão de segurança (PROP-001 §5) antes de expor qualquer endpoint
+## 2026-12-23T00:58:57-03:00 — Claude — autenticação: achados da revisão de segurança
+
+- Branch: `claude/project-thread-77gk7j-auth`
+- Ação/tarefa: revogação sem concorrência otimista; gravações de segurança imunes ao cancelamento do chamador; testes das corridas na troca de senha; reuso em sessão já revogada não gera novo evento; aviso sobre o `Down` da migration `Sessions`
+- Arquivos afetados: `src/core/Identity/*` (Application e Infrastructure, sem migration), `tests/SudoSys.Identity.IntegrationTests`, `PROP-003`, `AGENT_TIMELINE.md`
+- Testes/validações: build Release 0 avisos/0 erros; 208 testes aprovados (75 domínio, 30 SharedKernel, 14 arquitetura, 89 integração)
+- Commit: HEAD desta entrada
+- Decisões/pendências: nenhuma nova; PROP-003 §3 segue aberta
+- Próximo passo: revisão
+## 2026-12-23T01:00:40-03:00 — Claude — autenticação: rotação não impede a troca de senha
+
+- Branch: `claude/project-thread-77gk7j-auth`
+- Ação/tarefa: a troca de senha revoga as sessões por `UPDATE` direto, depois de gravar o usuário, na mesma transação
+- Arquivos afetados: `src/core/Identity/*` (Application e Infrastructure), testes de integração, `PROP-003`, `AGENT_TIMELINE.md`
+- Testes/validações: build Release 0 avisos/0 erros; 211 testes aprovados (75 domínio, 30 SharedKernel, 14 arquitetura, 92 integração)
+- Commit: HEAD desta entrada
+- Decisões/pendências: nenhuma nova
+- Próximo passo: revisão

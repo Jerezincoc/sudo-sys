@@ -8,6 +8,7 @@
     <!-- Explícito para os consumidores: o Design é PrivateAssets e o Npgsql aceita um EF Core mais antigo que o usado na compilação (CS1705). -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.16" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Identity.Core" Version="10.0.16" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
     <!-- Versões mínimas corrigidas: o pacote de design do EF traz estas dependências 9.0.0 com vulnerabilidades conhecidas (NU1902/NU1903). -->
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />

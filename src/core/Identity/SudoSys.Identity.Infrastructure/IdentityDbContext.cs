@@ -45,6 +45,7 @@ public sealed class IdentityDbContext(
         configurationBuilder.Properties<UserId>().HaveConversion<UserIdConverter>();
         configurationBuilder.Properties<RoleId>().HaveConversion<RoleIdConverter>();
         configurationBuilder.Properties<OfficeId>().HaveConversion<OfficeIdConverter>();
+        configurationBuilder.Properties<SessionId>().HaveConversion<SessionIdConverter>();
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -54,6 +55,9 @@ public sealed class IdentityDbContext(
 
         modelBuilder.Entity<User>().HasQueryFilter(user => user.OfficeId == RequiredOfficeId);
         modelBuilder.Entity<Role>().HasQueryFilter(role => role.OfficeId == null || role.OfficeId == RequiredOfficeId);
+        modelBuilder.Entity<Session>().HasQueryFilter(session => session.OfficeId == RequiredOfficeId);
+        modelBuilder.Entity<RefreshToken>().HasQueryFilter(token => token.OfficeId == RequiredOfficeId);
+        modelBuilder.Entity<AccessEvent>().HasQueryFilter(access => access.OfficeId == RequiredOfficeId);
     }
 
     private void GuardWrites()
@@ -71,6 +75,26 @@ public sealed class IdentityDbContext(
             }
 
             EnsureCurrentOffice(entry.Entity.OfficeId!.Value);
+        }
+
+        foreach (var entry in ChangeTracker.Entries<Session>().Where(IsPendingWrite))
+        {
+            EnsureCurrentOffice(entry.Entity.OfficeId);
+        }
+
+        foreach (var entry in ChangeTracker.Entries<RefreshToken>().Where(IsPendingWrite))
+        {
+            EnsureCurrentOffice(entry.Entity.OfficeId);
+        }
+
+        foreach (var entry in ChangeTracker.Entries<AccessEvent>().Where(IsPendingWrite))
+        {
+            if (entry.State != EntityState.Added)
+            {
+                throw new InvalidOperationException("Access events can only be inserted.");
+            }
+
+            EnsureCurrentOffice(entry.Entity.OfficeId);
         }
     }
 

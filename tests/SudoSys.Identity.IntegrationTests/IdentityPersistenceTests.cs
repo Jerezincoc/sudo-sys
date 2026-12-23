@@ -14,7 +14,7 @@ public sealed class IdentityPersistenceTests(PostgreSqlFixture database)
         var officeId = OfficeId.New();
         var user = User.Create(officeId, UniqueName(), "  Maria Silva  ", await database.AddRoleAsync(officeId), CompanyScope.All()).Value;
         var lockoutAt = new DateTimeOffset(2026, 10, 24, 12, 0, 0, TimeSpan.FromHours(-3));
-        Assert.True(user.CompletePasswordChange().IsSuccess);
+        Assert.True(user.ChangePassword("hash-gravado").IsSuccess);
         Assert.True(user.RegisterFailedLogin(lockoutAt, new LockoutPolicy(1, TimeSpan.FromMinutes(15))).IsSuccess);
 
         await using (var context = database.CreateContext(new TestTenantContext(officeId)))
@@ -35,6 +35,7 @@ public sealed class IdentityPersistenceTests(PostgreSqlFixture database)
             Assert.Equal(user.RoleId, loaded.RoleId);
             Assert.Equal(UserStatus.Locked, loaded.Status);
             Assert.False(loaded.MustChangePassword);
+            Assert.Equal("hash-gravado", loaded.PasswordHash);
             Assert.Equal(1, loaded.FailedLoginCount);
             Assert.Equal(lockoutAt.ToUniversalTime().AddMinutes(15), loaded.LockedUntil);
             Assert.True(loaded.CompanyScope.IncludesAll);
