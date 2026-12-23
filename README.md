@@ -32,7 +32,7 @@ O projeto está no começo: **ainda não é utilizável**.
 
 - **Pronto:** do módulo de Identidade, o domínio (usuários, papéis, permissões, escopo por empresa e política de bloqueio) e a persistência em PostgreSQL com isolamento dos dados por escritório. A API expõe apenas `/health` e ainda não usa o módulo.
 - **Ainda não existe:** senha, login, sessão, API além de `/health`, interface, shell desktop e folha (nem os demais módulos de DP e rotinas trabalhistas).
-- **Testes:** domínio (`SudoSys.Identity.Domain.Tests`), integração com PostgreSQL (`SudoSys.Identity.IntegrationTests`) e arquitetura (`SudoSys.ArchitectureTests`), executados no GitHub Actions.
+- **Testes:** domínio (`SudoSys.Identity.Domain.Tests`), `SharedKernel` (`SudoSys.SharedKernel.Tests`), integração com PostgreSQL (`SudoSys.Identity.IntegrationTests`) e arquitetura (`SudoSys.ArchitectureTests`), executados no GitHub Actions.
 
 As decisões em aberto estão em [`docs/OPEN_DECISIONS.md`](docs/OPEN_DECISIONS.md).
 
