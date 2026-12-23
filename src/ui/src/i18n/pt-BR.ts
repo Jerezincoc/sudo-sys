@@ -122,6 +122,13 @@ export const t = {
     submitting: 'Calculando…',
     print: 'Imprimir',
     document: 'Demonstrativo de pagamento (simulação)',
+    simulation: 'Simulação',
+    warnings: {
+      'payroll.table_from_previous_year': (tax: string, from: string) =>
+        `Tabela de ${tax} de ano anterior (vigência desde ${from}). Confira se há tabela nova antes de usar este resultado.`,
+      'payroll.payment_before_competence': () =>
+        'O mês de pagamento é anterior à competência (pode ser adiantamento). Confira.',
+    } as Record<string, (tax: string, from: string) => string>,
     company: 'Empresa',
     cnpj: 'CNPJ',
     employee: 'Empregado',

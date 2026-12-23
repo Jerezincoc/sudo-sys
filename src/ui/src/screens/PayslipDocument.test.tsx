@@ -16,6 +16,7 @@ const payslip: PayslipPreview = {
   ],
   totals: { earnings: 6000, deductions: 1026.61, net: 4973.39 },
   fgts: { base: 6000, rate: 0.08, amount: 480 },
+  warnings: [],
   memory: [
     { tax: 'inss', steps: [{ kind: 'InssBand', base: 1621, rate: 0.075, value: 121.575, quantity: null }] },
     { tax: 'irrf', steps: [{ kind: 'IrrfDependents', base: 189.59, rate: null, value: 379.18, quantity: 2 }] },
@@ -42,6 +43,32 @@ describe('demonstrativo', () => {
   it('mostra a memória sem arredondar os passos e as fontes das tabelas', () => {
     for (const expected of ['121,575', '7,5%', 'Dependentes (2 × 189,59)', '379,18', 'Portaria de teste', 'Tabela não conferida no texto oficial.']) {
       expect(text).toContain(expected);
+    }
+  });
+
+  it('destaca os avisos da simulação', () => {
+    const html = renderToStaticMarkup(
+      <PayslipDocument
+        payslip={{
+          ...payslip,
+          warnings: [
+            { code: 'payroll.table_from_previous_year', tax: 'inss', tableEffectiveFrom: '01/2026' },
+            { code: 'payroll.payment_before_competence', tax: null, tableEffectiveFrom: null },
+          ],
+        }}
+      />,
+    );
+
+    expect(html).toContain('Tabela de INSS de ano anterior (vigência desde 01/2026)');
+    expect(html).toContain('pode ser adiantamento');
+    expect(html).toContain('class="payslip-warnings"');
+  });
+
+  it('repete a identificação no cabeçalho de cada página impressa', () => {
+    const header = /<thead class="page-header">(.*?)<\/thead>/.exec(renderToStaticMarkup(<PayslipDocument payslip={payslip} />))?.[1];
+
+    for (const expected of ['Simulação', 'Empresa Fictícia', 'Pessoa de Teste', '123.456.789-09', '01/2026']) {
+      expect(header).toContain(expected);
     }
   });
 });

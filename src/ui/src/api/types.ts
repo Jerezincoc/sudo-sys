@@ -21,6 +21,7 @@ export interface Company {
 export interface Employee {
   id: string;
   companyId: string;
+  personId: string;
   name: string;
   cpf: string;
   admissionDate: string;
@@ -38,6 +39,7 @@ export interface PayslipPreview {
   lines: { code: 'salary' | 'inss' | 'irrf'; type: 'earning' | 'deduction'; amount: number }[];
   totals: { earnings: number; deductions: number; net: number };
   fgts: { base: number; rate: number; amount: number };
+  warnings: { code: string; tax: Tax | null; tableEffectiveFrom: string | null }[];
   memory: { tax: Tax; steps: CalculationStep[] }[];
   tables: { tax: Tax; effectiveFrom: string; source: string; officiallyVerified: boolean }[];
 }

@@ -145,6 +145,7 @@ async function run(setupCode) {
   await page.getByRole('cell', { name: '2.500,01' }).waitFor();
 
   await payslip();
+  await page.getByRole('tab', { name: /Empregados/ }).click();
 
   // Duas abas recarregando juntas: sem o lock, o refresh seria reusado e a sessão cairia.
   const second = await context.newPage();
@@ -196,15 +197,49 @@ async function run(setupCode) {
     }
     await shot('02-holerite');
 
+    // Avisos: tabela de ano anterior e pagamento antes da competência. Calcula mesmo assim.
+    await field('Competência').fill('02/2027');
+    await field('Mês de pagamento').fill('01/2027');
+    await field('Mês de pagamento').press('Enter');
+    await tab.getByText('Tabela de INSS de ano anterior').waitFor();
+    assert(await tab.getByText('Tabela de IRRF de ano anterior').isVisible());
+    assert(await tab.getByText('pode ser adiantamento').isVisible());
+    await shot('03-holerite-avisos');
+
     await page.emulateMedia({ media: 'print' });
     assert(await warning.isVisible(), 'o aviso sai impresso');
+    assert(await tab.getByText('pode ser adiantamento').isVisible(), 'os avisos saem impressos');
     assert(!(await page.getByRole('button', { name: 'Imprimir' }).isVisible()), 'botões não saem impressos');
     assert(!(await field('Competência').isVisible()), 'o formulário não sai impresso');
     await page.setViewportSize({ width: 794, height: 1123 });
-    await shot('03-holerite-impressao');
-    await page.pdf({ path: join(payslipShots, '04-holerite.pdf'), format: 'A4', margin: { top: '12mm', bottom: '12mm', left: '10mm', right: '10mm' } });
+    await shot('04-holerite-impressao');
+    await page.pdf({ path: join(payslipShots, '05-holerite.pdf'), format: 'A4', margin: { top: '12mm', bottom: '12mm', left: '10mm', right: '10mm' } });
     await page.emulateMedia({ media: 'screen' });
     await page.setViewportSize({ width: 1280, height: 720 });
+
+    // Salvar empregado ou empresa descarta o resultado e atualiza a aba.
+    const result = tab.getByRole('heading', { name: 'Demonstrativo de pagamento (simulação)' });
+    const employeesTab = page.getByRole('tab', { name: /Empregados/ });
+    const payslipTab = page.getByRole('tab', { name: /Holerite/ });
+    await employeesTab.click();
+    await page.getByRole('row', { name: /João/ }).focus();
+    await page.keyboard.press('F2');
+    await field('Salário base (R$)').fill('3.000,00');
+    await field('Salário base (R$)').press('Enter');
+    await page.getByRole('cell', { name: '3.000,00' }).waitFor();
+    await payslipTab.click();
+    await result.waitFor({ state: 'detached' });
+
+    await field('Mês de pagamento').press('Enter');
+    await tab.getByText('3.000,00').first().waitFor();
+    await page.getByRole('tab', { name: 'Empresas' }).click();
+    await page.getByRole('row', { name: /Padaria/ }).focus();
+    await page.keyboard.press('F2');
+    await field('Razão social').fill('Padaria Quatro Irmãos Ltda');
+    await field('Razão social').press('Enter');
+    await page.getByRole('cell', { name: 'Padaria Quatro Irmãos Ltda' }).waitFor();
+    await payslipTab.click();
+    await result.waitFor({ state: 'detached' });
   }
 
   async function employee(name, cpf, date, job, salary) {

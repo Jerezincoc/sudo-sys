@@ -1,21 +1,15 @@
 import { useState, type KeyboardEvent } from 'react';
 import type { Session } from '../api/client';
-import type { Company, Employee, Me } from '../api/types';
+import type { Me } from '../api/types';
 import { ErrorText } from '../components/Field';
 import { t } from '../i18n/pt-BR';
 import { errorMessage } from '../lib/errors';
+import { afterCompanySaved, afterEmployeeSaved, type OpenTab } from '../lib/tabs';
 import { Companies } from './Companies';
 import { Employees } from './Employees';
 import { PayslipTab } from './PayslipTab';
 
 const HOME = 'companies';
-
-/** Uma aba aberta: os empregados de uma empresa ou o holerite de um empregado. */
-interface OpenTab {
-  id: string;
-  company: Company;
-  employee?: Employee;
-}
 
 /** Abas de trabalho: cada uma continua montada e guarda o próprio estado ao trocar. */
 export function Workspace({
@@ -41,10 +35,10 @@ export function Workspace({
     })),
   ];
 
-  function openTab(tab: OpenTab) {
+  function openTab(tab: Omit<OpenTab, 'stamp'>) {
     const already = open.some((item) => item.id === tab.id);
     if (!already) {
-      setOpen((list) => [...list, tab]);
+      setOpen((list) => [...list, { ...tab, stamp: 0 }]);
     }
 
     setCurrent(tab.id);
@@ -137,12 +131,10 @@ export function Workspace({
             permissions={permissions}
             active={current === HOME}
             onOpenEmployees={(company) => openTab({ id: company.id, company })}
-            onSaved={(saved) =>
-              setOpen((list) => list.map((tab) => (tab.company.id === saved.id ? { ...tab, company: saved } : tab)))
-            }
+            onSaved={(saved) => setOpen((list) => afterCompanySaved(list, saved))}
           />
         </section>
-        {open.map(({ id, company, employee }) => (
+        {open.map(({ id, company, employee, stamp }) => (
           <section
             key={id}
             role="tabpanel"
@@ -152,13 +144,14 @@ export function Workspace({
             hidden={current !== id}
           >
             {employee ? (
-              <PayslipTab session={session} employee={employee} />
+              <PayslipTab session={session} employee={employee} stamp={stamp} />
             ) : (
               <Employees
                 session={session}
                 permissions={permissions}
                 active={current === id}
                 company={company}
+                onSaved={(saved) => setOpen((list) => afterEmployeeSaved(list, saved))}
                 onOpenPayslip={(selected) => openTab({ id: `payslip-${selected.id}`, company, employee: selected })}
               />
             )}

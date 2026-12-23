@@ -120,6 +120,10 @@ th.number, td.number { text-align: right; font-variant-numeric: tabular-nums; wh
 .payslip-form .field { width: 11rem; }
 .payslip-form > button { margin-top: 1.45rem; }
 .payslip h2 { margin: 0.5rem 0; }
+.payslip-warnings { background: var(--warning-paper); border: 2px solid #8a6100; padding: 0.5rem 0.75rem 0.5rem 2rem; font-weight: 700; }
+.page-frame, .page-frame > * > tr > td { border: 0; padding: 0; }
+.page-frame > tbody > tr { background: none; }
+.page-header { display: none; }
 .payslip h3 { font-size: 0.9rem; margin: 1rem 0 0.4rem; }
 .identification { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.4rem 1rem; margin: 0 0 0.75rem; }
 .identification dt { color: var(--ink-muted); font-size: 0.8rem; }
@@ -139,6 +143,9 @@ th.number, td.number { text-align: right; font-variant-numeric: tabular-nums; wh
   .toolbar { position: static; }
   .warning { border: 1px solid #000; border-left-width: 0.25rem; font-weight: 600; }
   tr, .identification { break-inside: avoid; }
+  .page-frame > tbody > tr { break-inside: auto; }
+  .page-header { display: table-header-group; }
+  .page-frame > .page-header > tr > td { border-bottom: 1px solid #000; padding: 0 0 0.25rem; font-weight: 600; }
   tfoot { display: table-row-group; }
   h3, caption { break-after: avoid; }
 }

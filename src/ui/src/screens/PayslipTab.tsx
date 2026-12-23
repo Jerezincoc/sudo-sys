@@ -1,24 +1,28 @@
-import { useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Session } from '../api/client';
 import type { Employee, PayslipPreview } from '../api/types';
 import { ErrorText, Field } from '../components/Field';
 import { useSubmit } from '../components/useSubmit';
 import { t } from '../i18n/pt-BR';
+import { latestOnly } from '../lib/latest';
 import { isMonth, parseDependents } from '../lib/payslip';
 import { PayslipDocument } from './PayslipDocument';
 
 /** Aba de simulação do holerite de um empregado. Nada é gravado. */
-export function PayslipTab({ session, employee }: { session: Session; employee: Employee }) {
+export function PayslipTab({ session, employee, stamp }: { session: Session; employee: Employee; stamp: number }) {
   const [form, setForm] = useState({ competence: '', paymentMonth: '', dependents: '0' });
   const [payslip, setPayslip] = useState<PayslipPreview | null>(null);
-  const revision = useRef(0);
+  const [latest] = useState(latestOnly);
 
   // O que está na tela (e no papel) é sempre o resultado do que está no formulário.
-  const set = (key: keyof typeof form) => (value: string) => {
-    revision.current++;
-    setForm((current) => ({ ...current, [key]: value }));
+  const discard = () => {
+    latest.invalidate();
     setPayslip(null);
     setError(null);
+  };
+  const set = (key: keyof typeof form) => (value: string) => {
+    setForm((current) => ({ ...current, [key]: value }));
+    discard();
   };
 
   const { busy, error, setError, submit } = useSubmit(async () => {
@@ -36,17 +40,21 @@ export function PayslipTab({ session, employee }: { session: Session; employee: 
       return;
     }
 
-    const asked = revision.current;
-    const result = await session.request<PayslipPreview>('POST', '/payslips/preview', {
-      employeeId: employee.id,
-      competence,
-      paymentMonth,
-      dependents,
-    });
-    if (asked === revision.current) {
-      setPayslip(result);
+    const result = await latest.run(() =>
+      session.request<PayslipPreview>('POST', '/payslips/preview', {
+        employeeId: employee.id,
+        competence,
+        paymentMonth,
+        dependents,
+      }),
+    );
+    if (result) {
+      setPayslip(result.value);
     }
   });
+
+  // Empregado ou empresa salvos: o resultado anterior, na tela ou em voo, usava o cadastro antigo.
+  useEffect(discard, [stamp]);
 
   return (
     <div className="payslip-tab">
