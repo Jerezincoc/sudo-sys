@@ -41,6 +41,23 @@ public sealed class EmployeeRequest
     internal EmployeeData Data() => new(Name, Cpf, AdmissionDate, BaseSalary, JobTitle, EffectiveFrom);
 }
 
+public sealed class SalaryChangeRequest
+{
+    /// <summary>"MM/AAAA".</summary>
+    public string? EffectiveFrom { get; init; }
+
+    public decimal BaseSalary { get; init; }
+
+    public string? JobTitle { get; init; }
+
+    public string? Reason { get; init; }
+
+    /// <summary>A versão lida do empregado ou do histórico.</summary>
+    public string? Version { get; init; }
+
+    internal SalaryChangeData Data() => new(EffectiveFrom, BaseSalary, JobTitle, Reason);
+}
+
 public static class RegistryEndpoints
 {
     public static void MapRegistry(this IEndpointRouteBuilder routes)
@@ -94,6 +111,21 @@ public static class RegistryEndpoints
                     http.CompanyAccess(), http.UserId(), id, request.Data(), request.Version, cancellationToken),
                 Results.Ok))
             .RequirePermission(PermissionCatalog.RegistryEmployeesEdit);
+
+        routes.MapGet("/employees/{id:guid}/salary-history", async (
+                Guid id, RegistryService registry, HttpContext http, CancellationToken cancellationToken) =>
+            Respond(
+                await registry.GetSalaryHistoryAsync(http.CompanyAccess(), id, cancellationToken), Results.Ok))
+            .RequirePermission(PermissionCatalog.RegistryEmployeesView);
+
+        routes.MapPost("/employees/{id:guid}/salary-changes", async (
+                Guid id, SalaryChangeRequest request, RegistryService registry, HttpContext http,
+                CancellationToken cancellationToken) =>
+            Respond(
+                await registry.ChangeSalaryAsync(
+                    http.CompanyAccess(), http.UserId(), id, request.Data(), request.Version, cancellationToken),
+                Results.Ok))
+            .RequirePermission(PermissionCatalog.RegistryEmployeesEdit);
     }
 
     private static IResult Paged<T>(Page<T> page) =>
@@ -114,6 +146,7 @@ public static class RegistryEndpoints
                 : error == RegistryErrors.CnpjInUse || error == RegistryErrors.CpfInUse
                     || error == RegistryErrors.NameMismatch || error == RegistryErrors.EmployeeExists
                     || error == RegistryErrors.Conflict || error == RegistryErrors.Refused
+                    || error.Code == "salary.admission_conflicts_with_history"
                         ? StatusCodes.Status409Conflict
                         : StatusCodes.Status400BadRequest;
         return Problems.Result(status, error);
