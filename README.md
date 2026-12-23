@@ -31,8 +31,8 @@ Alvo aprovado; o que já existe está em [Estado atual](#estado-atual).
 O projeto está no começo: **ainda não é utilizável**.
 
 - **Pronto:** do módulo de Identidade, o domínio (usuários, papéis, permissões, escopo por empresa e política de bloqueio) e a persistência em PostgreSQL com isolamento dos dados por escritório. A API expõe apenas `/health` e ainda não usa o módulo.
-- **Ainda não existe:** senha, login, sessão, API além de `/health`, interface, shell desktop e folha (nem os demais módulos de DP e rotinas trabalhistas).
-- **Testes:** domínio (`SudoSys.Identity.Domain.Tests`), `SharedKernel` (`SudoSys.SharedKernel.Tests`), integração com PostgreSQL (`SudoSys.Identity.IntegrationTests`) e arquitetura (`SudoSys.ArchitectureTests`), executados no GitHub Actions.
+- **Ainda não existe:** senha, login, sessão, API além de `/health`, interface, shell desktop e folha utilizável (há só o cálculo de um salário mensal no domínio, ainda não conferido, [PROP-004](docs/proposals/PROP-004-calculo-mensal.md)), nem os demais módulos de DP e rotinas trabalhistas.
+- **Testes:** domínio (`SudoSys.Identity.Domain.Tests`), `SharedKernel` (`SudoSys.SharedKernel.Tests`), cálculo da folha (`SudoSys.Payroll.Domain.Tests`), integração com PostgreSQL (`SudoSys.Identity.IntegrationTests`) e arquitetura (`SudoSys.ArchitectureTests`), executados no GitHub Actions.
 
 As decisões em aberto estão em [`docs/OPEN_DECISIONS.md`](docs/OPEN_DECISIONS.md).
 
