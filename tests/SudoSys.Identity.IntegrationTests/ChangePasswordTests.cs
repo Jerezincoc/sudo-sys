@@ -122,24 +122,36 @@ public sealed class ChangePasswordTests(PostgreSqlFixture database)
         Assert.Empty(await auth.SessionsAsync());
     }
 
+    // O gancho roda na gravação da troca, portanto depois de as sessões terem sido listadas.
     [Fact]
-    public async Task SessionOpenedDuringTheChangeIsRevokedToo()
+    public async Task SessionOpenedBetweenListingAndSaveIsRevokedToo()
     {
-        var auth = new AuthenticationHarness(database);
+        var gate = new SwitchableSaveInterceptor();
+        var auth = new AuthenticationHarness(database, gate);
         var user = await auth.AddUserAsync();
         SessionTokens? concurrent = null;
-        auth.Hasher.OnVerify = count =>
-        {
-            if (count == 1)
-            {
-                concurrent = Run(() => auth.LoginAsync(user.Id)).Value.Tokens;
-            }
-        };
+        gate.BeforeNextSave = async () => concurrent = (await auth.LoginAsync(user.Id)).Value.Tokens;
 
         Assert.True((await auth.ChangePasswordAsync(user.Id, NewPassword)).IsSuccess);
 
         Assert.Equal(SessionRevocationReason.PasswordChanged, Assert.Single(await auth.SessionsAsync()).RevokeReason);
         Assert.True((await auth.RefreshAsync(concurrent!.RefreshToken)).IsFailure);
+    }
+
+    [Fact]
+    public async Task TokenRotatedBetweenListingAndSaveIsRevokedToo()
+    {
+        var gate = new SwitchableSaveInterceptor();
+        var auth = new AuthenticationHarness(database, gate);
+        var user = await auth.AddUserAsync();
+        var first = (await auth.LoginAsync(user.Id)).Value.Tokens!;
+        SessionTokens? rotated = null;
+        gate.BeforeNextSave = async () => rotated = (await auth.RefreshAsync(first.RefreshToken)).Value;
+
+        Assert.True((await auth.ChangePasswordAsync(user.Id, NewPassword)).IsSuccess);
+
+        Assert.Equal(SessionRevocationReason.PasswordChanged, Assert.Single(await auth.SessionsAsync()).RevokeReason);
+        Assert.True((await auth.RefreshAsync(rotated!.RefreshToken)).IsFailure);
     }
 
     [Fact]
