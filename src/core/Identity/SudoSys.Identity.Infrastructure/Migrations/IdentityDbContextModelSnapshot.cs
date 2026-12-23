@@ -73,7 +73,8 @@ namespace SudoSys.Identity.Infrastructure.Migrations
 
                     b.Property<string>("DisplayName")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
                         .HasColumnName("display_name");
 
                     b.Property<int>("FailedLoginCount")

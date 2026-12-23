@@ -191,3 +191,18 @@ Regras:
 - Commit: HEAD desta entrada
 - Decisões/pendências: nenhuma nova
 - Próximo passo: revisão
+## 2026-12-23T00:34:55-03:00 — Claude — fase 2: início (limpezas e SharedKernel)
+
+- Branch: `claude/project-thread-77gk7j-fundacao`
+- Ação/tarefa: limpezas da Identidade e do SharedKernel; tipos de dinheiro, competência e arredondamento (OD-014)
+- Arquivos esperados: `src/core/*`, `tests/SudoSys.Identity.*`, `tests/SudoSys.ArchitectureTests`, `docs/AGENT_TIMELINE.md`
+- Próximo passo: IDs ordenáveis por tempo
+## 2026-12-23T00:38:34-03:00 — Claude — fase 2: limpezas e base do SharedKernel concluídas
+
+- Branch: `claude/project-thread-77gk7j-fundacao`
+- Ação/tarefa: IDs em UUID v7; conversores de ID por convenção; marcadores de assembly sem uso removidos; código do erro na exceção de `Result.Value`; login recusa caracteres invisíveis; nome de exibição limitado a 120; `Money`, `Competencia` e `RoundingPolicy` no SharedKernel. Nenhuma decisão [FECHADO]/[ABERTO] alterada
+- Arquivos afetados: `src/core/*` (migration `DisplayNameLimit`), `tests/*` (projeto novo `SudoSys.SharedKernel.Tests`), `SudoSys.slnx`, `README.md`, `docs/CONVENTIONS.md`, `PROP-002`, `docs/AGENT_TIMELINE.md`
+- Testes/validações: build Release 0 avisos/0 erros; 141 testes aprovados (66 domínio, 30 SharedKernel, 12 arquitetura, 33 integração). Local com SDK 10.0.116 (`global.json` ajustado só temporariamente) e PostgreSQL 16
+- Commit: HEAD desta entrada
+- Decisões/pendências: aguardam Jeremias: modo e momento do arredondamento (padrão atual provisório); se nome de perfil deve ser único por escritório (PROP-001/002 não tratam; não implementado)
+- Próximo passo: revisão

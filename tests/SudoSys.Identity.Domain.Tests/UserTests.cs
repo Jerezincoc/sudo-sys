@@ -28,6 +28,56 @@ public class UserTests
         Assert.True(result.IsFailure);
     }
 
+    [Theory]
+    [InlineData("jo\u200bhn")] // espaço de largura zero
+    [InlineData("jo\u200dhn")] // zero width joiner
+    [InlineData("john\ufeff")] // BOM
+    [InlineData("jo\u202ehn")] // inversão de direção
+    [InlineData("jo\u00adhn")] // hífen opcional
+    [InlineData("jo\u0000hn")] // controle
+    [InlineData("jo\u007fhn")] // controle
+    [InlineData("jo\u034fhn")] // combining grapheme joiner
+    [InlineData("jo\u3164hn")] // preenchimento hangul
+    [InlineData("jo\u2800hn")] // braille em branco
+    [InlineData("john\ufe0f")] // seletor de variação
+    [InlineData("john\U000e0041")] // caractere de tag
+    [InlineData("john\U000e0100")] // seletor de variação suplementar
+    public void CreateRejectsInvisibleCharactersInLogin(string login)
+    {
+        var result = CreateUserWith(login, "John Doe");
+
+        Assert.Equal("user.user_name.invalid", result.Error.Code);
+    }
+
+    // O xunit não transporta surrogate solto em InlineData.
+    [Fact]
+    public void CreateRejectsUnpairedSurrogateInLogin()
+    {
+        Assert.True(CreateUserWith("jo" + (char)0xD800 + "hn", "John Doe").IsFailure);
+    }
+
+    [Theory]
+    [InlineData("joão.silva")]
+    [InlineData("joa\u0303o")] // acento combinante
+    [InlineData("maria_souza-2@escritorio.com.br")]
+    [InlineData("o'brien")]
+    public void CreateAcceptsVisibleCharactersInLogin(string login)
+    {
+        Assert.True(CreateUserWith(login, "John Doe").IsSuccess);
+    }
+
+    [Fact]
+    public void CreateLimitsDisplayNameToTheColumnSizeAfterTrimming()
+    {
+        // Caractere fora do plano básico conta como um, igual ao varchar do PostgreSQL.
+        var atLimit = string.Concat(Enumerable.Repeat("\U00020000", User.MaxDisplayNameLength));
+
+        Assert.Equal(atLimit, CreateUserWith("john", $"  {atLimit}  ").Value.DisplayName);
+        Assert.Equal(
+            "user.display_name.too_long",
+            CreateUserWith("john", new string('a', User.MaxDisplayNameLength + 1)).Error.Code);
+    }
+
     [Fact]
     public void CreateRejectsLoginLongerThan64CharactersAndEmptyDisplayName()
     {
