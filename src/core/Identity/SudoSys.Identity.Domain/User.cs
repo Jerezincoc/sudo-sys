@@ -53,7 +53,7 @@ public sealed class User
         OfficeId officeId,
         string userName,
         string displayName,
-        RoleId roleId,
+        Role role,
         CompanyScope scope)
     {
         if (officeId.Value == Guid.Empty)
@@ -61,9 +61,14 @@ public sealed class User
             return Failure("user.office_id.empty", "User requires a valid office.");
         }
 
-        if (roleId.Value == Guid.Empty)
+        if (role is null)
         {
-            return Failure("user.role_id.empty", "User requires a valid role.");
+            return Failure("user.role.required", "User requires a role.");
+        }
+
+        if (!CanUse(role, officeId))
+        {
+            return Result.Failure<User>(RoleFromAnotherOffice());
         }
 
         var normalizedUserName = userName?.ToLowerInvariant();
@@ -90,7 +95,7 @@ public sealed class User
             officeId,
             normalizedUserName,
             normalizedDisplayName,
-            roleId,
+            role.Id,
             scope));
     }
 
@@ -187,19 +192,24 @@ public sealed class User
         return Result.Success();
     }
 
-    public Result AssignRole(RoleId roleId)
+    public Result AssignRole(Role role)
     {
         if (Status == UserStatus.Deactivated)
         {
             return DeactivatedUser();
         }
 
-        if (roleId.Value == Guid.Empty)
+        if (role is null)
         {
-            return Result.Failure(new Error("user.role_id.empty", "User requires a valid role."));
+            return Result.Failure(new Error("user.role.required", "User requires a role."));
         }
 
-        RoleId = roleId;
+        if (!CanUse(role, OfficeId))
+        {
+            return Result.Failure(RoleFromAnotherOffice());
+        }
+
+        RoleId = role.Id;
         return Result.Success();
     }
 
@@ -225,6 +235,11 @@ public sealed class User
         return Result.Success();
     }
 
+    private static bool CanUse(Role role, OfficeId officeId) => role.IsSystem || role.OfficeId == officeId;
+
+    private static Error RoleFromAnotherOffice() =>
+        new("user.role.other_office", "Role belongs to another office.");
+
     private static Result<User> Failure(string code, string message) =>
         Result.Failure<User>(new Error(code, message));
 
@@ -233,6 +248,4 @@ public sealed class User
 
     private static Result ActiveLock() =>
         Result.Failure(new Error("user.locked", "User lockout is still active."));
-
-    internal void RestoreCompanyScope(CompanyScope companyScope) => CompanyScope = companyScope;
 }

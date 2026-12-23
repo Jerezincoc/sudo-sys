@@ -23,7 +23,7 @@ public class UserTests
     [InlineData("has space")]
     public void CreateRejectsInvalidLogin(string login)
     {
-        var result = User.Create(OfficeId.New(), login, "John Doe", RoleId.New(), CompanyScope.All());
+        var result = CreateUserWith(login, "John Doe");
 
         Assert.True(result.IsFailure);
     }
@@ -31,8 +31,8 @@ public class UserTests
     [Fact]
     public void CreateRejectsLoginLongerThan64CharactersAndEmptyDisplayName()
     {
-        Assert.True(User.Create(OfficeId.New(), new string('a', 65), "John", RoleId.New(), CompanyScope.All()).IsFailure);
-        Assert.True(User.Create(OfficeId.New(), "john", " ", RoleId.New(), CompanyScope.All()).IsFailure);
+        Assert.True(CreateUserWith(new string('a', 65), "John").IsFailure);
+        Assert.True(CreateUserWith("john", " ").IsFailure);
     }
 
     [Fact]
@@ -139,7 +139,7 @@ public class UserTests
         var user = CreateUser();
         user.Deactivate();
 
-        Assert.True(user.AssignRole(RoleId.New()).IsFailure);
+        Assert.True(user.AssignRole(NewRole(user.OfficeId)).IsFailure);
         Assert.True(user.ChangeScope(CompanyScope.Specific([CompanyId.New()]).Value).IsFailure);
     }
 
@@ -147,17 +147,54 @@ public class UserTests
     public void ActiveUserCanChangeRoleAndScopeAndCompletePasswordChange()
     {
         var user = CreateUser();
-        var roleId = RoleId.New();
+        var role = NewRole(user.OfficeId);
         var scope = CompanyScope.Specific([CompanyId.New()]).Value;
 
-        Assert.True(user.AssignRole(roleId).IsSuccess);
+        Assert.True(user.AssignRole(role).IsSuccess);
         Assert.True(user.ChangeScope(scope).IsSuccess);
         Assert.True(user.CompletePasswordChange().IsSuccess);
-        Assert.Equal(roleId, user.RoleId);
+        Assert.Equal(role.Id, user.RoleId);
         Assert.Equal(scope, user.CompanyScope);
         Assert.False(user.MustChangePassword);
     }
 
-    private static User CreateUser(string userName = "john") =>
-        User.Create(OfficeId.New(), userName, "John Doe", RoleId.New(), CompanyScope.All()).Value;
+    [Fact]
+    public void CreateRejectsRoleFromAnotherOffice()
+    {
+        var result = User.Create(OfficeId.New(), "john", "John Doe", NewRole(OfficeId.New()), CompanyScope.All());
+
+        Assert.Equal("user.role.other_office", result.Error.Code);
+    }
+
+    [Fact]
+    public void AssignRoleRejectsRoleFromAnotherOfficeAndKeepsTheCurrentOne()
+    {
+        var user = CreateUser();
+        var current = user.RoleId;
+
+        var result = user.AssignRole(NewRole(OfficeId.New()));
+
+        Assert.Equal("user.role.other_office", result.Error.Code);
+        Assert.Equal(current, user.RoleId);
+    }
+
+    [Fact]
+    public void SystemRoleIsAcceptedInAnyOffice()
+    {
+        var system = Role.CreateSystem("Base", []).Value;
+        var user = User.Create(OfficeId.New(), "john", "John Doe", system, CompanyScope.All()).Value;
+
+        Assert.Equal(system.Id, user.RoleId);
+        Assert.True(CreateUser().AssignRole(system).IsSuccess);
+    }
+
+    private static Role NewRole(OfficeId officeId) => Role.CreateCustom(officeId, "Operators", []).Value;
+
+    private static Result<User> CreateUserWith(string userName, string displayName)
+    {
+        var officeId = OfficeId.New();
+        return User.Create(officeId, userName, displayName, NewRole(officeId), CompanyScope.All());
+    }
+
+    private static User CreateUser(string userName = "john") => CreateUserWith(userName, "John Doe").Value;
 }
