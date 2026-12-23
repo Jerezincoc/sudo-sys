@@ -167,3 +167,9 @@ Regras:
 - Commit: HEAD desta entrada
 - Decisões/pendências: conferir a primeira execução do CI; majors das ferramentas de teste não foram atualizados
 - Próximo passo: push e PR
+## 2026-12-23T00:25:47-03:00 — Claude — fase 1: início (correções da persistência da Identidade)
+
+- Branch: `claude/project-thread-77gk7j-fase1`
+- Ação/tarefa: início da fase 1, um commit por correção: (A) coleções nativas, (B) concorrência, (C) perfil de sistema, (D) perfil de outro escritório, (E) limites e pendências
+- Arquivos esperados: `src/core/Identity/*`, `tests/SudoSys.Identity.*`, `docs/proposals/PROP-002-persistencia-identidade.md`, `docs/AGENT_TIMELINE.md`
+- Próximo passo: coleções nativas, com teste vermelho antes de cada correção

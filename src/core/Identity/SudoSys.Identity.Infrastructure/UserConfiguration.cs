@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
@@ -14,7 +15,9 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         var officeIdConverter = new ValueConverter<OfficeId, Guid>(id => id.Value, value => OfficeId.From(value).Value);
         var roleIdConverter = new ValueConverter<RoleId, Guid>(id => id.Value, value => RoleId.From(value).Value);
 
-        builder.ToTable("users");
+        // O domínio não admite escopo específico sem empresas; o banco recusa o mesmo.
+        builder.ToTable("users", table => table.HasCheckConstraint(
+            "ck_users_company_scope", "company_scope_all = (cardinality(company_ids) = 0)"));
         builder.HasKey(user => user.Id);
         builder.Property(user => user.Id).HasColumnName("id").HasConversion(userIdConverter).ValueGeneratedNever();
         builder.Property(user => user.OfficeId).HasColumnName("office_id").HasConversion(officeIdConverter).IsRequired();
@@ -25,8 +28,15 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(user => user.MustChangePassword).HasColumnName("must_change_password").IsRequired();
         builder.Property(user => user.FailedLoginCount).HasColumnName("failed_login_count").IsRequired();
         builder.Property(user => user.LockedUntil).HasColumnName("locked_until").HasColumnType("timestamp with time zone");
-        builder.Property<bool>("CompanyScopeIncludesAll").HasColumnName("company_scope_all").IsRequired();
-        builder.Ignore(user => user.CompanyScope);
+        builder.ComplexProperty(user => user.CompanyScope, scope =>
+        {
+            scope.Property(value => value.IncludesAll).HasColumnName("company_scope_all");
+            scope.Ignore(value => value.CompanyIds);
+            scope.Property<ImmutableHashSet<CompanyId>>("_companyIds")
+                .HasColumnName("company_ids")
+                .HasConversion(CollectionConversions.CompanyIds, CollectionConversions.SetComparer<CompanyId>())
+                .IsRequired();
+        });
         builder.HasIndex(user => new { user.OfficeId, user.UserName }).IsUnique();
     }
 }

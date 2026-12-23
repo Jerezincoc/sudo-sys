@@ -1,10 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
-    <InternalsVisibleTo Include="SudoSys.Identity.Infrastructure" />
-  </ItemGroup>
-
-  <ItemGroup>
     <ProjectReference Include="..\..\SudoSys.SharedKernel\SudoSys.SharedKernel.csproj" />
   </ItemGroup>
 

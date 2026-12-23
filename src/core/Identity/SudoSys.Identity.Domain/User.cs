@@ -233,6 +233,4 @@ public sealed class User
 
     private static Result ActiveLock() =>
         Result.Failure(new Error("user.locked", "User lockout is still active."));
-
-    internal void RestoreCompanyScope(CompanyScope companyScope) => CompanyScope = companyScope;
 }
