@@ -1,0 +1,43 @@
+using SudoSys.Payroll.Domain.Runs;
+using SudoSys.SharedKernel;
+
+namespace SudoSys.Payroll.Application;
+
+public enum RunSaveOutcome
+{
+    Saved,
+    DuplicateRun,
+    Conflict
+}
+
+/// <summary>Folhas e movimentos do Escritório corrente.</summary>
+public interface IRunStore
+{
+    OfficeId OfficeId { get; }
+
+    Task<PayrollRun?> FindRunAsync(Guid id, CancellationToken cancellationToken);
+
+    Task<(IReadOnlyList<PayrollRun> Items, int Total)> ListRunsAsync(
+        CompanyId companyId, int skip, int take, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<Movement>> ListMovementsAsync(
+        Guid runId, IReadOnlyCollection<Guid> employmentIds, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Dependentes do movimento gravado mais recente antes da competência de <paramref name="run"/>, na mesma
+    /// empresa e tipo. Vínculo sem movimento anterior não aparece.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, int>> EarlierDependentsAsync(
+        PayrollRun run, IReadOnlyCollection<Guid> employmentIds, CancellationToken cancellationToken);
+
+    void Add(PayrollRun run);
+
+    void Add(Movement movement);
+
+    void Add(MovementChange change);
+
+    /// <summary>Versão da linha, para recusar gravação sobre leitura velha.</summary>
+    uint VersionOf(object entity);
+
+    Task<RunSaveOutcome> SaveAsync(CancellationToken cancellationToken);
+}
