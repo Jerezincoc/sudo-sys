@@ -32,10 +32,13 @@ public sealed class EmployeeRequest
 
     public string? JobTitle { get; init; }
 
+    /// <summary>Só na edição: a partir de que mês ("MM/AAAA") vale o novo salário ou cargo.</summary>
+    public string? EffectiveFrom { get; init; }
+
     /// <summary>Só na edição: a versão lida.</summary>
     public string? Version { get; init; }
 
-    internal EmployeeData Data() => new(Name, Cpf, AdmissionDate, BaseSalary, JobTitle);
+    internal EmployeeData Data() => new(Name, Cpf, AdmissionDate, BaseSalary, JobTitle, EffectiveFrom);
 }
 
 public static class RegistryEndpoints
@@ -79,7 +82,7 @@ public static class RegistryEndpoints
                 CancellationToken cancellationToken) =>
             Respond(
                 await registry.CreateEmployeeAsync(
-                    http.CompanyAccess(), request.CompanyId, request.Data(), cancellationToken),
+                    http.CompanyAccess(), http.UserId(), request.CompanyId, request.Data(), cancellationToken),
                 view => Results.Json(view, statusCode: StatusCodes.Status201Created)))
             .RequirePermission(PermissionCatalog.RegistryEmployeesCreate);
 
@@ -88,7 +91,7 @@ public static class RegistryEndpoints
                 CancellationToken cancellationToken) =>
             Respond(
                 await registry.EditEmployeeAsync(
-                    http.CompanyAccess(), id, request.Data(), request.Version, cancellationToken),
+                    http.CompanyAccess(), http.UserId(), id, request.Data(), request.Version, cancellationToken),
                 Results.Ok))
             .RequirePermission(PermissionCatalog.RegistryEmployeesEdit);
     }

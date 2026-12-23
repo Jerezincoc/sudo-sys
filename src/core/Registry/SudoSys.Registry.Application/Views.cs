@@ -29,8 +29,24 @@ public sealed record EmploymentDetails(EmployeeView Employee, CompanyView Compan
 
 public sealed record CompanyData(string? LegalName, string? Cnpj);
 
+/// <summary><see cref="EffectiveFrom"/> ("MM/AAAA") só vale na edição, se salário ou cargo mudarem.</summary>
 public sealed record EmployeeData(
-    string? Name, string? Cpf, DateOnly AdmissionDate, decimal BaseSalary, string? JobTitle);
+    string? Name, string? Cpf, DateOnly AdmissionDate, decimal BaseSalary, string? JobTitle,
+    string? EffectiveFrom = null);
+
+public sealed record SalaryChangeData(string? EffectiveFrom, decimal BaseSalary, string? JobTitle, string? Reason);
+
+public sealed record SalaryRecordView(
+    Guid Id,
+    string EffectiveFrom,
+    decimal BaseSalary,
+    string JobTitle,
+    string? Reason,
+    Guid? CreatedBy,
+    DateTimeOffset CreatedAt);
+
+/// <summary>Do mais recente ao mais antigo; <see cref="Version"/> é a do vínculo.</summary>
+public sealed record SalaryHistory(string Version, IReadOnlyList<SalaryRecordView> Items);
 
 public static class RegistryErrors
 {
