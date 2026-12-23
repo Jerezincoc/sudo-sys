@@ -7,7 +7,19 @@ public enum StepKind
 {
     InssBand,
     InssTotal,
+    IrrfDependents,
+    IrrfLegalDeductions,
+    IrrfSimplifiedDiscount,
+    IrrfTaxableBase,
+    IrrfBandTax,
+    IrrfBandDeduction,
+    IrrfReduction,
+    IrrfTotal,
 }
 
 /// <summary>Um passo da memória de cálculo (OD-020).</summary>
-public sealed record CalculationStep(StepKind Kind, Money Base, decimal? Rate, Money Value);
+public sealed record CalculationStep(StepKind Kind, Money Base, decimal? Rate, Money Value)
+{
+    /// <summary>Unidades multiplicadas, quando o valor não vem de uma alíquota (ex.: dependentes).</summary>
+    public int? Quantity { get; init; }
+}

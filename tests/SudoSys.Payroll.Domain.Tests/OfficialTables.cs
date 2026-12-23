@@ -19,7 +19,30 @@ internal static class OfficialTables
         "Portaria Interministerial MPS/MF nº 13, de 9/1/2026",
         [Inss(1621.00m, 0.075m), Inss(2902.84m, 0.09m), Inss(4354.27m, 0.12m), Inss(8475.55m, 0.14m)]);
 
+    /// <summary>Faixas da Lei 15.191/2025, pagamentos a partir de maio/2025.</summary>
+    public static IrrfTable Irrf2025 { get; } = Irrf(Month(2025, 5), "Lei nº 15.191/2025", reduction: null);
+
+    /// <summary>Mesmas faixas, com a redução da Lei 15.270/2025 a partir de 2026.</summary>
+    public static IrrfTable Irrf2026 { get; } = Irrf(
+        Month(2026, 1),
+        "Leis nº 15.191/2025 e 15.270/2025",
+        new IrrfReduction(new Money(5000.00m), new Money(312.89m), new Money(7350.00m), new Money(978.62m), 0.133145m));
+
     public static Competencia Month(int year, int month) => Competencia.Create(year, month).Value;
+
+    private static IrrfTable Irrf(Competencia from, string source, IrrfReduction? reduction) => new(
+        from,
+        source,
+        [
+            new IrrfBand(new Money(2428.80m), 0m, Money.Zero),
+            new IrrfBand(new Money(2826.65m), 0.075m, new Money(182.16m)),
+            new IrrfBand(new Money(3751.05m), 0.15m, new Money(394.16m)),
+            new IrrfBand(new Money(4664.68m), 0.225m, new Money(675.49m)),
+            new IrrfBand(null, 0.275m, new Money(908.73m)),
+        ],
+        dependentDeduction: new Money(189.59m),
+        simplifiedDiscount: new Money(607.20m),
+        reduction);
 
     private static InssBand Inss(decimal upTo, decimal rate) => new(new Money(upTo), rate);
 }
