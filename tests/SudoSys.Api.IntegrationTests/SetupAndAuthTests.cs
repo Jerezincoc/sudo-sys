@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using SudoSys.Api.Security;
@@ -24,6 +25,27 @@ public sealed class SetupAndAuthTests(PostgreSql database)
         Assert.Equal(39, (await Browser.JsonAsync(first)).GetProperty("recoveryCode").GetString()!.Length);
         Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
         Assert.False((await Browser.JsonAsync(await browser.GetAsync("/setup/status"))).GetProperty("setupRequired").GetBoolean());
+    }
+
+    [Fact]
+    public async Task SetupNeedsTheCodePrintedOnTheConsole()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        var browser = app.NewBrowser();
+        var code = browser.SetupCode!;
+
+        foreach (var wrong in new[] { null, string.Empty, "AAAA-AAAA-AAAA-AAAA-AAAA", code[..^1] })
+        {
+            browser.SetupCode = wrong;
+            Assert.Equal("setup.invalid_code", await CodeAsync(await browser.SetUpAsync(), HttpStatusCode.Forbidden));
+        }
+
+        // Aceita o código digitado em minúsculas e sem hífens; senha recusada não o gasta.
+        browser.SetupCode = code.Replace("-", string.Empty).ToLowerInvariant();
+        Assert.Equal(HttpStatusCode.BadRequest, (await browser.SetUpAsync("curta")).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await browser.SetUpAsync()).StatusCode);
+        Assert.False(app.Services.GetRequiredService<SetupCode>().Matches(code));
+        Assert.DoesNotContain(code, string.Join('\n', app.Logs), StringComparison.Ordinal);
     }
 
     [Fact]

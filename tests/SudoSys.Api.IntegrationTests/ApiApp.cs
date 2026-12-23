@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using SudoSys.Api.Commands;
+using SudoSys.Api.Security;
 
 namespace SudoSys.Api.IntegrationTests;
 
@@ -68,7 +69,10 @@ internal sealed class ApiApp : WebApplicationFactory<Program>, ILoggerProvider
             BaseAddress = new Uri(baseAddress),
             HandleCookies = false,
             AllowAutoRedirect = false
-        }));
+        }))
+    {
+        SetupCode = Services.GetRequiredService<SetupCode>().Value
+    };
 
     /// <summary>Faz o primeiro acesso e devolve um cliente já autenticado.</summary>
     public async Task<Browser> SignedInAsync()
@@ -146,6 +150,9 @@ internal sealed class Browser(HttpClient client)
 
     public string? AccessToken { get; set; }
 
+    /// <summary>O código que a API imprime no console antes do primeiro acesso.</summary>
+    public string? SetupCode { get; set; }
+
     public bool SendCsrfHeader { get; set; } = true;
 
     public string? Origin { get; set; }
@@ -153,7 +160,7 @@ internal sealed class Browser(HttpClient client)
     public string? RemoteIp { get; set; }
 
     public Task<HttpResponseMessage> SetUpAsync(string password = ApiApp.Password) =>
-        PostAsync("/setup", new { userName = "master", displayName = "Master", password });
+        PostAsync("/setup", new { userName = "master", displayName = "Master", password, setupCode = SetupCode });
 
     public Task<HttpResponseMessage> LoginAsync(string userName = "master", string password = ApiApp.Password) =>
         PostAsync("/auth/login", new { userName, password });

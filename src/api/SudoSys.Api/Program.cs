@@ -34,8 +34,12 @@ builder.Services.AddRegistry(connectionString);
 builder.Services.AddSudoRateLimits(builder.Configuration);
 builder.Services.AddSingleton(services => new SymmetricSecurityKey(SigningKey.Load(
     Environment.GetEnvironmentVariable(SigningKey.Variable),
-    () => services.GetRequiredService<IConfiguration>()["SudoSys:DataDirectory"] ?? SigningKey.DefaultDirectory())));
+    () => services.GetRequiredService<IConfiguration>()["SudoSys:DataDirectory"] is { } custom
+        ? SigningKey.CustomDirectory(
+            custom, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), OperatingSystem.IsWindows())
+        : SigningKey.DefaultDirectory())));
 builder.Services.AddSingleton<AccessTokens>();
+builder.Services.AddSingleton<SetupCode>();
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
 builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
     .Configure<AccessTokens>((options, tokens) => tokens.Configure(options));
@@ -88,5 +92,6 @@ app.MapAuth();
 app.MapRegistry();
 app.MapWebUiFallback();
 
+await SetupCode.AnnounceIfNeededAsync(app.Services, Console.Out);
 await app.RunAsync();
 return 0;

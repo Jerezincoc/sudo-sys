@@ -11,6 +11,8 @@ public sealed class SetupRequest
     public string? DisplayName { get; init; }
 
     public string? Password { get; init; }
+
+    public string? SetupCode { get; init; }
 }
 
 public sealed class LoginRequest
@@ -70,13 +72,27 @@ public static class AuthEndpoints
     }
 
     private static async Task<IResult> SetUpAsync(
-        SetupRequest request, SetupService setup, HttpContext http, CancellationToken cancellationToken)
+        SetupRequest request,
+        SetupService setup,
+        SetupCode setupCode,
+        HttpContext http,
+        CancellationToken cancellationToken)
     {
         // Um proxy na mesma máquina faria um pedido de fora parecer local: com cabeçalho de repasse, recusa.
         if (!http.Connection.IsLoopback() || !Guards.IsLoopbackName(http.Request.Host.Host)
             || http.Request.Headers.ContainsKey("X-Forwarded-For") || http.Request.Headers.ContainsKey("Forwarded"))
         {
             return Problems.Result(StatusCodes.Status403Forbidden, "setup.loopback_only");
+        }
+
+        if (await setup.IsSetUpAsync(cancellationToken))
+        {
+            return Problems.Result(StatusCodes.Status409Conflict, "setup.already_done");
+        }
+
+        if (!setupCode.Matches(request.SetupCode))
+        {
+            return Problems.Result(StatusCodes.Status403Forbidden, "setup.invalid_code");
         }
 
         var result = await setup.SetUpAsync(
@@ -93,6 +109,7 @@ public static class AuthEndpoints
             return Problems.Result(status, result.Error);
         }
 
+        setupCode.Consume();
         return Results.Json(
             new { userName = request.UserName!.ToLowerInvariant(), recoveryCode = result.Value.RecoveryCode },
             statusCode: StatusCodes.Status201Created);

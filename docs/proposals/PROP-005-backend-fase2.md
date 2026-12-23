@@ -17,6 +17,8 @@ Jeremias foi informado de duas suposições, que seguem **revisáveis** (não s�
 - `identity.offices` tem no máximo uma linha (índice único sobre uma constante). O `Office` ficou no módulo Identidade para que escritório, perfil e usuário nasçam numa transação só (OD-013). **Desvio de AD-011**, que prevê um módulo Escritórios/Empresas: hoje Empresa está no Cadastro e o Escritório na Identidade.
 - O perfil `MASTER` é um perfil comum do escritório (não de sistema) com o catálogo inteiro. Além disso, o perfil apontado por `offices.master_role_id` **vale o catálogo inteiro na leitura**, então continua completo quando o catálogo cresce.
 - A senha escolhida no primeiro acesso não exige troca.
+- `POST /setup` exige o **código de primeiro acesso** (`setupCode`): 100 bits aleatórios, impresso no console enquanto não há escritório, guardado só em memória, comparado em tempo constante e gasto no sucesso. Assim um pedido repassado por um proxy local, que parece vir da própria máquina, não cria o escritório. As exigências de loopback continuam.
+- **Proxy reverso não é suportado:** as regras por origem (loopback, TLS, limite de taxa) passariam a ver o proxy, não o cliente.
 - Código de recuperação (PROP-001 D5): 160 bits, mostrado uma vez, guardado como SHA-256, auditado. O uso redefine a senha, desbloqueia, revoga as sessões, invalida o código e **emite outro** (escolha desta entrega: sem isso, a segunda recuperação seria impossível). Só existe na linha de comando (`recover-password`). Usuário desativado não é recuperado.
 
 ## 3. API
@@ -24,7 +26,7 @@ Jeremias foi informado de duas suposições, que seguem **revisáveis** (não s�
 | Tema | Escolha |
 |---|---|
 | Access token | JWT HS256, 15 min, claims `sub`, `office`, `sid`, `iss`, `aud`, `exp`; sessão, usuário e permissões relidos do banco a cada requisição |
-| Chave | variável `SUDOSYS_JWT_KEY`; sem ela, `SudoSys/jwt.key` no diretório de dados do usuário (0600; no Windows, ACL do perfil). Menos de 32 bytes ou arquivo aberto a outros impede subir |
+| Chave | variável `SUDOSYS_JWT_KEY`; sem ela, `SudoSys/jwt.key` no diretório de dados do usuário (0600; no Windows, ACL do perfil). Menos de 32 bytes ou arquivo aberto a outros impede subir; no Windows, `SudoSys:DataDirectory` fora do perfil do usuário é recusado |
 | Refresh token | cookie `HttpOnly`, `SameSite=Strict`, `Path=/auth`, `Secure` exceto em http de loopback |
 | CSRF | toda requisição que não é `GET`/`HEAD`/`OPTIONS` exige `X-SudoSys-Csrf: 1`; `Origin`, se houver, deve ser a própria API ou estar em `SudoSys:AllowedOrigins`. CORS não está habilitado |
 | Rede | `http://localhost:5140` por padrão; http de fora do loopback recebe 403; `AllowedHosts` só com nomes de loopback (contra DNS rebinding); `/setup` só de loopback e sem cabeçalho de proxy |
@@ -37,6 +39,7 @@ Para hospedar em rede (servidor próprio) é preciso configurar HTTPS, `urls` e 
 
 - Empresa (razão social, CNPJ), Pessoa (nome, CPF) e Vínculo (empresa, pessoa, admissão, salário base, cargo), com Pessoa separada do Vínculo (OD-016). Mesmo CPF e nome reaproveitam a pessoa; CPF com outro nome é recusado.
 - CNPJ numérico e alfanumérico, conforme o documento do Serpro citado em `DocumentTests`.
+- Com escopo restrito, nome divergente, CPF ou CNPJ em uso por registro fora do alcance respondem só `registry.refused`. A recusa ainda indica que algo impede a gravação, porque CPF e CNPJ são únicos no escritório.
 - Isolamento por `office_id` (filtro, guarda de escrita, FKs compostas), `xmin` contra edição sobre leitura velha, histórico de migrations no próprio schema.
 - Sem `Contracts`: ainda não há consumidor.
 
