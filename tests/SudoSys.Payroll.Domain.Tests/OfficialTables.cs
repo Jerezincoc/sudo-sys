@@ -46,6 +46,7 @@ internal static class OfficialTables
         ],
         dependentDeduction: new Money(189.59m),
         simplifiedDiscount: new Money(607.20m),
+        withholdingWaiverLimit: new Money(10.00m), // Lei nº 9.430/1996, art. 67
         reduction);
 
     private static InssBand Inss(decimal upTo, decimal rate) => new(new Money(upTo), rate);

@@ -66,7 +66,14 @@ public static class IrrfCalculator
             steps.Add(new CalculationStep(StepKind.IrrfReduction, gross, null, reduction));
         }
 
+        // PONTO A CONFIRMAR: com mais de um pagamento no mês, o limite vale para a soma.
         var total = rounding.Apply(tax - reduction);
+        if (total > Money.Zero && total <= table.WithholdingWaiverLimit)
+        {
+            steps.Add(new CalculationStep(StepKind.IrrfWithholdingWaiver, total, null, total));
+            total = Money.Zero;
+        }
+
         steps.Add(new CalculationStep(StepKind.IrrfTotal, taxableBase, null, total));
         return Result.Success(new IrrfResult(
             new TaxResult(total, steps, table.EffectiveFrom, table.Source), simplified));

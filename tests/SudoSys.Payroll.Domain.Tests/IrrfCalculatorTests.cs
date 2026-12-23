@@ -38,6 +38,31 @@ public class IrrfCalculatorTests
         Assert.Equal(Amount(expected), result.Value.Total);
     }
 
+    // Dispensa de retenção: Lei nº 9.430/1996, art. 67; IN RFB nº 1.500/2014, art. 61.
+    [Theory]
+    [InlineData(2026, "5020.00", "504.31", "0.00")] // 7,16 apurados
+    [InlineData(2025, "3169.33", "0.00", "0.00")] // exatamente 10,00
+    [InlineData(2025, "3169.47", "0.00", "10.01")]
+    public void DispensaARetencaoAteOLimiteDaTabela(int year, string gross, string inss, string expected)
+    {
+        var result = Calculate(year, 12, gross, inss, 0);
+
+        Assert.Equal(Amount(expected), result.Value.Total);
+    }
+
+    [Fact]
+    public void MemoriaMostraADispensa()
+    {
+        var steps = Calculate(2026, 1, "5020.00", "504.31", 0).Value.Steps;
+
+        Assert.Equal(
+            [
+                Step(StepKind.IrrfWithholdingWaiver, "7.16", null, "7.16"),
+                Step(StepKind.IrrfTotal, "4412.80", null, "0.00"),
+            ],
+            steps.TakeLast(2));
+    }
+
     [Fact]
     public void UsaODescontoSimplificadoQuandoForMaiorQueAsDeducoesLegais()
     {
@@ -100,6 +125,7 @@ public class IrrfCalculatorTests
         OfficialTables.Month(2026, 1),
         "teste",
         [new IrrfBand(new Money(1000m), 0m, Money.Zero)],
+        Money.Zero,
         Money.Zero,
         Money.Zero,
         null));

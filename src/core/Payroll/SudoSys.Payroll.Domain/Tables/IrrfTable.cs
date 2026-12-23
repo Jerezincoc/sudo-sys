@@ -21,6 +21,7 @@ public sealed class IrrfTable : IEffectiveDated
         IEnumerable<IrrfBand> bands,
         Money dependentDeduction,
         Money simplifiedDiscount,
+        Money withholdingWaiverLimit,
         IrrfReduction? reduction)
     {
         ArgumentNullException.ThrowIfNull(effectiveFrom);
@@ -41,6 +42,7 @@ public sealed class IrrfTable : IEffectiveDated
         Source = source;
         DependentDeduction = dependentDeduction;
         SimplifiedDiscount = simplifiedDiscount;
+        WithholdingWaiverLimit = withholdingWaiverLimit;
         Reduction = reduction;
     }
 
@@ -53,6 +55,9 @@ public sealed class IrrfTable : IEffectiveDated
     public Money DependentDeduction { get; }
 
     public Money SimplifiedDiscount { get; }
+
+    /// <summary>Imposto até este valor não é retido.</summary>
+    public Money WithholdingWaiverLimit { get; }
 
     public IrrfReduction? Reduction { get; }
 }

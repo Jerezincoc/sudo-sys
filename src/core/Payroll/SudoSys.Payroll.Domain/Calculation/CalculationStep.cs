@@ -14,6 +14,7 @@ public enum StepKind
     IrrfBandTax,
     IrrfBandDeduction,
     IrrfReduction,
+    IrrfWithholdingWaiver,
     IrrfTotal,
     FgtsTotal,
 }
