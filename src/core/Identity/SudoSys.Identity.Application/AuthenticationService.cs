@@ -19,6 +19,9 @@ public sealed class AuthenticationService(
     private static readonly Error InvalidRefreshToken =
         new("auth.invalid_refresh_token", "Invalid refresh token.");
 
+    // Gravações de segurança não usam o token de quem chama: desistir não desfaz o que já se descobriu.
+    private static readonly TimeSpan SecurityWriteTimeout = TimeSpan.FromSeconds(5);
+
     public Task<Result<LoginOutcome>> LoginAsync(
         OfficeId officeId,
         UserId userId,
@@ -75,9 +78,13 @@ public sealed class AuthenticationService(
             return Task.FromResult(denied);
         }
 
+        var tries = 0;
         return RetryAsync(officeId, denied, async store =>
         {
-            var (token, session) = await FindTokenAsync(store, refreshToken, cancellationToken);
+            // Depois de um conflito, a releitura pode revelar reuso e não pode ser abandonada.
+            using var own = tries++ > 0 ? new CancellationTokenSource(SecurityWriteTimeout) : null;
+            var read = own?.Token ?? cancellationToken;
+            var (token, session) = await FindTokenAsync(store, refreshToken, revoking: false, read);
             if (token is null || session is null)
             {
                 return denied;
@@ -88,7 +95,7 @@ public sealed class AuthenticationService(
             {
                 await RevokeAsync(
                     store, session, SessionRevocationReason.RefreshTokenReused,
-                    AccessEventType.RefreshTokenReused, correlationId, cancellationToken);
+                    AccessEventType.RefreshTokenReused, correlationId);
                 return denied;
             }
 
@@ -97,13 +104,13 @@ public sealed class AuthenticationService(
                 return denied;
             }
 
-            var user = await store.FindUserAsync(session.UserId, cancellationToken);
+            var user = await store.FindUserAsync(session.UserId, read);
             // O bloqueio por falhas não derruba sessão aberta: só desativação ou troca pendente.
             if (user is null || user.Status == UserStatus.Deactivated || user.MustChangePassword)
             {
                 await RevokeAsync(
                     store, session, SessionRevocationReason.UserNotEligible,
-                    AccessEventType.SessionRevokedUserNotEligible, correlationId, cancellationToken);
+                    AccessEventType.SessionRevokedUserNotEligible, correlationId);
                 return denied;
             }
 
@@ -112,7 +119,7 @@ public sealed class AuthenticationService(
             // Toda rotação passa pela versão da sessão, que também guarda revogações concorrentes.
             store.ForceUpdate(session);
             var tokens = IssueRefreshToken(store, session, now);
-            await store.SaveChangesAsync(cancellationToken);
+            await store.SaveChangesAsync(read);
             return Result.Success(tokens);
         });
     }
@@ -126,7 +133,7 @@ public sealed class AuthenticationService(
         }
 
         await using var store = stores.Open(officeId);
-        var (token, session) = await FindTokenAsync(store, refreshToken, cancellationToken);
+        var (token, session) = await FindTokenAsync(store, refreshToken, revoking: true, cancellationToken);
         if (token is null || session is null || session.RevokedAt is not null)
         {
             return Result.Success();
@@ -135,7 +142,7 @@ public sealed class AuthenticationService(
         var (reason, type) = token.ConsumedAt is null
             ? (SessionRevocationReason.Logout, AccessEventType.LoggedOut)
             : (SessionRevocationReason.RefreshTokenReused, AccessEventType.RefreshTokenReused);
-        await RevokeAsync(store, session, reason, type, correlationId, cancellationToken);
+        await RevokeAsync(store, session, reason, type, correlationId);
         return Result.Success();
     }
 
@@ -203,25 +210,33 @@ public sealed class AuthenticationService(
     }
 
     private static async Task<(RefreshToken?, Session?)> FindTokenAsync(
-        IAuthenticationStore store, string refreshToken, CancellationToken cancellationToken)
+        IAuthenticationStore store, string refreshToken, bool revoking, CancellationToken cancellationToken)
     {
         var token = await store.FindRefreshTokenAsync(RefreshTokenFormat.Hash(refreshToken), cancellationToken);
-        var session = token is null ? null : await store.FindSessionAsync(token.SessionId, cancellationToken);
-        return (token, session);
+        if (token is null)
+        {
+            return (null, null);
+        }
+
+        // Com um token consumido, ou num logout, a revogação já está decidida.
+        using var own = revoking || token.ConsumedAt is not null
+            ? new CancellationTokenSource(SecurityWriteTimeout)
+            : null;
+        return (token, await store.FindSessionAsync(token.SessionId, own?.Token ?? cancellationToken));
     }
 
-    private Task RevokeAsync(
+    private async Task RevokeAsync(
         IAuthenticationStore store,
         Session session,
         SessionRevocationReason reason,
         AccessEventType type,
-        Guid correlationId,
-        CancellationToken cancellationToken)
+        Guid correlationId)
     {
         var now = time.GetUtcNow();
         var accessEvent = AccessEvent.Record(
             session.OfficeId, now, type, correlationId, session.UserId, sessionId: session.Id);
-        return store.RevokeSessionAsync(session.Id, reason, now, accessEvent, cancellationToken);
+        using var write = new CancellationTokenSource(SecurityWriteTimeout);
+        await store.RevokeSessionAsync(session.Id, reason, now, accessEvent, write.Token);
     }
 
     /// <summary>
@@ -237,7 +252,9 @@ public sealed class AuthenticationService(
         Guid correlationId,
         CancellationToken cancellationToken)
     {
-        var user = await store.FindUserAsync(userId, cancellationToken);
+        // Senha já recusada numa tentativa anterior: a releitura faz parte de registrar a falha.
+        using var own = check.Failed ? new CancellationTokenSource(SecurityWriteTimeout) : null;
+        var user = await store.FindUserAsync(userId, own?.Token ?? cancellationToken);
         var matches = check.Matches(user?.PasswordHash);
         var now = time.GetUtcNow();
         var allowed = user?.PasswordHash is not null && user.CanAuthenticate(now);
@@ -254,7 +271,8 @@ public sealed class AuthenticationService(
             store.Add(AccessEvent.Record(officeId, now, AccessEventType.AccountLocked, correlationId, user.Id));
         }
 
-        await store.SaveChangesAsync(cancellationToken);
+        using var write = new CancellationTokenSource(SecurityWriteTimeout);
+        await store.SaveChangesAsync(write.Token);
         return null;
     }
 
@@ -290,6 +308,8 @@ public sealed class AuthenticationService(
     {
         private string? _hash;
         private bool? _matches;
+
+        public bool Failed => _matches == false;
 
         public bool Matches(string? hash)
         {

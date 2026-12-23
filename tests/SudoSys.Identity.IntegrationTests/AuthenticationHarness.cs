@@ -166,6 +166,15 @@ internal sealed class SwitchableSaveInterceptor : SaveChangesInterceptor
     /// <summary>Roda uma vez, entre a leitura e a gravação.</summary>
     public Func<Task>? BeforeNextSave { get; set; }
 
+    public Action? OnConflict { get; set; }
+
+    public override ValueTask<InterceptionResult> ThrowingConcurrencyExceptionAsync(
+        ConcurrencyExceptionEventData eventData, InterceptionResult result, CancellationToken cancellationToken = default)
+    {
+        OnConflict?.Invoke();
+        return ValueTask.FromResult(result);
+    }
+
     public void HoldUntil(int saves) => _expected = saves;
 
     public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
