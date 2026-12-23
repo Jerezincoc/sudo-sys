@@ -1,0 +1,45 @@
+using SudoSys.Registry.Domain;
+using SudoSys.SharedKernel;
+
+namespace SudoSys.Registry.Application;
+
+public enum SaveOutcome
+{
+    Saved,
+    DuplicateCnpj,
+    DuplicateCpf,
+    DuplicateEmployment,
+    Conflict
+}
+
+/// <summary>Dados do Escritório corrente.</summary>
+public interface IRegistryStore
+{
+    OfficeId OfficeId { get; }
+
+    Task<(IReadOnlyList<Company> Items, int Total)> ListCompaniesAsync(
+        CompanyAccess access, int skip, int take, CancellationToken cancellationToken);
+
+    Task<(IReadOnlyList<(Employment Employment, Person Person)> Items, int Total)> ListEmploymentsAsync(
+        CompanyAccess access, CompanyId? companyId, int skip, int take, CancellationToken cancellationToken);
+
+    Task<Company?> FindCompanyAsync(CompanyId id, CancellationToken cancellationToken);
+
+    Task<(Employment Employment, Person Person)?> FindEmploymentAsync(
+        EmploymentId id, CancellationToken cancellationToken);
+
+    Task<Person?> FindPersonByCpfAsync(Cpf cpf, CancellationToken cancellationToken);
+
+    Task<bool> IsEmployedOutsideAsync(PersonId id, CompanyAccess access, CancellationToken cancellationToken);
+
+    void Add(Company company);
+
+    void Add(Person person);
+
+    void Add(Employment employment);
+
+    /// <summary>Versão da linha, para recusar edição sobre leitura velha.</summary>
+    uint VersionOf(object entity);
+
+    Task<SaveOutcome> SaveAsync(CancellationToken cancellationToken);
+}

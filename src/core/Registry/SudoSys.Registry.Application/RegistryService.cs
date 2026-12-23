@@ -1,0 +1,238 @@
+using System.Globalization;
+using SudoSys.Registry.Domain;
+using SudoSys.SharedKernel;
+
+namespace SudoSys.Registry.Application;
+
+/// <summary>
+/// Cadastro de empresas e empregados. A permissão é conferida por quem chama; o alcance por empresa é
+/// conferido aqui, e o que está fora dele aparece como inexistente.
+/// </summary>
+public sealed class RegistryService(IRegistryStore store)
+{
+    public const int MaxPageSize = 200;
+
+    public async Task<Result<Page<CompanyView>>> ListCompaniesAsync(
+        CompanyAccess access, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        if (!TrySkip(page, pageSize, out var skip))
+        {
+            return Result.Failure<Page<CompanyView>>(RegistryErrors.InvalidPage);
+        }
+
+        var (items, total) = await store.ListCompaniesAsync(access, skip, pageSize, cancellationToken);
+        return Result.Success(new Page<CompanyView>([.. items.Select(View)], total, page, pageSize));
+    }
+
+    public async Task<Result<CompanyView>> CreateCompanyAsync(
+        CompanyAccess access, CompanyData data, CancellationToken cancellationToken)
+    {
+        // Quem só alcança empresas listadas não alcançaria a que criasse.
+        if (access.Only is not null)
+        {
+            return Result.Failure<CompanyView>(RegistryErrors.ScopeForbidden);
+        }
+
+        var cnpj = Cnpj.Create(data.Cnpj);
+        if (cnpj.IsFailure)
+        {
+            return Result.Failure<CompanyView>(cnpj.Error);
+        }
+
+        var company = Company.Create(store.OfficeId, data.LegalName, cnpj.Value);
+        if (company.IsFailure)
+        {
+            return Result.Failure<CompanyView>(company.Error);
+        }
+
+        store.Add(company.Value);
+        return await SaveAsync(() => View(company.Value), cancellationToken);
+    }
+
+    public async Task<Result<CompanyView>> EditCompanyAsync(
+        CompanyAccess access, Guid id, CompanyData data, string? version, CancellationToken cancellationToken)
+    {
+        var company = await FindCompanyAsync(access, id, cancellationToken);
+        if (company is null)
+        {
+            return Result.Failure<CompanyView>(RegistryErrors.CompanyNotFound);
+        }
+
+        if (version != View(company).Version)
+        {
+            return Result.Failure<CompanyView>(RegistryErrors.Conflict);
+        }
+
+        var cnpj = Cnpj.Create(data.Cnpj);
+        if (cnpj.IsFailure)
+        {
+            return Result.Failure<CompanyView>(cnpj.Error);
+        }
+
+        var changed = company.Change(data.LegalName, cnpj.Value);
+        return changed.IsFailure
+            ? Result.Failure<CompanyView>(changed.Error)
+            : await SaveAsync(() => View(company), cancellationToken);
+    }
+
+    public async Task<Result<Page<EmployeeView>>> ListEmployeesAsync(
+        CompanyAccess access, Guid? companyId, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        if (!TrySkip(page, pageSize, out var skip))
+        {
+            return Result.Failure<Page<EmployeeView>>(RegistryErrors.InvalidPage);
+        }
+
+        CompanyId? filter = null;
+        if (companyId is { } value)
+        {
+            var company = await FindCompanyAsync(access, value, cancellationToken);
+            if (company is null)
+            {
+                return Result.Failure<Page<EmployeeView>>(RegistryErrors.CompanyNotFound);
+            }
+
+            filter = company.Id;
+        }
+
+        var (items, total) = await store.ListEmploymentsAsync(access, filter, skip, pageSize, cancellationToken);
+        return Result.Success(new Page<EmployeeView>(
+            [.. items.Select(item => View(item.Employment, item.Person))], total, page, pageSize));
+    }
+
+    /// <summary>Reaproveita a pessoa do Escritório com o mesmo CPF e nome (OD-016).</summary>
+    public async Task<Result<EmployeeView>> CreateEmployeeAsync(
+        CompanyAccess access, Guid companyId, EmployeeData data, CancellationToken cancellationToken)
+    {
+        var company = await FindCompanyAsync(access, companyId, cancellationToken);
+        if (company is null)
+        {
+            return Result.Failure<EmployeeView>(RegistryErrors.CompanyNotFound);
+        }
+
+        var cpf = Cpf.Create(data.Cpf);
+        if (cpf.IsFailure)
+        {
+            return Result.Failure<EmployeeView>(cpf.Error);
+        }
+
+        var person = await store.FindPersonByCpfAsync(cpf.Value, cancellationToken);
+        var isNew = person is null;
+        if (person is null)
+        {
+            var created = Person.Create(store.OfficeId, data.Name, cpf.Value);
+            if (created.IsFailure)
+            {
+                return Result.Failure<EmployeeView>(created.Error);
+            }
+
+            person = created.Value;
+        }
+        else if (!person.IsNamed(data.Name))
+        {
+            return Result.Failure<EmployeeView>(RegistryErrors.NameMismatch);
+        }
+
+        var employment = Employment.Create(
+            company, person, data.AdmissionDate, new Money(data.BaseSalary), data.JobTitle);
+        if (employment.IsFailure)
+        {
+            return Result.Failure<EmployeeView>(employment.Error);
+        }
+
+        if (isNew)
+        {
+            store.Add(person);
+        }
+
+        store.Add(employment.Value);
+        return await SaveAsync(() => View(employment.Value, person), cancellationToken);
+    }
+
+    /// <summary>A empresa do vínculo não muda: transferência não mistura históricos (OD-016).</summary>
+    public async Task<Result<EmployeeView>> EditEmployeeAsync(
+        CompanyAccess access, Guid id, EmployeeData data, string? version, CancellationToken cancellationToken)
+    {
+        var employmentId = EmploymentId.From(id);
+        var found = employmentId.IsSuccess
+            ? await store.FindEmploymentAsync(employmentId.Value, cancellationToken)
+            : null;
+        if (found is not { } item || !access.Allows(item.Employment.CompanyId))
+        {
+            return Result.Failure<EmployeeView>(RegistryErrors.EmployeeNotFound);
+        }
+
+        var (employment, person) = item;
+        if (version != View(employment, person).Version)
+        {
+            return Result.Failure<EmployeeView>(RegistryErrors.Conflict);
+        }
+
+        var cpf = Cpf.Create(data.Cpf);
+        if (cpf.IsFailure)
+        {
+            return Result.Failure<EmployeeView>(cpf.Error);
+        }
+
+        // Dados pessoais valem para todos os vínculos: quem não alcança todos não os altera.
+        var changesPerson = data.Name?.Trim() != person.Name || cpf.Value != person.Cpf;
+        if (changesPerson && await store.IsEmployedOutsideAsync(person.Id, access, cancellationToken))
+        {
+            return Result.Failure<EmployeeView>(RegistryErrors.ScopeForbidden);
+        }
+
+        var personChanged = person.Change(data.Name, cpf.Value);
+        if (personChanged.IsFailure)
+        {
+            return Result.Failure<EmployeeView>(personChanged.Error);
+        }
+
+        // Numa recusa aqui nada é gravado: não há SaveAsync.
+        var changed = employment.Change(data.AdmissionDate, new Money(data.BaseSalary), data.JobTitle);
+        return changed.IsFailure
+            ? Result.Failure<EmployeeView>(changed.Error)
+            : await SaveAsync(() => View(employment, person), cancellationToken);
+    }
+
+    private async Task<Company?> FindCompanyAsync(CompanyAccess access, Guid id, CancellationToken cancellationToken)
+    {
+        var companyId = CompanyId.From(id);
+        return companyId.IsSuccess && access.Allows(companyId.Value)
+            ? await store.FindCompanyAsync(companyId.Value, cancellationToken)
+            : null;
+    }
+
+    private async Task<Result<T>> SaveAsync<T>(Func<T> view, CancellationToken cancellationToken) =>
+        await store.SaveAsync(cancellationToken) switch
+        {
+            SaveOutcome.Saved => Result.Success(view()),
+            SaveOutcome.DuplicateCnpj => Result.Failure<T>(RegistryErrors.CnpjInUse),
+            SaveOutcome.DuplicateCpf => Result.Failure<T>(RegistryErrors.CpfInUse),
+            SaveOutcome.DuplicateEmployment => Result.Failure<T>(RegistryErrors.EmployeeExists),
+            _ => Result.Failure<T>(RegistryErrors.Conflict)
+        };
+
+    private static bool TrySkip(int page, int pageSize, out int skip)
+    {
+        var valid = page >= 1 && pageSize is >= 1 and <= MaxPageSize && page <= int.MaxValue / MaxPageSize;
+        skip = valid ? (page - 1) * pageSize : 0;
+        return valid;
+    }
+
+    private CompanyView View(Company company) => new(
+        company.Id.Value,
+        company.LegalName,
+        company.Cnpj.Value,
+        store.VersionOf(company).ToString(CultureInfo.InvariantCulture));
+
+    private EmployeeView View(Employment employment, Person person) => new(
+        employment.Id.Value,
+        employment.CompanyId.Value,
+        person.Id.Value,
+        person.Name,
+        person.Cpf.Value,
+        employment.AdmissionDate,
+        employment.BaseSalary.Amount,
+        employment.JobTitle,
+        string.Create(CultureInfo.InvariantCulture, $"{store.VersionOf(employment)}-{store.VersionOf(person)}"));
+}
