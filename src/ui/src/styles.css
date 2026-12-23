@@ -114,7 +114,37 @@ th.number, td.number { text-align: right; font-variant-numeric: tabular-nums; wh
 .pager { display: flex; align-items: center; justify-content: flex-end; gap: var(--space); padding: var(--space) 0; }
 .statusbar { border-top: 1px solid var(--line-strong); padding: 0.2rem 0.75rem; color: var(--ink-muted); font-size: 0.8rem; }
 
+/* Holerite. */
+.payslip-tab { max-width: 56rem; }
+.payslip-form { display: flex; align-items: flex-start; gap: 0.75rem; flex-wrap: wrap; }
+.payslip-form .field { width: 11rem; }
+.payslip-form > button { margin-top: 1.45rem; }
+.payslip h2 { margin: 0.5rem 0; }
+.payslip h3 { font-size: 0.9rem; margin: 1rem 0 0.4rem; }
+.identification { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.4rem 1rem; margin: 0 0 0.75rem; }
+.identification dt { color: var(--ink-muted); font-size: 0.8rem; }
+.identification dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.payslip tfoot th { white-space: normal; }
+.payslip tfoot .net { font-size: 1rem; font-weight: 700; border-top: 2px solid var(--line-strong); }
+.memory { margin-bottom: 0.75rem; }
+.memory caption { text-align: left; font-weight: 600; padding-bottom: 0.2rem; }
+.memory th:not(:first-child) { width: 8rem; }
+
+/* No papel fica só o demonstrativo, com o aviso. */
+@media print {
+  :root { background: #fff; }
+  .appbar, .tabs, .statusbar, .skip, .payslip-form, .print-button, .payslip-tab [role='alert'] { display: none !important; }
+  .shell { display: block; height: auto; }
+  #content { overflow: visible; padding: 0; }
+  .toolbar { position: static; }
+  .warning { border: 1px solid #000; border-left-width: 0.25rem; font-weight: 600; }
+  tr, .identification { break-inside: avoid; }
+  tfoot { display: table-row-group; }
+  h3, caption { break-after: avoid; }
+}
+
 @media (max-width: 40rem) {
+  .identification { grid-template-columns: 1fr; }
   .row { flex-direction: column; gap: 0; }
   .appbar .user { display: none; }
   .appbar .brand { margin-right: auto; }

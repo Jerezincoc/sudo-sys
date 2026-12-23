@@ -15,11 +15,13 @@ export function Employees({
   permissions,
   active,
   company,
+  onOpenPayslip,
 }: {
   session: Session;
   permissions: ReadonlySet<string>;
   active: boolean;
   company: Company;
+  onOpenPayslip: (employee: Employee) => void;
 }) {
   const list = usePage<Employee>(session, `/employees?companyId=${company.id}`);
   const [editing, setEditing] = useState<Employee | 'new' | null>(null);
@@ -27,6 +29,9 @@ export function Employees({
   const canEdit = permissions.has('registry.employees.edit');
   const create = useCallback(() => setEditing('new'), []);
   const actions: Action<Employee>[] = canEdit ? [{ label: t.common.edit, run: setEditing }] : [];
+  if (permissions.has('payroll.payslips.view')) {
+    actions.push({ label: t.payslip.action, run: onOpenPayslip, shortcut: 'h' });
+  }
 
   return (
     <ListView

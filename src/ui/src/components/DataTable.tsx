@@ -10,9 +10,11 @@ export interface Column<T> {
 export interface Action<T> {
   label: string;
   run: (row: T) => void;
+  /** Tecla (minúscula) que executa a ação na linha em foco. */
+  shortcut?: string;
 }
 
-/** Tabela com uma linha ativa: setas movem, Enter executa a primeira ação, F2 edita. */
+/** Tabela com uma linha ativa: setas movem, Enter executa a primeira ação, F2 edita, atalhos as demais. */
 export function DataTable<T extends { id: string }>({
   caption,
   columns,
@@ -36,6 +38,13 @@ export function DataTable<T extends { id: string }>({
     if (event.key === 'F2' && onEdit) {
       event.preventDefault();
       onEdit(row);
+      return;
+    }
+
+    const shortcut = actions.find((action) => action.shortcut === event.key.toLowerCase());
+    if (shortcut && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault();
+      shortcut.run(row);
       return;
     }
 
@@ -94,6 +103,7 @@ export function DataTable<T extends { id: string }>({
                   key={action.label}
                   type="button"
                   className="link"
+                  aria-keyshortcuts={action.shortcut}
                   tabIndex={index === active ? 0 : -1}
                   onClick={() => action.run(row)}
                 >
