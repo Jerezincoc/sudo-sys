@@ -1,15 +1,26 @@
 # PROP-004 — Primeiro cálculo de holerite (domínio)
 
-**Status:** implementado só no domínio; **valores legais e regras abaixo aguardam conferência de Jeremias**. Não usar para pagar ninguém antes disso. Nenhum item [ABERTO] foi decidido.
+**Status:** domínio implementado e exposto como **simulação** (seção "Holerite na tela"); **valores legais e regras abaixo aguardam conferência de Jeremias**. Não usar para pagar ninguém antes disso. Nenhum item [ABERTO] foi decidido.
 
 ## O que foi feito
 
-- Projeto `src/core/Payroll/SudoSys.Payroll.Domain` (referencia só o `SharedKernel`). Sem persistência, API ou outras camadas. Folha continua sendo domínio *candidato* (AD-004, [ABERTO]); o nome e o recorte do módulo podem mudar.
-- Tabelas com vigência (OD-022) recebidas como dados (`PayrollTables`). Não há valor legal no código de produção; os valores estão nos testes (`OfficialTables.cs`). Onde e como guardar e publicar as tabelas segue [ABERTO] (PD-004).
+- Projeto `src/core/Payroll/SudoSys.Payroll.Domain` (referencia só o `SharedKernel`). Folha continua sendo domínio *candidato* (AD-004, [ABERTO]); o nome e o recorte do módulo podem mudar.
+- Tabelas com vigência (OD-022) recebidas como dados (`PayrollTables`). Não há valor legal no código de cálculo; os valores ficam no banco (ver abaixo) e os testes usam `OfficialTables.cs`. Como publicar e atualizar as tabelas segue [ABERTO] (PD-004).
 - A tabela vigente é a de início mais recente até o mês de referência: a competência para INSS e FGTS, o **mês de pagamento** para o IRRF (IN RFB nº 1.500/2014, art. 58). O holerite recebe os dois. Sem tabela, ou com duas no mesmo início, o cálculo falha.
 - INSS progressivo com teto; IRRF mensal com dependentes, desconto simplificado quando maior que as deduções legais e redução da Lei 15.270/2025; dispensa de retenção até o limite informado na tabela (R$ 10,00), com passo próprio na memória; FGTS como encargo; holerite de um salário mensal.
 - Memória de cálculo (OD-020): cada passo com tipo, base, alíquota e valor, mais a norma e a vigência da tabela usada.
 - Arredondamento: `RoundingPolicy` recebida por parâmetro (nos testes, a **provisória**: 2 casas, metade para longe do zero), aplicada **só no total de cada tributo**. Os passos intermediários ficam sem arredondar. O IRRF deduz o INSS já arredondado, que é o valor descontado.
+
+## Holerite na tela (simulação)
+
+- `Payroll.Application` e `Payroll.Infrastructure`; schema `payroll`, com histórico de migrations próprio, aplicado pelo `migrate`.
+- As tabelas são dados nacionais, **sem `office_id`** (exceção à regra das tabelas de negócio). A vigência é a chave; a carga inicial está na migration `SeedLegalTables`, igual a `OfficialTables.cs` (um teste compara), com `officially_verified = false`. Vigência nova ou correção entra em outra migration.
+- `POST /payslips/preview` `{employeeId, competence, paymentMonth, dependents}`: permissão `payroll.payslips.view`, alcance por empresa. Devolve linhas, totais, FGTS, memória e as tabelas usadas. **Não grava nada**: sem competência, movimento, rubricas ou estado de folha (OD-021 fica para quando houver processo de folha).
+- A API compõe Cadastro e Folha; os módulos não se referenciam.
+- Recusas: competência anterior ao mês de admissão; admissão depois do dia 1 no próprio mês (**proporcional ainda não implementado**); dependentes fora de 0 a 99; tabela sem vigência.
+- Usa o **salário atual** do cadastro, mesmo para competência passada (o Cadastro não guarda vigência salarial, PROP-005 §5).
+- A consulta não fica em trilha de acesso a dados pessoais (OD-015, mesma pendência do Cadastro).
+- Tela: aba "Holerite — nome", aberta pela ação na linha do empregado (tecla H), com aviso fixo e CSS de impressão.
 
 ## Fontes
 
@@ -91,4 +102,4 @@ Total 641,5144 → **641,51**.
 
 ## Fora de escopo
 
-Rubricas e incidências, fórmulas, movimento, pensão alimentícia e outras deduções, proporcionalidade (admissão, faltas), aprendiz e outras alíquotas de FGTS, férias, 13º, rescisão, múltiplos vínculos, encargos patronais de INSS, persistência e API. Salário com fração de centavo é recusado.
+Rubricas e incidências, fórmulas, movimento, pensão alimentícia e outras deduções, proporcionalidade (admissão, faltas), aprendiz e outras alíquotas de FGTS, férias, 13º, rescisão, múltiplos vínculos, encargos patronais de INSS e gravação do resultado. Salário com fração de centavo é recusado.

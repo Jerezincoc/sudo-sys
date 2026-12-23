@@ -283,3 +283,12 @@ Regras:
 - Commit: HEAD desta entrada
 - Decisões/pendências: PROP-005 §6
 - Próximo passo: revisão
+## 2026-12-23 — Claude — fase 3: holerite na tela (simulação)
+
+- Branch: `claude/project-thread-77gk7j-holerite`
+- Ação/tarefa: tabelas de INSS, IRRF e FGTS no banco com vigência; `POST /payslips/preview`; permissão `payroll.payslips.view`; aba de holerite com memória de cálculo e impressão. Nada é gravado. Nenhum item [ABERTO] fechado
+- Arquivos afetados: `src/core/Payroll` (`Application` e `Infrastructure` novos), `src/core/Identity` (catálogo), `src/core/Registry` (consulta de um vínculo), `src/api`, `src/ui`, `tests`, `SudoSys.slnx`, `README.md`, PROP-004
+- Testes/validações: testes .NET com PostgreSQL 16, vitest, typecheck, build e ponta a ponta em Chromium, com capturas e PDF olhados. Local com Node 22 e SDK 10.0.116 (`global.json` ajustado só temporariamente)
+- Commit: HEAD desta entrada
+- Decisões/pendências: conferir as tabelas no texto oficial; proporcional; histórico salarial; trilha de consulta (OD-015)
+- Próximo passo: revisão
