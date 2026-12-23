@@ -256,3 +256,12 @@ Regras:
 - Ação/tarefa: Office e primeiro acesso, API de autenticação, `migrate`, cadastro mínimo de empresas e empregados
 - Arquivos esperados: `src/api`, `src/core/Identity`, `src/core/Registry` (novo), `tests`, `docs`, `README.md`, `SudoSys.slnx`
 - Próximo passo: domínio do cadastro
+## 2026-12-23T05:58:19-03:00 — Claude — fase 2 (backend): API, primeiro acesso e cadastro mínimo
+
+- Branch: `claude/project-thread-77gk7j-api`
+- Ação/tarefa: `Office` único, primeiro acesso e recuperação do MASTER; API de autenticação e cadastro; comandos `migrate` e `recover-password`; módulo Cadastro (schema `registry`). Decisão de Jeremias registrada (v1: um escritório, usuário e senha); nenhum item [ABERTO] fechado
+- Arquivos afetados: `src/api`, `src/core/Identity` (migration `SingleOffice`), `src/core/Registry` (migration `InitialRegistry`), `src/core/SudoSys.SharedKernel` (`ITenantContext`), `tests`, `SudoSys.slnx`, `README.md`, PROP-003, PROP-005
+- Testes/validações: build Release 0 avisos/0 erros; 390 testes aprovados (76 Identidade domínio, 104 Identidade integração, 42 Cadastro domínio, 29 API e Cadastro integração, 81 folha, 30 SharedKernel, 28 arquitetura); `migrate`, subida, `/setup`, login e `recover-password` conferidos com a API rodando. Local com SDK 10.0.116 (`global.json` ajustado só temporariamente) e PostgreSQL 16
+- Commit: HEAD desta entrada
+- Decisões/pendências: PROP-005 §5 (vigência salarial, trilha de dados pessoais, catálogo de permissões por módulo, limites provisórios)
+- Próximo passo: interface; revisão de segurança independente (PROP-001 §5)

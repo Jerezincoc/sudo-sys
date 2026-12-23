@@ -1,8 +1,10 @@
 # PROP-003 — Núcleo de autenticação da Identidade
 
-**Status:** núcleo implementado dentro de OD-003, PROP-001 (D2, D6, D7) e PROP-002. As escolhas técnicas abaixo são revisáveis por Jeremias. Os itens da seção 3 continuam **[ABERTO]**. Não há endpoint: nada disto está exposto.
+**Status:** núcleo implementado dentro de OD-003, PROP-001 (D2, D6, D7) e PROP-002. As escolhas técnicas abaixo são revisáveis por Jeremias. A exposição em HTTP veio na [PROP-005](PROP-005-backend-fase2.md). Os itens da seção 3 que ela não trata continuam **[ABERTO]**.
 
 ## 1. Implementado
+
+As observações "fica fora" abaixo são do núcleo; a API (PROP-005) traduz o usuário digitado, emite o access token e chama o primeiro acesso.
 
 `AuthenticationService` (Application) recebe `(OfficeId, UserId, senha)`. Traduzir o que a pessoa digita nesse par fica fora.
 
@@ -37,13 +39,13 @@
 
 ## 3. Aberto para Jeremias
 
-Nada abaixo foi decidido.
+Em 2026-12-23 Jeremias decidiu que a v1 tem um escritório só e que se entra com usuário e senha (PROP-005 §1). Ele foi informado de duas suposições **revisáveis**: o MASTER tem todas as permissões, e o access token é um JWT com chave fora do repositório. O resto abaixo não foi decidido.
 
-| Tema | Sugestão | Observação |
+| Tema | Situação na v1 | Observação |
 |---|---|---|
-| Formato do access token | JWT HS256, chave fora do repositório, validando a sessão no banco a cada requisição | Assim logout e troca de senha valem na hora. Alternativa: confiar no token até expirar (15 min). |
-| Login: e-mail único ou escritório + usuário | — | Hoje o nome de usuário é único por escritório (PROP-001 §3). |
-| Transporte do refresh token | — | Ex.: cookie `HttpOnly` + `Secure`, ou armazenamento seguro do cliente desktop. |
-| Limite por IP antes de expor `/login` | Exigir antes do primeiro endpoint | Ver limites acima. |
-| Regra de senha | Mantido **PROVISÓRIO**: mínimo 12, configurável, sem composição; a nova difere da atual | Falta decidir lista de senhas vazadas e tamanho máximo. |
-| Retenção da auditoria | — | OD-015; hoje nada é apagado. |
+| Formato do access token | **Suposição revisável:** JWT HS256, chave fora do repositório, sessão conferida no banco a cada requisição | Assim logout e troca de senha valem na hora. |
+| Login: e-mail único ou escritório + usuário | **Decidido para a v1:** usuário + senha; o escritório é o único | Volta a ser questão se houver mais de um escritório. |
+| Transporte do refresh token | Implementado como cookie (PROP-005 §3), revisável | Um cliente desktop pode preferir o armazenamento seguro do sistema. |
+| Limite por IP | Implementado com números **PROVISÓRIOS** (PROP-005 §3) | |
+| Regra de senha | Mantido **PROVISÓRIO**: mínimo 12 e máximo 1024, configuráveis, sem composição; a nova difere da atual | Falta decidir lista de senhas vazadas. |
+| Retenção da auditoria | Aberto | OD-015; hoje nada é apagado. |
