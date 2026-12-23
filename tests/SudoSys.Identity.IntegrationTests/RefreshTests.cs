@@ -59,6 +59,36 @@ public sealed class RefreshTests(PostgreSqlFixture database)
     }
 
     [Fact]
+    public async Task LogoutBetweenReadAndSaveWinsOverTheRefresh()
+    {
+        var gate = new SwitchableSaveInterceptor();
+        var auth = new AuthenticationHarness(database, gate);
+        var user = await auth.AddUserAsync();
+        var first = (await auth.LoginAsync(user.Id)).Value.Tokens!;
+        gate.BeforeNextSave = async () => Assert.True((await auth.LogoutAsync(first.RefreshToken)).IsSuccess);
+
+        var result = await auth.RefreshAsync(first.RefreshToken);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(SessionRevocationReason.Logout, Assert.Single(await auth.SessionsAsync()).RevokeReason);
+    }
+
+    [Fact]
+    public async Task RotationFinishedAfterTheTokenWasReadCountsAsReuse()
+    {
+        var reader = new AfterTokenReadInterceptor();
+        var auth = new AuthenticationHarness(database, reader);
+        var user = await auth.AddUserAsync();
+        var first = (await auth.LoginAsync(user.Id)).Value.Tokens!;
+        reader.Next = async () => Assert.True((await auth.RefreshAsync(first.RefreshToken)).IsSuccess);
+
+        var result = await auth.RefreshAsync(first.RefreshToken);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(SessionRevocationReason.RefreshTokenReused, Assert.Single(await auth.SessionsAsync()).RevokeReason);
+    }
+
+    [Fact]
     public async Task IdlesOutExactlyAfterEightHours()
     {
         var (auth, first) = await SignInAsync();

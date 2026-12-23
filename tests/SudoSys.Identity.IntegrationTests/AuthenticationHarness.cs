@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Npgsql;
@@ -162,6 +163,9 @@ internal sealed class SwitchableSaveInterceptor : SaveChangesInterceptor
 
     public bool Fail { get; set; }
 
+    /// <summary>Roda uma vez, entre a leitura e a gravação.</summary>
+    public Func<Task>? BeforeNextSave { get; set; }
+
     public void HoldUntil(int saves) => _expected = saves;
 
     public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
@@ -172,6 +176,12 @@ internal sealed class SwitchableSaveInterceptor : SaveChangesInterceptor
             throw new InvalidOperationException("banco indisponível");
         }
 
+        if (BeforeNextSave is { } action)
+        {
+            BeforeNextSave = null;
+            await action();
+        }
+
         if (_expected > 0)
         {
             if (Interlocked.Increment(ref _arrived) == _expected)
@@ -180,6 +190,25 @@ internal sealed class SwitchableSaveInterceptor : SaveChangesInterceptor
             }
 
             await _allArrived.Task.WaitAsync(TimeSpan.FromSeconds(60), cancellationToken);
+        }
+
+        return result;
+    }
+}
+
+/// <summary>Roda uma ação logo depois que o refresh token é lido, antes da leitura da sessão.</summary>
+internal sealed class AfterTokenReadInterceptor : DbCommandInterceptor
+{
+    public Func<Task>? Next { get; set; }
+
+    public override async ValueTask<DbDataReader> ReaderExecutedAsync(
+        DbCommand command, CommandExecutedEventData eventData, DbDataReader result,
+        CancellationToken cancellationToken = default)
+    {
+        if (Next is { } action && command.CommandText.Contains("FROM identity.refresh_tokens", StringComparison.Ordinal))
+        {
+            Next = null;
+            await action();
         }
 
         return result;
