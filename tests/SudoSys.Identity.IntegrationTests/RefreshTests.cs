@@ -88,6 +88,50 @@ public sealed class RefreshTests(PostgreSqlFixture database)
         Assert.Equal(SessionRevocationReason.RefreshTokenReused, Assert.Single(await auth.SessionsAsync()).RevokeReason);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RevocationIsNotLostToRotationsBetweenReadAndWrite(bool logout)
+    {
+        var reads = new AfterSessionReadInterceptor();
+        var auth = new AuthenticationHarness(database, reads);
+        var user = await auth.AddUserAsync();
+        var first = (await auth.LoginAsync(user.Id)).Value.Tokens!;
+        var latest = (await auth.RefreshAsync(first.RefreshToken)).Value;
+        reads.Always = async () =>
+        {
+            var next = await auth.RefreshAsync(latest.RefreshToken);
+            latest = next.IsSuccess ? next.Value : latest;
+        };
+
+        if (logout)
+        {
+            Assert.True((await auth.LogoutAsync(latest.RefreshToken)).IsSuccess);
+        }
+        else
+        {
+            Assert.True((await auth.RefreshAsync(first.RefreshToken)).IsFailure);
+        }
+
+        reads.Always = null;
+        Assert.NotNull(Assert.Single(await auth.SessionsAsync()).RevokedAt);
+        Assert.True((await auth.RefreshAsync(latest.RefreshToken)).IsFailure);
+    }
+
+    [Fact]
+    public async Task ConsumedTokenOfARevokedSessionIsNotReportedAgain()
+    {
+        var (auth, first) = await SignInAsync();
+        var second = (await auth.RefreshAsync(first.RefreshToken)).Value;
+        await auth.LogoutAsync(second.RefreshToken);
+
+        Assert.True((await auth.RefreshAsync(first.RefreshToken)).IsFailure);
+        Assert.True((await auth.LogoutAsync(first.RefreshToken)).IsSuccess);
+
+        Assert.DoesNotContain(await auth.EventsAsync(), access => access.Type == AccessEventType.RefreshTokenReused);
+        Assert.Equal(SessionRevocationReason.Logout, Assert.Single(await auth.SessionsAsync()).RevokeReason);
+    }
+
     [Fact]
     public async Task IdlesOutExactlyAfterEightHours()
     {

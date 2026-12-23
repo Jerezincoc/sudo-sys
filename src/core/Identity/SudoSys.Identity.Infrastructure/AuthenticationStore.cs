@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.EntityFrameworkCore;
 using SudoSys.Identity.Application;
 using SudoSys.Identity.Domain;
@@ -41,6 +42,32 @@ internal sealed class AuthenticationStore(IdentityDbContext context) : IAuthenti
     public void ForceUpdate(User user) => context.Entry(user).Property(loaded => loaded.FailedLoginCount).IsModified = true;
 
     public void ForceUpdate(Session session) => context.Entry(session).Property(loaded => loaded.IdleExpiresAt).IsModified = true;
+
+    public async Task RevokeSessionAsync(
+        SessionId id,
+        SessionRevocationReason reason,
+        DateTimeOffset now,
+        AccessEvent accessEvent,
+        CancellationToken cancellationToken)
+    {
+        // ReadCommitted explícito: o UPDATE espera a rotação em curso e reavalia a linha em vez de falhar.
+        await using var transaction = await context.Database.BeginTransactionAsync(
+            IsolationLevel.ReadCommitted, cancellationToken);
+        var revoked = await context.Set<Session>()
+            .Where(session => session.Id == id && session.RevokedAt == null)
+            .ExecuteUpdateAsync(
+                update => update
+                    .SetProperty(session => session.RevokedAt, now)
+                    .SetProperty(session => session.RevokeReason, reason),
+                cancellationToken);
+        if (revoked == 1)
+        {
+            context.Add(accessEvent);
+            await context.SaveChangesAsync(cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+    }
 
     public async Task SaveChangesAsync(CancellationToken cancellationToken) =>
         await new UnitOfWork(context).SaveChangesAsync(cancellationToken);

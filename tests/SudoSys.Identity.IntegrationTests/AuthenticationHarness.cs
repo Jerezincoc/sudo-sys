@@ -214,3 +214,32 @@ internal sealed class AfterTokenReadInterceptor : DbCommandInterceptor
         return result;
     }
 }
+
+/// <summary>Roda uma ação depois de cada leitura de sessão, entre ela e a gravação.</summary>
+internal sealed class AfterSessionReadInterceptor : DbCommandInterceptor
+{
+    private bool _running;
+
+    public Func<Task>? Always { get; set; }
+
+    public override async ValueTask<DbDataReader> ReaderExecutedAsync(
+        DbCommand command, CommandExecutedEventData eventData, DbDataReader result,
+        CancellationToken cancellationToken = default)
+    {
+        if (Always is { } action && !_running
+            && command.CommandText.Contains("FROM identity.sessions", StringComparison.Ordinal))
+        {
+            _running = true;
+            try
+            {
+                await action();
+            }
+            finally
+            {
+                _running = false;
+            }
+        }
+
+        return result;
+    }
+}

@@ -19,9 +19,6 @@ public sealed class AuthenticationService(
     private static readonly Error InvalidRefreshToken =
         new("auth.invalid_refresh_token", "Invalid refresh token.");
 
-    private static readonly Error LogoutNotRecorded =
-        new("auth.logout_failed", "Logout could not be recorded.");
-
     public Task<Result<LoginOutcome>> LoginAsync(
         OfficeId officeId,
         UserId userId,
@@ -121,27 +118,25 @@ public sealed class AuthenticationService(
     }
 
     /// <summary>Idempotente: token desconhecido ou sessão já revogada também é sucesso.</summary>
-    public Task<Result> LogoutAsync(string refreshToken, Guid correlationId, CancellationToken cancellationToken)
+    public async Task<Result> LogoutAsync(string refreshToken, Guid correlationId, CancellationToken cancellationToken)
     {
         if (!RefreshTokenFormat.TryReadOffice(refreshToken, out var officeId))
         {
-            return Task.FromResult(Result.Success());
+            return Result.Success();
         }
 
-        return RetryAsync(officeId, Result.Failure(LogoutNotRecorded), async store =>
+        await using var store = stores.Open(officeId);
+        var (token, session) = await FindTokenAsync(store, refreshToken, cancellationToken);
+        if (token is null || session is null || session.RevokedAt is not null)
         {
-            var (token, session) = await FindTokenAsync(store, refreshToken, cancellationToken);
-            if (token is null || session is null || session.RevokedAt is not null)
-            {
-                return Result.Success();
-            }
-
-            var (reason, type) = token.ConsumedAt is null
-                ? (SessionRevocationReason.Logout, AccessEventType.LoggedOut)
-                : (SessionRevocationReason.RefreshTokenReused, AccessEventType.RefreshTokenReused);
-            await RevokeAsync(store, session, reason, type, correlationId, cancellationToken);
             return Result.Success();
-        });
+        }
+
+        var (reason, type) = token.ConsumedAt is null
+            ? (SessionRevocationReason.Logout, AccessEventType.LoggedOut)
+            : (SessionRevocationReason.RefreshTokenReused, AccessEventType.RefreshTokenReused);
+        await RevokeAsync(store, session, reason, type, correlationId, cancellationToken);
+        return Result.Success();
     }
 
     /// <summary>
@@ -215,7 +210,7 @@ public sealed class AuthenticationService(
         return (token, session);
     }
 
-    private async Task RevokeAsync(
+    private Task RevokeAsync(
         IAuthenticationStore store,
         Session session,
         SessionRevocationReason reason,
@@ -224,10 +219,9 @@ public sealed class AuthenticationService(
         CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow();
-        session.Revoke(now, reason);
-        store.Add(AccessEvent.Record(
-            session.OfficeId, now, type, correlationId, session.UserId, sessionId: session.Id));
-        await store.SaveChangesAsync(cancellationToken);
+        var accessEvent = AccessEvent.Record(
+            session.OfficeId, now, type, correlationId, session.UserId, sessionId: session.Id);
+        return store.RevokeSessionAsync(session.Id, reason, now, accessEvent, cancellationToken);
     }
 
     /// <summary>

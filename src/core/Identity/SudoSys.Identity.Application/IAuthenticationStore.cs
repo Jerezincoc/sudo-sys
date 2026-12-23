@@ -33,6 +33,17 @@ public interface IAuthenticationStore : IAsyncDisposable
 
     void ForceUpdate(Session session);
 
+    /// <summary>
+    /// Grava na hora, numa transação, a revogação e o evento. Não depende da versão lida, para que
+    /// rotações concorrentes não a adiem. Sessão já revogada: nada é gravado.
+    /// </summary>
+    Task RevokeSessionAsync(
+        SessionId id,
+        SessionRevocationReason reason,
+        DateTimeOffset now,
+        AccessEvent accessEvent,
+        CancellationToken cancellationToken);
+
     /// <summary>Grava tudo numa transação; lança <see cref="ConcurrencyConflictException"/>.</summary>
     Task SaveChangesAsync(CancellationToken cancellationToken);
 }
