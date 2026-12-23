@@ -28,6 +28,7 @@ Fundação de persistência dos outros módulos, replicação, pooling avançado
 - **SQL direto ainda pode cruzar escritórios.** A chave estrangeira é simples (perfis de sistema têm `office_id` nulo), e a conferência do escritório do perfil vive no domínio.
 - **Login correto com leitura velha não é detectado.** Se `RegisterSuccessfulLogin` não muda nenhum campo, o EF não faz `UPDATE` e o `xmin` não é conferido.
 - **O conflito só é traduzido no `UnitOfWork`,** e o `ChangeTracker.Clear()` descarta todo o trabalho pendente daquele contexto, não só o agregado em conflito.
+- **Sob `RepeatableRead` ou `Serializable`,** o conflito do PostgreSQL (SQLSTATE `40001`) não vira `ConcurrencyConflictException`; se o login usar um desses níveis de isolamento, precisa tratá-lo.
 
 ### Exigências para o caso de uso de login (fatia 3)
 

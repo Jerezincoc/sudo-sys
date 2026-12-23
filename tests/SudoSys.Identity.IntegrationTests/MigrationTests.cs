@@ -40,6 +40,9 @@ public sealed class MigrationTests(PostgreSqlFixture database)
                 ('{ScopedUser}', '{Companies[1]}', '{Office}');
             """);
 
+        var scopeBefore = await RowsAsync(connectionString, ScopeRows);
+        var permissionsBefore = await RowsAsync(connectionString, PermissionRows);
+
         await migrator.MigrateAsync();
 
         var role = await context.Set<Role>().SingleAsync(candidate => candidate.Name == "Custom");
@@ -55,8 +58,8 @@ public sealed class MigrationTests(PostgreSqlFixture database)
         Assert.Empty(unscoped.CompanyScope.CompanyIds);
 
         await migrator.MigrateAsync("InitialIdentity");
-        Assert.Equal(2L, await ScalarAsync(connectionString, "SELECT count(*) FROM identity.user_company_scope"));
-        Assert.Equal(2L, await ScalarAsync(connectionString, "SELECT count(*) FROM identity.role_permissions"));
+        Assert.Equal(scopeBefore, await RowsAsync(connectionString, ScopeRows));
+        Assert.Equal(permissionsBefore, await RowsAsync(connectionString, PermissionRows));
     }
 
     [Fact]
@@ -78,18 +81,121 @@ public sealed class MigrationTests(PostgreSqlFixture database)
         Assert.Equal(1L, await ScalarAsync(connectionString, "SELECT count(*) FROM identity.users WHERE NOT company_scope_all"));
     }
 
+    [Theory]
+    [InlineData("orphan")]
+    [InlineData("other-office")]
+    public async Task UpgradeFailsOnAnInvalidUserRoleBeforeDroppingAnything(string problem)
+    {
+        var (connectionString, migrator, context) = await SeedOfficeRoleAsync();
+        await using var _ = context;
+        var roleId = Guid.NewGuid();
+        if (problem == "other-office")
+        {
+            await ExecuteAsync(connectionString, $"""
+                INSERT INTO identity.roles (id, office_id, name, is_system)
+                VALUES ('{roleId}', '{Guid.NewGuid()}', 'Foreign', false);
+                """);
+        }
+
+        await ExecuteAsync(connectionString, InsertUser(UnscopedUser, "invalid", roleId, scopeAll: true));
+
+        await AssertUpgradeRefusedKeepingOldTablesAsync(connectionString, migrator);
+    }
+
+    [Theory]
+    [InlineData("identity.role_permissions")]
+    [InlineData("identity.user_company_scope")]
+    public async Task UpgradeFailsOnAChildRowFromAnotherOffice(string table)
+    {
+        var (connectionString, migrator, context) = await SeedOfficeRoleAsync();
+        await using var _ = context;
+        await ExecuteAsync(connectionString, $"UPDATE {table} SET office_id = '{Guid.NewGuid()}'");
+
+        await AssertUpgradeRefusedKeepingOldTablesAsync(connectionString, migrator);
+    }
+
     [Fact]
-    public async Task UpgradeFailsOnAUserWithoutARole()
+    public async Task UpgradeWaitsForAnUncommittedRevocationInsteadOfUndoingIt()
+    {
+        var (connectionString, migrator, context) = await SeedOfficeRoleAsync();
+        await using var _ = context;
+        await using var revoker = new NpgsqlConnection(connectionString);
+        await revoker.OpenAsync();
+        await using var transaction = await revoker.BeginTransactionAsync();
+        await using (var revoke = new NpgsqlCommand("DELETE FROM identity.role_permissions", revoker, transaction))
+        {
+            await revoke.ExecuteNonQueryAsync();
+        }
+
+        var upgrade = Task.Run(() => migrator.MigrateAsync());
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        while ((long)(await ScalarAsync(connectionString, BlockedSessions))! == 0)
+        {
+            await Task.Delay(20, timeout.Token);
+        }
+
+        await transaction.CommitAsync(timeout.Token);
+        await upgrade;
+
+        var role = await context.Set<Role>().SingleAsync(timeout.Token);
+        Assert.Empty(role.Permissions);
+    }
+
+    private const string ScopeRows =
+        "SELECT concat_ws('|', user_id, company_id, office_id) FROM identity.user_company_scope ORDER BY 1";
+
+    private const string PermissionRows =
+        "SELECT concat_ws('|', role_id, permission, office_id) FROM identity.role_permissions ORDER BY 1";
+
+    private const string BlockedSessions = """
+        SELECT count(*) FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock'
+        """;
+
+    /// <summary>Banco em InitialIdentity com um perfil, uma permissão e um usuário com uma empresa.</summary>
+    private async Task<(string ConnectionString, IMigrator Migrator, IdentityDbContext Context)> SeedOfficeRoleAsync()
     {
         var connectionString = await database.CreateEmptyDatabaseAsync();
-        await using var context = CreateContext(connectionString);
+        var context = CreateContext(connectionString);
         var migrator = context.GetService<IMigrator>();
         await migrator.MigrateAsync("InitialIdentity");
-        await ExecuteAsync(connectionString, InsertUser(ScopedUser, "orphan", Guid.NewGuid(), scopeAll: true));
+        await ExecuteAsync(connectionString, $"""
+            INSERT INTO identity.roles (id, office_id, name, is_system)
+            VALUES ('{RoleWithPermissions}', '{Office}', 'Custom', false);
+            INSERT INTO identity.role_permissions (role_id, permission, office_id)
+            VALUES ('{RoleWithPermissions}', 'identity.users.view', '{Office}');
+            {InsertUser(ScopedUser, "scoped", RoleWithPermissions, scopeAll: false)}
+            INSERT INTO identity.user_company_scope (user_id, company_id, office_id)
+            VALUES ('{ScopedUser}', '{Companies[0]}', '{Office}');
+            """);
+        return (connectionString, migrator, context);
+    }
+
+    private static async Task AssertUpgradeRefusedKeepingOldTablesAsync(string connectionString, IMigrator migrator)
+    {
+        var scopeBefore = await RowsAsync(connectionString, ScopeRows);
+        var permissionsBefore = await RowsAsync(connectionString, PermissionRows);
 
         var exception = await Assert.ThrowsAsync<PostgresException>(() => migrator.MigrateAsync());
 
-        Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, exception.SqlState);
+        Assert.Equal(PostgresErrorCodes.RaiseException, exception.SqlState);
+        Assert.Equal(scopeBefore, await RowsAsync(connectionString, ScopeRows));
+        Assert.Equal(permissionsBefore, await RowsAsync(connectionString, PermissionRows));
+    }
+
+    private static async Task<List<string>> RowsAsync(string connectionString, string sql)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(sql, connection);
+        await using var reader = await command.ExecuteReaderAsync();
+        var rows = new List<string>();
+        while (await reader.ReadAsync())
+        {
+            rows.Add(reader.GetString(0));
+        }
+
+        return rows;
     }
 
     private static string InsertUser(Guid id, string userName, Guid roleId, bool scopeAll) => $"""

@@ -15,6 +15,35 @@ namespace SudoSys.Identity.Infrastructure.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            // Sem o bloqueio, uma revogação ainda não confirmada escaparia da cópia e a permissão voltaria.
+            // As conferências vêm antes de tudo: se falharem, nenhuma tabela antiga é apagada.
+            migrationBuilder.Sql("""
+                LOCK TABLE identity.users, identity.roles, identity.user_company_scope, identity.role_permissions
+                    IN ACCESS EXCLUSIVE MODE;
+
+                DO $$
+                BEGIN
+                    IF EXISTS (SELECT 1 FROM identity.role_permissions AS p
+                               JOIN identity.roles AS r ON r.id = p.role_id
+                               WHERE p.office_id IS DISTINCT FROM r.office_id) THEN
+                        RAISE EXCEPTION 'identity.role_permissions.office_id differs from its role';
+                    END IF;
+
+                    IF EXISTS (SELECT 1 FROM identity.user_company_scope AS s
+                               JOIN identity.users AS u ON u.id = s.user_id
+                               WHERE s.office_id IS DISTINCT FROM u.office_id) THEN
+                        RAISE EXCEPTION 'identity.user_company_scope.office_id differs from its user';
+                    END IF;
+
+                    IF EXISTS (SELECT 1 FROM identity.users AS u
+                               LEFT JOIN identity.roles AS r ON r.id = u.role_id
+                               WHERE r.id IS NULL
+                                  OR (NOT r.is_system AND r.office_id IS DISTINCT FROM u.office_id)) THEN
+                        RAISE EXCEPTION 'identity.users.role_id is missing or belongs to another office';
+                    END IF;
+                END $$;
+                """);
+
             migrationBuilder.AddColumn<Guid[]>(
                 name: "company_ids",
                 schema: "identity",

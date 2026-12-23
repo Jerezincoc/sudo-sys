@@ -182,3 +182,12 @@ Regras:
 - Commit: HEAD desta entrada
 - Decisões/pendências: aguardam Jeremias: perfis globais ou copiados por escritório; login por e-mail único; permissões de LOW/MEDIUM/HIGH/MASTER e sua instalação. A migration das coleções é destrutiva e exige backup (OD-006)
 - Próximo passo: revisão; a fatia 3 deve seguir as exigências de login registradas na PROP-002
+## 2026-12-23T00:32:54-03:00 — Claude — fase 1: achados da revisão na migration das coleções
+
+- Branch: `claude/project-thread-77gk7j-fase1`
+- Ação/tarefa: a migration das coleções (ainda não mesclada) passa a bloquear as tabelas e a recusar, antes de copiar ou apagar, linha filha de outro escritório e `role_id` órfão ou de outro escritório; testes de migração comparam o conteúdo; limite de isolamento registrado na PROP-002
+- Arquivos afetados: migration `NativeCollections`, `MigrationTests.cs`, `PROP-002-persistencia-identidade.md`, `AGENT_TIMELINE.md`
+- Testes/validações: build Release 0 avisos/0 erros; 90 testes aprovados (46 domínio, 12 arquitetura, 32 integração)
+- Commit: HEAD desta entrada
+- Decisões/pendências: nenhuma nova
+- Próximo passo: revisão
