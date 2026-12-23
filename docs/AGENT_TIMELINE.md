@@ -250,3 +250,9 @@ Regras:
 - Commit: HEAD desta entrada
 - Decisões/pendências: confirmar na PROP-004 os artigos da IN RFB 1.500/2014; limite com vários pagamentos no mês não implementado; fim de vigência segue em aberto
 - Próximo passo: revisão
+## 2026-12-23T05:46:02-03:00 — Claude — fase 2 (backend): início
+
+- Branch: `claude/project-thread-77gk7j-api`
+- Ação/tarefa: Office e primeiro acesso, API de autenticação, `migrate`, cadastro mínimo de empresas e empregados
+- Arquivos esperados: `src/api`, `src/core/Identity`, `src/core/Registry` (novo), `tests`, `docs`, `README.md`, `SudoSys.slnx`
+- Próximo passo: domínio do cadastro
