@@ -21,6 +21,9 @@ public sealed record Payslip(
 
     public Money Net => Gross - Discounts - Inss.Total - Irrf.Total;
 
+    /// <summary>Permitido, mas quem apresenta deve alertar.</summary>
+    public bool HasNegativeNet => Net < Money.Zero;
+
     private Money Sum(EntryType type) => Entries
         .Where(entry => entry.Type == type)
         .Aggregate(Money.Zero, (sum, entry) => sum + entry.Amount);

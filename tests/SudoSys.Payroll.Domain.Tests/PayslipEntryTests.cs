@@ -62,6 +62,78 @@ public class PayslipEntryTests
         Assert.Equal([bonus, advance], payslip.Entries);
     }
 
+    [Theory]
+    [InlineData(true, false, false, "payroll.inss_base_negative")]
+    [InlineData(false, true, false, "payroll.irrf_base_negative")]
+    [InlineData(false, false, true, "payroll.fgts_base_negative")]
+    public void FalhaQuandoUmaBaseFicaNegativa(bool inss, bool irrf, bool fgts, string code)
+    {
+        var result = Calculate("1000.00", Discount("1000.01", inss, irrf, fgts));
+
+        Assert.Equal(code, result.Error.Code);
+    }
+
+    [Fact]
+    public void AceitaBaseZerada()
+    {
+        var payslip = Calculate("1000.00", Discount("1000.00", inss: true, irrf: true, fgts: true)).Value;
+
+        AssertAmounts(payslip, "1000.00", "1000.00", "0.00", "0.00", "0.00", "0.00");
+    }
+
+    [Fact]
+    public void LiquidoNegativoEPermitidoEFicaSinalizado()
+    {
+        var payslip = Calculate("1621.00", Discount("2000.00", inss: false, irrf: false, fgts: false)).Value;
+
+        AssertAmounts(payslip, "1621.00", "2000.00", "121.58", "0.00", "129.68", "-500.58");
+        Assert.True(payslip.HasNegativeNet);
+    }
+
+    [Fact]
+    public void LiquidoZeradoNaoESinalizado() => Assert.False(
+        Calculate("1000.00", Discount("1000.00", inss: true, irrf: true, fgts: true)).Value.HasNegativeNet);
+
+    // O INSS segue a própria base e pode passar o rendimento tributável de IRRF: a base de cálculo zera.
+    [Fact]
+    public void InssMaiorQueORendimentoDeIrrfNaoImpedeOCalculo()
+    {
+        var payslip = Calculate("3000.00", Discount("2900.00", inss: false, irrf: true, fgts: false)).Value;
+
+        AssertAmounts(payslip, "3000.00", "2900.00", "248.60", "0.00", "240.00", "-148.60");
+    }
+
+    [Theory]
+    [InlineData(" ", "10.00", "payroll.entry_description_required")]
+    [InlineData("Avulso", "0.00", "payroll.entry_amount_not_positive")]
+    [InlineData("Avulso", "-1.00", "payroll.entry_amount_not_positive")]
+    [InlineData("Avulso", "10.001", "payroll.entry_precision")]
+    public void RecusaLancamentoInvalido(string description, string amount, string code)
+    {
+        var entry = new PayslipEntry(description, EntryType.Earning, Amount(amount), true, true, true);
+
+        var result = Calculate("1000.00", entry);
+
+        Assert.Equal(code, result.Error.Code);
+    }
+
+    [Fact]
+    public void RecusaTipoDeLancamentoDesconhecido()
+    {
+        var entry = new PayslipEntry("Avulso", (EntryType)2, Amount("10.00"), true, true, true);
+
+        Assert.Equal("payroll.entry_type_invalid", Calculate("1000.00", entry).Error.Code);
+    }
+
+    // Um provento não pode compensar salário negativo.
+    [Fact]
+    public void RecusaSalarioNegativoMesmoComProventos()
+    {
+        var result = Calculate("-1.00", Earning("1000.00", inss: true, irrf: true, fgts: true));
+
+        Assert.Equal("payroll.salary_negative", result.Error.Code);
+    }
+
     private static void AssertAmounts(
         Payslip payslip, string gross, string discounts, string inss, string irrf, string fgts, string net) =>
         Assert.Equal(

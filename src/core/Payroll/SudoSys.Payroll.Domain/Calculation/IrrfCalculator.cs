@@ -14,8 +14,28 @@ public static class IrrfCalculator
         IEnumerable<IrrfTable> tables,
         RoundingPolicy rounding)
     {
+        if (gross >= Money.Zero && inss > gross)
+        {
+            return Result.Failure<IrrfResult>(PayrollErrors.InssOutOfRange);
+        }
+
+        return FromSeparateBases(paymentMonth, gross, inss, dependents, tables, rounding);
+    }
+
+    /// <summary>
+    /// Para o holerite, em que o INSS vem de outra base e pode passar o rendimento de IRRF: a base
+    /// de cálculo então zera.
+    /// </summary>
+    internal static Result<IrrfResult> FromSeparateBases(
+        Competencia paymentMonth,
+        Money gross,
+        Money inss,
+        int dependents,
+        IEnumerable<IrrfTable> tables,
+        RoundingPolicy rounding)
+    {
         var invalid = gross < Money.Zero ? PayrollErrors.SalaryNegative
-            : inss < Money.Zero || inss > gross ? PayrollErrors.InssOutOfRange
+            : inss < Money.Zero ? PayrollErrors.InssOutOfRange
             : dependents < 0 ? PayrollErrors.DependentsNegative
             : null;
         if (invalid is not null)

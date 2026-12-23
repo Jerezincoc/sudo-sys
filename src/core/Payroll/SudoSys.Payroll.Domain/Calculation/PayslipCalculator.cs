@@ -34,10 +34,28 @@ public static class PayslipCalculator
             return Result.Failure<Payslip>(PayrollErrors.SalaryPrecision);
         }
 
+        var invalid = salary < Money.Zero
+            ? PayrollErrors.SalaryNegative
+            : entries.Select(entry => Validate(entry, rounding)).FirstOrDefault(error => error is not null);
+        if (invalid is not null)
+        {
+            return Result.Failure<Payslip>(invalid);
+        }
+
         var bases = new TaxBases(
             TaxBase.Compose(salary, entries, entry => entry.AffectsInss),
             TaxBase.Compose(salary, entries, entry => entry.AffectsIrrf),
             TaxBase.Compose(salary, entries, entry => entry.AffectsFgts));
+
+        // Zerar em silêncio esconderia um lançamento errado.
+        var negative = bases.Inss.Total < Money.Zero ? PayrollErrors.InssBaseNegative
+            : bases.Irrf.Total < Money.Zero ? PayrollErrors.IrrfBaseNegative
+            : bases.Fgts.Total < Money.Zero ? PayrollErrors.FgtsBaseNegative
+            : null;
+        if (negative is not null)
+        {
+            return Result.Failure<Payslip>(negative);
+        }
 
         var inss = InssCalculator.Calculate(competencia, bases.Inss.Total, tables.Inss, rounding);
         if (inss.IsFailure)
@@ -45,7 +63,7 @@ public static class PayslipCalculator
             return Result.Failure<Payslip>(inss.Error);
         }
 
-        var irrf = IrrfCalculator.Calculate(
+        var irrf = IrrfCalculator.FromSeparateBases(
             paymentMonth, bases.Irrf.Total, inss.Value.Total, dependents, tables.Irrf, rounding);
         if (irrf.IsFailure)
         {
@@ -58,4 +76,11 @@ public static class PayslipCalculator
                 competencia, paymentMonth, salary, entries, bases, inss.Value, irrf.Value, fgts.Value))
             : Result.Failure<Payslip>(fgts.Error);
     }
+
+    private static Error? Validate(PayslipEntry entry, RoundingPolicy rounding) =>
+        string.IsNullOrWhiteSpace(entry.Description) ? PayrollErrors.EntryDescriptionRequired
+        : !Enum.IsDefined(entry.Type) ? PayrollErrors.EntryTypeInvalid
+        : entry.Amount <= Money.Zero ? PayrollErrors.EntryAmountNotPositive
+        : rounding.Apply(entry.Amount) != entry.Amount ? PayrollErrors.EntryPrecision
+        : null;
 }
