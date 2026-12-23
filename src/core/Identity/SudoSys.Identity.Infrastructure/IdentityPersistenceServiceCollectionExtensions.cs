@@ -29,6 +29,10 @@ public static class IdentityPersistenceServiceCollectionExtensions
         services.AddSingleton<IPasswordHasher, IdentityPasswordHasher>();
         services.AddScoped<IAuthenticationStoreFactory, AuthenticationStoreFactory>();
         services.AddScoped<AuthenticationService>();
+        services.AddScoped<IOfficeDirectory, OfficeDirectory>();
+        services.AddScoped<AccessService>();
+        services.AddScoped<SetupService>();
+        services.AddScoped<RecoveryService>();
         return services;
     }
 }

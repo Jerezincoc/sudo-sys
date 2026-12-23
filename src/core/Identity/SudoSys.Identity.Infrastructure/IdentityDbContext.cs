@@ -14,6 +14,8 @@ public sealed class IdentityDbContext(
 
     internal DbSet<Role> Roles => Set<Role>();
 
+    internal DbSet<Office> Offices => Set<Office>();
+
     internal OfficeId RequiredOfficeId => tenantContext.OfficeId
         ?? throw new InvalidOperationException("A current office is required for Identity queries.");
 
@@ -62,6 +64,11 @@ public sealed class IdentityDbContext(
 
     private void GuardWrites()
     {
+        foreach (var entry in ChangeTracker.Entries<Office>().Where(IsPendingWrite))
+        {
+            EnsureCurrentOffice(entry.Entity.Id);
+        }
+
         foreach (var entry in ChangeTracker.Entries<User>().Where(IsPendingWrite))
         {
             EnsureCurrentOffice(entry.Entity.OfficeId);

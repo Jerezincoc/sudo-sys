@@ -1,5 +1,6 @@
 using System.Data;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using SudoSys.Identity.Application;
 using SudoSys.Identity.Domain;
 using SudoSys.SharedKernel;
@@ -21,6 +22,41 @@ internal sealed class AuthenticationStore(IdentityDbContext context) : IAuthenti
 {
     public Task<User?> FindUserAsync(UserId id, CancellationToken cancellationToken) =>
         context.Users.SingleOrDefaultAsync(user => user.Id == id, cancellationToken);
+
+    public Task<User?> FindUserByNameAsync(string userName, CancellationToken cancellationToken) =>
+        context.Users.SingleOrDefaultAsync(user => user.UserName == userName, cancellationToken);
+
+    public Task<Role?> FindRoleAsync(RoleId id, CancellationToken cancellationToken) =>
+        context.Roles.SingleOrDefaultAsync(role => role.Id == id, cancellationToken);
+
+    public Task<Office?> FindOfficeAsync(CancellationToken cancellationToken)
+    {
+        var officeId = context.RequiredOfficeId;
+        return context.Offices.SingleOrDefaultAsync(office => office.Id == officeId, cancellationToken);
+    }
+
+    public void Add(Office office) => context.Add(office);
+
+    public void Add(Role role) => context.Add(role);
+
+    public void Add(User user) => context.Add(user);
+
+    public async Task<bool> TrySaveFirstAccessAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: OfficeConfiguration.SingleRowIndex
+        })
+        {
+            return false;
+        }
+    }
 
     public Task<Session?> FindSessionAsync(SessionId id, CancellationToken cancellationToken) =>
         context.Set<Session>().SingleOrDefaultAsync(session => session.Id == id, cancellationToken);

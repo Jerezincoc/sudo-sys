@@ -7,7 +7,8 @@ public enum SessionRevocationReason
     Logout,
     RefreshTokenReused,
     PasswordChanged,
-    UserNotEligible
+    UserNotEligible,
+    PasswordRecovered
 }
 
 public sealed class Session

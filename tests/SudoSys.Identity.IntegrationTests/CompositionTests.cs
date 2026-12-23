@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using SudoSys.Identity.Application;
 using SudoSys.Identity.Infrastructure;
+using SudoSys.SharedKernel;
 
 namespace SudoSys.Identity.IntegrationTests;
 
@@ -16,5 +17,8 @@ public sealed class CompositionTests
         using var scope = provider.CreateScope();
 
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<AuthenticationService>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<SetupService>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<RecoveryService>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<AccessService>());
     }
 }

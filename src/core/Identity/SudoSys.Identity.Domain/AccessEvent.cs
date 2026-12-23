@@ -12,7 +12,11 @@ public enum AccessEventType
     PasswordChangeFailed,
     RefreshTokenReused,
     SessionRevokedUserNotEligible,
-    LoggedOut
+    LoggedOut,
+    OfficeSetUp,
+    RecoveryCodeIssued,
+    PasswordRecovered,
+    PasswordRecoveryFailed
 }
 
 /// <summary>

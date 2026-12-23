@@ -16,6 +16,25 @@ public interface IAuthenticationStore : IAsyncDisposable
 {
     Task<User?> FindUserAsync(UserId id, CancellationToken cancellationToken);
 
+    Task<User?> FindUserByNameAsync(string userName, CancellationToken cancellationToken);
+
+    Task<Role?> FindRoleAsync(RoleId id, CancellationToken cancellationToken);
+
+    /// <summary>O escritório desta unidade de trabalho, se existir.</summary>
+    Task<Office?> FindOfficeAsync(CancellationToken cancellationToken);
+
+    void Add(Office office);
+
+    void Add(Role role);
+
+    void Add(User user);
+
+    /// <summary>
+    /// Grava o primeiro acesso numa transação; falso quando outro escritório já foi criado, e então
+    /// nada é gravado.
+    /// </summary>
+    Task<bool> TrySaveFirstAccessAsync(CancellationToken cancellationToken);
+
     Task<Session?> FindSessionAsync(SessionId id, CancellationToken cancellationToken);
 
     Task<RefreshToken?> FindRefreshTokenAsync(string tokenHash, CancellationToken cancellationToken);
