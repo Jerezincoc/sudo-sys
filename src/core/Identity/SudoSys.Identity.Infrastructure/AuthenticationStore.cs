@@ -21,6 +21,12 @@ internal sealed class AuthenticationStore(IdentityDbContext context) : IAuthenti
     public Task<User?> FindUserAsync(UserId id, CancellationToken cancellationToken) =>
         context.Users.SingleOrDefaultAsync(user => user.Id == id, cancellationToken);
 
+    public Task<Session?> FindSessionAsync(SessionId id, CancellationToken cancellationToken) =>
+        context.Set<Session>().SingleOrDefaultAsync(session => session.Id == id, cancellationToken);
+
+    public Task<RefreshToken?> FindRefreshTokenAsync(string tokenHash, CancellationToken cancellationToken) =>
+        context.Set<RefreshToken>().SingleOrDefaultAsync(token => token.TokenHash == tokenHash, cancellationToken);
+
     public void Add(Session session) => context.Add(session);
 
     public void Add(RefreshToken token) => context.Add(token);
@@ -28,6 +34,8 @@ internal sealed class AuthenticationStore(IdentityDbContext context) : IAuthenti
     public void Add(AccessEvent accessEvent) => context.Add(accessEvent);
 
     public void ForceUpdate(User user) => context.Entry(user).Property(loaded => loaded.FailedLoginCount).IsModified = true;
+
+    public void ForceUpdate(Session session) => context.Entry(session).Property(loaded => loaded.IdleExpiresAt).IsModified = true;
 
     public async Task SaveChangesAsync(CancellationToken cancellationToken) =>
         await new UnitOfWork(context).SaveChangesAsync(cancellationToken);

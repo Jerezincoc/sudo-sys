@@ -16,6 +16,12 @@ public sealed class AuthenticationService(
     private static readonly Error InvalidCredentials =
         new("auth.invalid_credentials", "Invalid credentials.");
 
+    private static readonly Error InvalidRefreshToken =
+        new("auth.invalid_refresh_token", "Invalid refresh token.");
+
+    private static readonly Error LogoutNotRecorded =
+        new("auth.logout_failed", "Logout could not be recorded.");
+
     public Task<Result<LoginOutcome>> LoginAsync(
         OfficeId officeId,
         UserId userId,
@@ -58,6 +64,107 @@ public sealed class AuthenticationService(
             await store.SaveChangesAsync(cancellationToken);
             return Result.Success(LoginOutcome.SignedIn(tokens));
         });
+    }
+
+    /// <summary>Consome o token apresentado e devolve o próximo da mesma sessão.</summary>
+    public Task<Result<SessionTokens>> RefreshAsync(
+        string refreshToken,
+        Guid correlationId,
+        CancellationToken cancellationToken)
+    {
+        var denied = Result.Failure<SessionTokens>(InvalidRefreshToken);
+        if (!RefreshTokenFormat.TryReadOffice(refreshToken, out var officeId))
+        {
+            return Task.FromResult(denied);
+        }
+
+        return RetryAsync(officeId, denied, async store =>
+        {
+            var (token, session) = await FindTokenAsync(store, refreshToken, cancellationToken);
+            if (token is null || session is null)
+            {
+                return denied;
+            }
+
+            var now = time.GetUtcNow();
+            if (token.ConsumedAt is not null)
+            {
+                await RevokeAsync(
+                    store, session, SessionRevocationReason.RefreshTokenReused,
+                    AccessEventType.RefreshTokenReused, correlationId, cancellationToken);
+                return denied;
+            }
+
+            if (!session.IsActive(now))
+            {
+                return denied;
+            }
+
+            var user = await store.FindUserAsync(session.UserId, cancellationToken);
+            // O bloqueio por falhas não derruba sessão aberta: só desativação ou troca pendente.
+            if (user is null || user.Status == UserStatus.Deactivated || user.MustChangePassword)
+            {
+                await RevokeAsync(
+                    store, session, SessionRevocationReason.UserNotEligible,
+                    AccessEventType.SessionRevokedUserNotEligible, correlationId, cancellationToken);
+                return denied;
+            }
+
+            token.Consume(now);
+            session.Extend(now, options.RefreshIdleTimeout);
+            // Toda rotação passa pela versão da sessão, que também guarda revogações concorrentes.
+            store.ForceUpdate(session);
+            var tokens = IssueRefreshToken(store, session, now);
+            await store.SaveChangesAsync(cancellationToken);
+            return Result.Success(tokens);
+        });
+    }
+
+    /// <summary>Idempotente: token desconhecido ou sessão já revogada também é sucesso.</summary>
+    public Task<Result> LogoutAsync(string refreshToken, Guid correlationId, CancellationToken cancellationToken)
+    {
+        if (!RefreshTokenFormat.TryReadOffice(refreshToken, out var officeId))
+        {
+            return Task.FromResult(Result.Success());
+        }
+
+        return RetryAsync(officeId, Result.Failure(LogoutNotRecorded), async store =>
+        {
+            var (token, session) = await FindTokenAsync(store, refreshToken, cancellationToken);
+            if (token is null || session is null || session.RevokedAt is not null)
+            {
+                return Result.Success();
+            }
+
+            var (reason, type) = token.ConsumedAt is null
+                ? (SessionRevocationReason.Logout, AccessEventType.LoggedOut)
+                : (SessionRevocationReason.RefreshTokenReused, AccessEventType.RefreshTokenReused);
+            await RevokeAsync(store, session, reason, type, correlationId, cancellationToken);
+            return Result.Success();
+        });
+    }
+
+    private static async Task<(RefreshToken?, Session?)> FindTokenAsync(
+        IAuthenticationStore store, string refreshToken, CancellationToken cancellationToken)
+    {
+        var token = await store.FindRefreshTokenAsync(RefreshTokenFormat.Hash(refreshToken), cancellationToken);
+        var session = token is null ? null : await store.FindSessionAsync(token.SessionId, cancellationToken);
+        return (token, session);
+    }
+
+    private async Task RevokeAsync(
+        IAuthenticationStore store,
+        Session session,
+        SessionRevocationReason reason,
+        AccessEventType type,
+        Guid correlationId,
+        CancellationToken cancellationToken)
+    {
+        var now = time.GetUtcNow();
+        session.Revoke(now, reason);
+        store.Add(AccessEvent.Record(
+            session.OfficeId, now, type, correlationId, session.UserId, sessionId: session.Id));
+        await store.SaveChangesAsync(cancellationToken);
     }
 
     /// <summary>

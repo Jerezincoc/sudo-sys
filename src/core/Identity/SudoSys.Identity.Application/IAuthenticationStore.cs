@@ -16,6 +16,10 @@ public interface IAuthenticationStore : IAsyncDisposable
 {
     Task<User?> FindUserAsync(UserId id, CancellationToken cancellationToken);
 
+    Task<Session?> FindSessionAsync(SessionId id, CancellationToken cancellationToken);
+
+    Task<RefreshToken?> FindRefreshTokenAsync(string tokenHash, CancellationToken cancellationToken);
+
     void Add(Session session);
 
     void Add(RefreshToken token);
@@ -24,6 +28,8 @@ public interface IAuthenticationStore : IAsyncDisposable
 
     /// <summary>Grava o usuário mesmo sem mudança de valor, para conferir se a leitura ainda vale.</summary>
     void ForceUpdate(User user);
+
+    void ForceUpdate(Session session);
 
     /// <summary>Grava tudo numa transação; lança <see cref="ConcurrencyConflictException"/>.</summary>
     Task SaveChangesAsync(CancellationToken cancellationToken);

@@ -78,6 +78,12 @@ internal sealed class AuthenticationHarness
     public Task<Result<LoginOutcome>> LoginAsync(UserId userId, string password = Password) =>
         Service.LoginAsync(OfficeId, userId, password, Guid.NewGuid(), CancellationToken.None);
 
+    public Task<Result<SessionTokens>> RefreshAsync(string token) =>
+        Service.RefreshAsync(token, Guid.NewGuid(), CancellationToken.None);
+
+    public Task<Result> LogoutAsync(string token) =>
+        Service.LogoutAsync(token, Guid.NewGuid(), CancellationToken.None);
+
     public IdentityDbContext Context() => _database.CreateContext(new TestTenantContext(OfficeId));
 
     public async Task ChangeUserAsync(UserId id, Action<User> change)
@@ -141,5 +147,38 @@ internal sealed class AlwaysConflictingSaveInterceptor : SaveChangesInterceptor
     {
         Attempts++;
         throw new DbUpdateConcurrencyException("conflito forçado");
+    }
+}
+
+/// <summary>Falha a gravação ou segura as gravações até todas terem lido, quando armado.</summary>
+internal sealed class SwitchableSaveInterceptor : SaveChangesInterceptor
+{
+    private readonly TaskCompletionSource _allArrived = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private int _expected;
+    private int _arrived;
+
+    public bool Fail { get; set; }
+
+    public void HoldUntil(int saves) => _expected = saves;
+
+    public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
+        DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+    {
+        if (Fail)
+        {
+            throw new InvalidOperationException("banco indisponível");
+        }
+
+        if (_expected > 0)
+        {
+            if (Interlocked.Increment(ref _arrived) == _expected)
+            {
+                _allArrived.SetResult();
+            }
+
+            await _allArrived.Task.WaitAsync(TimeSpan.FromSeconds(60), cancellationToken);
+        }
+
+        return result;
     }
 }
