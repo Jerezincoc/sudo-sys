@@ -28,6 +28,10 @@ internal static class OfficialTables
         "Leis nº 15.191/2025 e 15.270/2025",
         new IrrfReduction(new Money(5000.00m), new Money(312.89m), new Money(7350.00m), new Money(978.62m), 0.133145m));
 
+    public static FgtsTable Fgts { get; } = new(Month(1990, 5), "Lei nº 8.036/1990, art. 15", 0.08m);
+
+    public static PayrollTables All { get; } = new([Inss2025, Inss2026], [Irrf2025, Irrf2026], [Fgts]);
+
     public static Competencia Month(int year, int month) => Competencia.Create(year, month).Value;
 
     private static IrrfTable Irrf(Competencia from, string source, IrrfReduction? reduction) => new(

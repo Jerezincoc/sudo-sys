@@ -11,4 +11,7 @@ internal static class PayrollErrors
 
     public static Error DependentsNegative { get; } =
         new("payroll.dependents_negative", "Dependents cannot be negative.");
+
+    public static Error SalaryPrecision { get; } =
+        new("payroll.salary_precision", "Salary cannot have more decimal places than the rounding policy.");
 }

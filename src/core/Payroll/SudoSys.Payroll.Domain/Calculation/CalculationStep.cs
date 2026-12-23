@@ -15,6 +15,7 @@ public enum StepKind
     IrrfBandDeduction,
     IrrfReduction,
     IrrfTotal,
+    FgtsTotal,
 }
 
 /// <summary>Um passo da memória de cálculo (OD-020).</summary>
