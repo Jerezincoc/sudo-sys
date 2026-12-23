@@ -292,3 +292,12 @@ Regras:
 - Commit: HEAD desta entrada
 - Decisões/pendências: conferir as tabelas no texto oficial; proporcional; histórico salarial; trilha de consulta (OD-015)
 - Próximo passo: revisão
+## 2026-12-23T23:58:10+00:00 — Claude — folha mensal: movimento (backend)
+
+- Branch: `claude/project-thread-77gk7j-movimento`
+- Ação/tarefa: folha por empresa, competência e tipo; movimento por vínculo com lançamentos e trilha só de inserção; `/payroll/runs`; permissões `payroll.runs.view` e `payroll.runs.edit`. Sem tela e sem cálculo. Nenhum item [ABERTO] fechado
+- Arquivos afetados: `src/core/Payroll` (migration `PayrollRuns`), `src/core/Registry` (admitidos até uma data, consulta de empresa), `src/core/Identity` (catálogo), `src/api`, `tests`, PROP-005, PROP-006
+- Testes/validações: `dotnet test` com PostgreSQL 16 (479 testes; numa execução conjunta um teste de concorrência da Identidade falhou por limite de conexões do PostgreSQL local e passou ao repetir o projeto) e build Release sem avisos. Local com SDK 10.0.116 (`global.json` ajustado só temporariamente)
+- Commit: HEAD desta entrada
+- Decisões/pendências: PROP-006 §4 (proporcional, mês de pagamento, dependentes, desligados, mesmo CPF em dois vínculos)
+- Próximo passo: revisão; tela do movimento; cálculo da folha
