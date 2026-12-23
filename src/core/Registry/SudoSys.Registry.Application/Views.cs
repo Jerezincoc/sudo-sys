@@ -52,6 +52,9 @@ public static class RegistryErrors
     public static Error ScopeForbidden { get; } =
         new("registry.scope_forbidden", "Your company scope does not allow this operation.");
 
+    /// <summary>Recusa sem motivo: o registro que impede a gravação está fora do alcance de quem pede.</summary>
+    public static Error Refused { get; } = new("registry.refused", "The data could not be saved.");
+
     public static Error InvalidPage { get; } =
         new("registry.page.invalid", "Page must be at least 1 and page size between 1 and 200.");
 }

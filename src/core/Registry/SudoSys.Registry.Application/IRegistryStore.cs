@@ -30,6 +30,10 @@ public interface IRegistryStore
 
     Task<Person?> FindPersonByCpfAsync(Cpf cpf, CancellationToken cancellationToken);
 
+    Task<CompanyId?> FindCompanyIdByCnpjAsync(Cnpj cnpj, CancellationToken cancellationToken);
+
+    Task<bool> IsEmployedWithinAsync(PersonId id, CompanyAccess access, CancellationToken cancellationToken);
+
     Task<bool> IsEmployedOutsideAsync(PersonId id, CompanyAccess access, CancellationToken cancellationToken);
 
     void Add(Company company);

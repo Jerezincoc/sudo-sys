@@ -110,7 +110,7 @@ public static class RegistryEndpoints
                 ? StatusCodes.Status403Forbidden
                 : error == RegistryErrors.CnpjInUse || error == RegistryErrors.CpfInUse
                     || error == RegistryErrors.NameMismatch || error == RegistryErrors.EmployeeExists
-                    || error == RegistryErrors.Conflict
+                    || error == RegistryErrors.Conflict || error == RegistryErrors.Refused
                         ? StatusCodes.Status409Conflict
                         : StatusCodes.Status400BadRequest;
         return Problems.Result(status, error);

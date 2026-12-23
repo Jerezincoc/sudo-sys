@@ -53,6 +53,28 @@ public sealed class SigningKeyTests : IDisposable
         }
     }
 
+    [Fact]
+    public void OnWindowsACustomDirectoryMustBeInsideTheUserProfile()
+    {
+        var profile = Path.Combine(_directory, "perfil");
+        var inside = Path.Combine(profile, "dados");
+
+        Assert.Equal(inside, SigningKey.CustomDirectory(inside, profile, windows: true));
+        foreach (var outside in new[]
+        {
+            Path.Combine(_directory, "compartilhada"),
+            profile + "-outro",
+            Path.Combine(profile, "..", "compartilhada")
+        })
+        {
+            Assert.Throws<InvalidOperationException>(() => SigningKey.CustomDirectory(outside, profile, windows: true));
+        }
+
+        Assert.Throws<InvalidOperationException>(() => SigningKey.CustomDirectory(inside, string.Empty, windows: true));
+        // Fora do Windows quem protege é o modo 0600 do arquivo.
+        Assert.NotNull(SigningKey.CustomDirectory(Path.Combine(_directory, "x"), profile, windows: false));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_directory))

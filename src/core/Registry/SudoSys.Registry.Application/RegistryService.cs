@@ -72,7 +72,8 @@ public sealed class RegistryService(IRegistryStore store)
         var changed = company.Change(data.LegalName, cnpj.Value);
         return changed.IsFailure
             ? Result.Failure<CompanyView>(changed.Error)
-            : await SaveAsync(() => View(company), cancellationToken);
+            : await RevealCnpjAsync(
+                access, cnpj.Value, await SaveAsync(() => View(company), cancellationToken), cancellationToken);
     }
 
     public async Task<Result<Page<EmployeeView>>> ListEmployeesAsync(
@@ -130,7 +131,9 @@ public sealed class RegistryService(IRegistryStore store)
         }
         else if (!person.IsNamed(data.Name))
         {
-            return Result.Failure<EmployeeView>(RegistryErrors.NameMismatch);
+            return Result.Failure<EmployeeView>(await IsVisibleAsync(access, person, cancellationToken)
+                ? RegistryErrors.NameMismatch
+                : RegistryErrors.Refused);
         }
 
         var employment = Employment.Create(
@@ -146,7 +149,9 @@ public sealed class RegistryService(IRegistryStore store)
         }
 
         store.Add(employment.Value);
-        return await SaveAsync(() => View(employment.Value, person), cancellationToken);
+        return await RevealCpfAsync(
+            access, cpf.Value, await SaveAsync(() => View(employment.Value, person), cancellationToken),
+            cancellationToken);
     }
 
     /// <summary>A empresa do vínculo não muda: transferência não mistura históricos (OD-016).</summary>
@@ -191,8 +196,41 @@ public sealed class RegistryService(IRegistryStore store)
         var changed = employment.Change(data.AdmissionDate, new Money(data.BaseSalary), data.JobTitle);
         return changed.IsFailure
             ? Result.Failure<EmployeeView>(changed.Error)
-            : await SaveAsync(() => View(employment, person), cancellationToken);
+            : await RevealCpfAsync(
+                access, cpf.Value, await SaveAsync(() => View(employment, person), cancellationToken),
+                cancellationToken);
     }
+
+    // "CNPJ/CPF já em uso" só é dito a quem alcança o registro que o usa.
+    private async Task<Result<CompanyView>> RevealCnpjAsync(
+        CompanyAccess access, Cnpj cnpj, Result<CompanyView> result, CancellationToken cancellationToken)
+    {
+        if (access.Only is null || result.Error != RegistryErrors.CnpjInUse)
+        {
+            return result;
+        }
+
+        return await store.FindCompanyIdByCnpjAsync(cnpj, cancellationToken) is { } owner && access.Allows(owner)
+            ? result
+            : Result.Failure<CompanyView>(RegistryErrors.Refused);
+    }
+
+    private async Task<Result<EmployeeView>> RevealCpfAsync(
+        CompanyAccess access, Cpf cpf, Result<EmployeeView> result, CancellationToken cancellationToken)
+    {
+        if (access.Only is null || result.Error != RegistryErrors.CpfInUse)
+        {
+            return result;
+        }
+
+        return await store.FindPersonByCpfAsync(cpf, cancellationToken) is { } owner
+            && await IsVisibleAsync(access, owner, cancellationToken)
+                ? result
+                : Result.Failure<EmployeeView>(RegistryErrors.Refused);
+    }
+
+    private async Task<bool> IsVisibleAsync(CompanyAccess access, Person person, CancellationToken cancellationToken) =>
+        access.Only is null || await store.IsEmployedWithinAsync(person.Id, access, cancellationToken);
 
     private async Task<Company?> FindCompanyAsync(CompanyAccess access, Guid id, CancellationToken cancellationToken)
     {
