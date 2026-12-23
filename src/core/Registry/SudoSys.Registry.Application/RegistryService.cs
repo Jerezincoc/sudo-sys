@@ -24,6 +24,15 @@ public sealed class RegistryService(IRegistryStore store)
         return Result.Success(new Page<CompanyView>([.. items.Select(View)], total, page, pageSize));
     }
 
+    public async Task<Result<CompanyView>> GetCompanyAsync(
+        CompanyAccess access, Guid id, CancellationToken cancellationToken)
+    {
+        var company = await FindCompanyAsync(access, id, cancellationToken);
+        return company is null
+            ? Result.Failure<CompanyView>(RegistryErrors.CompanyNotFound)
+            : Result.Success(View(company));
+    }
+
     public async Task<Result<CompanyView>> CreateCompanyAsync(
         CompanyAccess access, CompanyData data, CancellationToken cancellationToken)
     {
@@ -77,7 +86,8 @@ public sealed class RegistryService(IRegistryStore store)
     }
 
     public async Task<Result<Page<EmployeeView>>> ListEmployeesAsync(
-        CompanyAccess access, Guid? companyId, int page, int pageSize, CancellationToken cancellationToken)
+        CompanyAccess access, Guid? companyId, int page, int pageSize, CancellationToken cancellationToken,
+        DateOnly? admittedUpTo = null)
     {
         if (!TrySkip(page, pageSize, out var skip))
         {
@@ -96,7 +106,7 @@ public sealed class RegistryService(IRegistryStore store)
             filter = company.Id;
         }
 
-        var (items, total) = await store.ListEmploymentsAsync(access, filter, skip, pageSize, cancellationToken);
+        var (items, total) = await store.ListEmploymentsAsync(access, filter, admittedUpTo, skip, pageSize, cancellationToken);
         return Result.Success(new Page<EmployeeView>(
             [.. items.Select(item => View(item.Employment, item.Person))], total, page, pageSize));
     }

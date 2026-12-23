@@ -27,7 +27,8 @@ internal sealed class RegistryStore(RegistryDbContext context) : IRegistryStore
     }
 
     public async Task<(IReadOnlyList<(Employment Employment, Person Person)> Items, int Total)> ListEmploymentsAsync(
-        CompanyAccess access, CompanyId? companyId, int skip, int take, CancellationToken cancellationToken)
+        CompanyAccess access, CompanyId? companyId, DateOnly? admittedUpTo, int skip, int take,
+        CancellationToken cancellationToken)
     {
         var query = context.Set<Employment>().AsQueryable();
         if (access.Only is not null)
@@ -39,6 +40,11 @@ internal sealed class RegistryStore(RegistryDbContext context) : IRegistryStore
         if (companyId is { } filter)
         {
             query = query.Where(employment => employment.CompanyId == filter);
+        }
+
+        if (admittedUpTo is { } limit)
+        {
+            query = query.Where(employment => employment.AdmissionDate <= limit);
         }
 
         var total = await query.CountAsync(cancellationToken);

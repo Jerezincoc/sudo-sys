@@ -21,7 +21,8 @@ public interface IRegistryStore
         CompanyAccess access, int skip, int take, CancellationToken cancellationToken);
 
     Task<(IReadOnlyList<(Employment Employment, Person Person)> Items, int Total)> ListEmploymentsAsync(
-        CompanyAccess access, CompanyId? companyId, int skip, int take, CancellationToken cancellationToken);
+        CompanyAccess access, CompanyId? companyId, DateOnly? admittedUpTo, int skip, int take,
+        CancellationToken cancellationToken);
 
     Task<Company?> FindCompanyAsync(CompanyId id, CancellationToken cancellationToken);
 
