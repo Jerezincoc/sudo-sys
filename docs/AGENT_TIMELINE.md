@@ -152,3 +152,18 @@ Regras:
 - Commit: HEAD desta entrada
 - Decisões/pendências: falha Schannel do NuGet no ambiente de Jeremias; perfis de sistema LOW/MEDIUM/HIGH/MASTER e regra do último MASTER seguem pendentes; `IdentityDbContextFactory` usa um Escritório fixo apenas em design-time
 - Próximo passo: fatia 3 (autenticação: ASP.NET Core Identity, login, refresh, auditoria)
+## 2026-12-23T00:19:52-03:00 — Claude — fase 0: início
+
+- Branch: `claude/project-thread-77gk7j`
+- Ação/tarefa: início da fase 0 (CI, pacotes, README e correção de documentos vencidos), sem alterar decisão [FECHADO]/[ABERTO]
+- Arquivos esperados: `.github/workflows/ci.yml`, `.csproj` da Infrastructure da Identidade, `README.md`, `docs/HANDOFF_SUDO_SYS_2.md`, `docs/WORKSTREAMS.md`, `docs/PRODUCT_DECISIONS.md`, `docs/ENVIRONMENT.md`, `docs/AGENT_TIMELINE.md`
+- Próximo passo: adicionar o CI
+## 2026-12-23T00:21:21-03:00 — Claude — fase 0: CI, pacotes, README e documentos vencidos
+
+- Branch: `claude/project-thread-77gk7j`
+- Ação/tarefa: criado o CI no GitHub Actions; atualizados os patches de EF Core, Npgsql e criptografia (sem major), com `Microsoft.EntityFrameworkCore.Relational` explícito para resolver CS1705; README baseado no texto do autor (PR #1) e corrigido; notas de estado nos documentos desatualizados. Registro: em 2026-12-23 Jeremias autorizou executar a rota de correções. Nenhuma decisão [FECHADO]/[ABERTO] alterada
+- Arquivos afetados: `.github/workflows/ci.yml`, `src/core/Identity/SudoSys.Identity.Infrastructure/SudoSys.Identity.Infrastructure.csproj`, `README.md`, `docs/HANDOFF_SUDO_SYS_2.md`, `docs/WORKSTREAMS.md`, `docs/PRODUCT_DECISIONS.md`, `docs/ENVIRONMENT.md`, `docs/AGENT_TIMELINE.md`
+- Testes/validações: build Release 0 avisos/0 erros; 65 testes aprovados (43 domínio, 12 arquitetura, 10 integração); nenhum pacote vulnerável. Local com SDK 10.0.116 (`global.json` ajustado só temporariamente) e PostgreSQL 16; o CI, com SDK do `global.json` e PostgreSQL 18, ainda não foi executado
+- Commit: HEAD desta entrada
+- Decisões/pendências: conferir a primeira execução do CI; majors das ferramentas de teste não foram atualizados
+- Próximo passo: push e PR

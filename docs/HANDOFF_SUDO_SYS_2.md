@@ -29,6 +29,8 @@ Este documento permite que Codex, Claude e outros agentes iniciem trabalho no SU
 
 **[ABERTO]** Ainda não há autorização para criar a nova solução, migrar dados ou implementar módulos. Comunicação UI↔Core, jobs, autenticação/licença, storage concreto, backup, atualização, segurança, testes, observabilidade, estrutura final do repositório e CI/CD precisam ser decididos.
 
+> **Nota de estado (2026-12-23):** o texto acima retrata a fase documental. Desde então foram criadas a solução .NET e o módulo de Identidade (domínio e persistência) e há CI no GitHub Actions; em 2026-12-23 Jeremias autorizou executar a rota de correções. O mesmo vale para a seção 1, que descreve a fase como sem implementação. Parte dos temas listados como pendentes já tem decisão em [OPEN_DECISIONS.md](OPEN_DECISIONS.md), que prevalece; o que lá continua [ABERTO] segue aberto. Ver [AGENT_TIMELINE.md](AGENT_TIMELINE.md).
+
 ## 5. Mapa da documentação
 
 | Documento | Papel |
@@ -46,6 +48,8 @@ Este documento permite que Codex, Claude e outros agentes iniciem trabalho no SU
 ## 6. Limite entre legado e 2.0
 
 O repositório contém uma aplicação anterior baseada em Electron/TypeScript/SQLite e documentos como `CONTEXTO_TOTAL.md`, `DECISOES_TECNICAS.md`, `README_AMBIENTE.md`, `HISTORICO_AGENTES.md` e `docs/ROADMAP.md`. Esses materiais continuam preservados e úteis para compreender o legado, mas não autorizam decisões para o 2.0.
+
+> **Nota de estado (2026-12-23):** o código legado não está mais na árvore atual; está preservado na tag `v1.0-legacy`.
 
 Em especial:
 

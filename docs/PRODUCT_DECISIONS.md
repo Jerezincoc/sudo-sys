@@ -9,6 +9,7 @@ Este documento consolida somente decisões funcionais reconstruídas do zero. De
 - **[FECHADO]** Dados, configurações, usuários, pessoas, vínculos, folhas, documentos, rubricas e históricos são isolados por Escritório.
 - **[PARCIALMENTE FECHADO]** A licença se vincula ao Escritório e participa da configuração da topologia/oferta. Regras de ativação, planos, contingência e enforcement não foram definidas.
 - **[ABERTO]** Forma técnica do isolamento: banco, schema, coluna de tenant, instalação separada ou combinação.
+  - Atualização (2026-12-23): este item foi depois fechado em [OD-012](OPEN_DECISIONS.md) (isolamento lógico por `office_id`, PostgreSQL central por instalação); vale OD-012.
 
 ## PD-002 — Empresas, estabelecimentos, filiais e grupos
 
