@@ -3,6 +3,7 @@ import { ApiError, type Session } from '../api/client';
 import type { Company, Employee } from '../api/types';
 import { DataTable, Pager, type Action } from '../components/DataTable';
 import { ErrorText, Field } from '../components/Field';
+import { IconButton } from '../components/IconButton';
 import { ListView } from '../components/ListView';
 import { usePage } from '../components/usePage';
 import { useSubmit } from '../components/useSubmit';
@@ -30,9 +31,9 @@ export function Employees({
   const canCreate = permissions.has('registry.employees.create');
   const canEdit = permissions.has('registry.employees.edit');
   const create = useCallback(() => setEditing('new'), []);
-  const actions: Action<Employee>[] = canEdit ? [{ label: t.common.edit, run: setEditing }] : [];
+  const actions: Action<Employee>[] = canEdit ? [{ label: t.common.edit, icon: 'edit', keyHint: 'F2', run: setEditing }] : [];
   if (permissions.has('payroll.payslips.view')) {
-    actions.push({ label: t.payslip.action, run: onOpenPayslip, shortcut: 'h' });
+    actions.push({ label: t.payslip.action, icon: 'payslip', run: onOpenPayslip, shortcut: 'h' });
   }
 
   return (
@@ -56,11 +57,12 @@ export function Employees({
             { header: t.employees.cpf, cell: (employee) => formatCpf(employee.cpf), className: 'code' },
             { header: t.employees.admissionDate, cell: (employee) => formatDate(employee.admissionDate), className: 'code' },
             { header: t.employees.jobTitle, cell: (employee) => employee.jobTitle },
-            { header: t.employees.baseSalary, cell: (employee) => formatMoney(employee.baseSalary), className: 'number' },
+            { header: t.employees.baseSalary, cell: (employee) => formatMoney(employee.baseSalary), className: 'number money' },
           ]}
           actions={actions}
           actionsHeader={t.employees.actions}
           onEdit={canEdit ? setEditing : undefined}
+          aside={(employee) => <EmployeeCard employee={employee} actions={actions} />}
         />
       )}
       <Pager page={list.page} pages={list.pages} onChange={list.setPage} />
@@ -79,6 +81,41 @@ export function Employees({
         />
       )}
     </ListView>
+  );
+}
+
+/** Consulta rápida da linha ativa, sem abrir o cadastro. */
+function EmployeeCard({ employee, actions }: { employee: Employee; actions: Action<Employee>[] }) {
+  const facts: [string, string][] = [
+    [t.employees.cpf, formatCpf(employee.cpf)],
+    [t.employees.jobTitle, employee.jobTitle],
+    [t.employees.admissionDate, formatDate(employee.admissionDate)],
+    [t.employees.baseSalary, formatMoney(employee.baseSalary)],
+  ];
+
+  return (
+    <aside className="card" aria-label={t.employees.card}>
+      <h2>{employee.name}</h2>
+      <dl>
+        {facts.map(([term, value]) => (
+          <div key={term}>
+            <dt>{term}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="buttons start">
+        {actions.map((action) => (
+          <IconButton
+            key={action.label}
+            label={action.label}
+            icon={action.icon}
+            shortcut={action.keyHint ?? action.shortcut?.toUpperCase()}
+            onClick={() => action.run(employee)}
+          />
+        ))}
+      </div>
+    </aside>
   );
 }
 

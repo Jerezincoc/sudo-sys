@@ -31,11 +31,11 @@ export function Companies({
 
   const actions: Action<Company>[] = [];
   if (permissions.has('registry.employees.view')) {
-    actions.push({ label: t.companies.employees, run: onOpenEmployees });
+    actions.push({ label: t.companies.employees, icon: 'employees', run: onOpenEmployees });
   }
 
   if (canEdit) {
-    actions.push({ label: t.common.edit, run: setEditing });
+    actions.push({ label: t.common.edit, icon: 'edit', keyHint: 'F2', run: setEditing });
   }
 
   return (

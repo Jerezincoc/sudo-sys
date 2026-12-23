@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Session } from '../api/client';
 import type { Employee, PayslipPreview } from '../api/types';
 import { ErrorText, Field } from '../components/Field';
+import { IconButton } from '../components/IconButton';
 import { useSubmit } from '../components/useSubmit';
 import { t } from '../i18n/pt-BR';
 import { latestOnly } from '../lib/latest';
@@ -64,9 +65,7 @@ export function PayslipTab({ session, employee, stamp }: { session: Session; emp
           <span className="subtitle">{employee.name}</span>
         </h1>
         {payslip && (
-          <button type="button" className="print-button" onClick={() => window.print()}>
-            {t.payslip.print}
-          </button>
+          <IconButton label={t.payslip.print} icon="print" className="print-button" onClick={() => window.print()} />
         )}
       </div>
       <p className="warning">{t.payslip.warning}</p>

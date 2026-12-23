@@ -1,5 +1,7 @@
 import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import { t } from '../i18n/pt-BR';
+import type { IconName } from './Icon';
+import { IconButton } from './IconButton';
 
 export interface Column<T> {
   header: string;
@@ -9,6 +11,9 @@ export interface Column<T> {
 
 export interface Action<T> {
   label: string;
+  icon: IconName;
+  /** Tecla mostrada na dica quando quem a trata é a tabela (F2). */
+  keyHint?: string;
   run: (row: T) => void;
   /** Tecla (minúscula) que executa a ação na linha em foco. */
   shortcut?: string;
@@ -22,6 +27,7 @@ export function DataTable<T extends { id: string }>({
   actions,
   actionsHeader,
   onEdit,
+  aside,
 }: {
   caption: string;
   columns: Column<T>[];
@@ -29,6 +35,8 @@ export function DataTable<T extends { id: string }>({
   actions: Action<T>[];
   actionsHeader: string;
   onEdit?: (row: T) => void;
+  /** Ficha ao lado, com a linha ativa. */
+  aside?: (row: T) => ReactNode;
 }) {
   const [selected, setSelected] = useState(0);
   const active = Math.min(selected, rows.length - 1);
@@ -68,7 +76,7 @@ export function DataTable<T extends { id: string }>({
     }
   }
 
-  return (
+  const table = (
     <table>
       <caption className="sr-only">{caption}</caption>
       <thead>
@@ -87,6 +95,7 @@ export function DataTable<T extends { id: string }>({
         {rows.map((row, index) => (
           <tr
             key={row.id}
+            data-active={index === active || undefined}
             tabIndex={index === active ? 0 : -1}
             onFocus={() => setSelected(index)}
             onKeyDown={(event) => onKeyDown(event, index)}
@@ -99,22 +108,31 @@ export function DataTable<T extends { id: string }>({
             ))}
             <td className="actions">
               {actions.map((action) => (
-                <button
+                <IconButton
                   key={action.label}
-                  type="button"
-                  className="link"
+                  label={action.label}
+                  icon={action.icon}
+                  shortcut={action.keyHint ?? action.shortcut?.toUpperCase()}
                   aria-keyshortcuts={action.shortcut}
                   tabIndex={index === active ? 0 : -1}
                   onClick={() => action.run(row)}
-                >
-                  {action.label}
-                </button>
+                />
               ))}
             </td>
           </tr>
         ))}
       </tbody>
     </table>
+  );
+
+  const current = rows[active];
+  return aside && current ? (
+    <div className="split">
+      <div className="split-main">{table}</div>
+      {aside(current)}
+    </div>
+  ) : (
+    table
   );
 }
 

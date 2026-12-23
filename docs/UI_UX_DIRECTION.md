@@ -28,7 +28,8 @@ Regra mental: **painel = consulta rápida; janela = contexto; aba = trabalho com
 - **[FECHADO]** Temas serão construídos por tokens sem duplicar componentes.
 - **[FECHADO]** Estrutura e ergonomia vêm antes do polimento de cores.
 - **[PARCIALMENTE FECHADO]** Temas claro, escuro, grafite, alto contraste e cor de destaque foram exemplos plausíveis, não catálogo final aprovado.
-- **[ABERTO]** Tipografia, escala, densidades, tokens, paletas, ícones, motion, breakpoints e persistência das preferências.
+- **[FECHADO]** Identidade visual "Tinta de cédula" (escolhida pelo usuário em 2026-12-23): tinta azul-violeta, réguas de livro de registro, valores com filete duplo, IBM Plex Sans (OFL, servida pelo próprio sistema) com algarismos tabulares, trilho fixo de ícones que não se expande, ícones Tabler com o nome na dica (sem legenda fixa) e ficha lateral de consulta. Sem coluna de status "Conferido" no fim das tabelas. Tokens em `src/ui/src/styles.css`.
+- **[ABERTO]** Escala, densidades configuráveis, motion, breakpoints e persistência das preferências.
 
 ## Tela crítica de validação
 
