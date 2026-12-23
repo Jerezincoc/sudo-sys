@@ -27,6 +27,8 @@ internal sealed class RoleConfiguration : IEntityTypeConfiguration<Role>
             .HasColumnName("permissions")
             .HasConversion(CollectionConversions.Permissions, CollectionConversions.SetComparer<Permission>())
             .IsRequired();
+        // xmin do PostgreSQL: gravação sobre leitura velha falha em vez de sobrescrever.
+        builder.Property<uint>("Version").IsRowVersion();
         builder.HasIndex(role => role.OfficeId);
     }
 }

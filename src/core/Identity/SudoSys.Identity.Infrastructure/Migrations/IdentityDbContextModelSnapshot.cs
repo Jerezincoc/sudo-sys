@@ -44,6 +44,12 @@ namespace SudoSys.Identity.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("office_id");
 
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.Property<string[]>("_permissions")
                         .IsRequired()
                         .HasColumnType("text[]")
@@ -98,6 +104,12 @@ namespace SudoSys.Identity.Infrastructure.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
                         .HasColumnName("user_name");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
 
                     b.ComplexProperty(typeof(Dictionary<string, object>), "CompanyScope", "SudoSys.Identity.Domain.User.CompanyScope#CompanyScope", b1 =>
                         {
