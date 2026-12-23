@@ -22,7 +22,8 @@ export const t = {
     title: 'Primeiro acesso',
     intro: 'Crie o usuário principal deste escritório. Isso só é feito uma vez, no computador do servidor.',
     setupCode: 'Código de primeiro acesso',
-    setupCodeHint: 'Aparece na janela do console onde o SUDO SYS está em execução.',
+    setupCodeHint:
+      'Aparece na janela do console onde o SUDO SYS está em execução. Se o sistema reiniciar, o código muda.',
     displayName: 'Seu nome',
     userName: 'Usuário',
     userNameHint: 'De 3 a 64 caracteres, sem espaços.',
@@ -117,6 +118,7 @@ export const t = {
       'csrf.rejected': 'Pedido recusado por segurança. Abra o sistema pelo endereço oficial.',
       'transport.tls_required': 'Fora deste computador o acesso exige HTTPS.',
       'setup.loopback_only': 'O primeiro acesso só pode ser feito no computador do servidor, pelo endereço localhost.',
+      'setup.invalid_code': 'Código de primeiro acesso incorreto. Confira o que está no console do SUDO SYS.',
       'setup.already_done': 'O primeiro acesso já foi feito. Entre com seu usuário.',
       'auth.invalid_credentials': 'Usuário ou senha inválidos.',
       'auth.invalid_refresh_token': 'Sua sessão não é mais válida. Entre novamente.',
@@ -145,6 +147,7 @@ export const t = {
       'registry.version_conflict':
         'O registro foi alterado em outro lugar. Feche, confira a lista atualizada e edite de novo.',
       'registry.page.invalid': 'Página inválida.',
+      'registry.refused': 'Não foi possível gravar estes dados.',
     } as Record<string, string>,
   },
 };
