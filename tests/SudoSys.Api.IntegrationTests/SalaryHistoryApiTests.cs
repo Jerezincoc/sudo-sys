@@ -162,6 +162,31 @@ public sealed class SalaryHistoryApiTests(PostgreSql database)
         Assert.Equal(HttpStatusCode.Conflict, (await editor.PostAsync(Changes(inside), body)).StatusCode);
     }
 
+    [Fact]
+    public async Task OHoleriteUsaSalarioECargoDaCompetencia()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        var browser = await app.SignedInAsync();
+        var (_, id) = await HireAsync(browser, "12ABC34501DE35", "12345678909", "2025-03-10", 5000m);
+        var version = (await HistoryAsync(browser, id)).GetProperty("version").GetString();
+        var changed = await browser.PostAsync(
+            Changes(id), new { effectiveFrom = "02/2026", baseSalary = 6000m, jobTitle = "Analista", version });
+        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+
+        async Task<(decimal, string?)> PreviewAsync(string competence)
+        {
+            using var response = await browser.PostAsync(
+                "/payslips/preview", new { employeeId = id, competence, paymentMonth = competence, dependents = 0 });
+            var payslip = await Browser.JsonAsync(response);
+            return (
+                payslip.GetProperty("totals").GetProperty("earnings").GetDecimal(),
+                payslip.GetProperty("employee").GetProperty("jobTitle").GetString());
+        }
+
+        Assert.Equal((5000m, "Auxiliar"), await PreviewAsync("01/2026"));
+        Assert.Equal((6000m, "Analista"), await PreviewAsync("02/2026"));
+    }
+
     private static string History(Guid id) => $"/employees/{id}/salary-history";
 
     private static string Changes(Guid id) => $"/employees/{id}/salary-changes";
