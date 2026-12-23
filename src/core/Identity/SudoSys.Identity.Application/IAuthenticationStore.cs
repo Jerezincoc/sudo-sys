@@ -20,6 +20,8 @@ public interface IAuthenticationStore : IAsyncDisposable
 
     Task<RefreshToken?> FindRefreshTokenAsync(string tokenHash, CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<Session>> ListUnrevokedSessionsAsync(UserId userId, CancellationToken cancellationToken);
+
     void Add(Session session);
 
     void Add(RefreshToken token);

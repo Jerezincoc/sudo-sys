@@ -144,6 +144,69 @@ public sealed class AuthenticationService(
         });
     }
 
+    /// <summary>
+    /// Também é a troca obrigatória do primeiro acesso: exige a senha atual, com o mesmo bloqueio do
+    /// login, e não abre sessão.
+    /// </summary>
+    public Task<Result> ChangePasswordAsync(
+        OfficeId officeId,
+        UserId userId,
+        string currentPassword,
+        string newPassword,
+        Guid correlationId,
+        CancellationToken cancellationToken)
+    {
+        var denied = Result.Failure(InvalidCredentials);
+        if (officeId.Value == Guid.Empty)
+        {
+            return Task.FromResult(denied);
+        }
+
+        if (newPassword is null || newPassword.EnumerateRunes().Count() < options.MinimumPasswordLength)
+        {
+            return Task.FromResult(Result.Failure(new Error(
+                "auth.password_too_short",
+                $"Password must have at least {options.MinimumPasswordLength} characters.")));
+        }
+
+        if (string.Equals(newPassword, currentPassword, StringComparison.Ordinal))
+        {
+            return Task.FromResult(Result.Failure(
+                new Error("auth.password_unchanged", "New password must differ from the current one.")));
+        }
+
+        var check = new PasswordCheck(hasher, currentPassword);
+        string? newHash = null;
+        return RetryAsync(officeId, denied, async store =>
+        {
+            var user = await CheckCredentialsAsync(
+                store, officeId, userId, check, AccessEventType.PasswordChangeFailed, correlationId,
+                cancellationToken);
+            if (user is null)
+            {
+                return denied;
+            }
+
+            var changed = user.ChangePassword(newHash ??= hasher.Hash(newPassword));
+            if (changed.IsFailure)
+            {
+                return denied;
+            }
+
+            // A versão do usuário, gravada junto, denuncia sessão aberta depois desta leitura.
+            var now = time.GetUtcNow();
+            foreach (var session in await store.ListUnrevokedSessionsAsync(user.Id, cancellationToken))
+            {
+                session.Revoke(now, SessionRevocationReason.PasswordChanged);
+            }
+
+            store.Add(AccessEvent.Record(
+                officeId, now, AccessEventType.PasswordChanged, correlationId, user.Id, user.Id));
+            await store.SaveChangesAsync(cancellationToken);
+            return Result.Success();
+        });
+    }
+
     private static async Task<(RefreshToken?, Session?)> FindTokenAsync(
         IAuthenticationStore store, string refreshToken, CancellationToken cancellationToken)
     {

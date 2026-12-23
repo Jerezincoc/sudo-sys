@@ -84,6 +84,9 @@ internal sealed class AuthenticationHarness
     public Task<Result> LogoutAsync(string token) =>
         Service.LogoutAsync(token, Guid.NewGuid(), CancellationToken.None);
 
+    public Task<Result> ChangePasswordAsync(UserId userId, string newPassword, string current = Password) =>
+        Service.ChangePasswordAsync(OfficeId, userId, current, newPassword, Guid.NewGuid(), CancellationToken.None);
+
     public IdentityDbContext Context() => _database.CreateContext(new TestTenantContext(OfficeId));
 
     public async Task ChangeUserAsync(UserId id, Action<User> change)

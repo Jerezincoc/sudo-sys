@@ -27,6 +27,11 @@ internal sealed class AuthenticationStore(IdentityDbContext context) : IAuthenti
     public Task<RefreshToken?> FindRefreshTokenAsync(string tokenHash, CancellationToken cancellationToken) =>
         context.Set<RefreshToken>().SingleOrDefaultAsync(token => token.TokenHash == tokenHash, cancellationToken);
 
+    public async Task<IReadOnlyList<Session>> ListUnrevokedSessionsAsync(UserId userId, CancellationToken cancellationToken) =>
+        await context.Set<Session>()
+            .Where(session => session.UserId == userId && session.RevokedAt == null)
+            .ToListAsync(cancellationToken);
+
     public void Add(Session session) => context.Add(session);
 
     public void Add(RefreshToken token) => context.Add(token);
