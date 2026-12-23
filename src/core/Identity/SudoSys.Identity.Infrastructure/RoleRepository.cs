@@ -11,6 +11,11 @@ public sealed class RoleRepository(IdentityDbContext context) : IRoleRepository
 
     public async Task AddAsync(Role role, CancellationToken cancellationToken)
     {
+        if (role.IsSystem)
+        {
+            throw new InvalidOperationException("System roles cannot be written by an office.");
+        }
+
         if (role.OfficeId is { } officeId)
         {
             context.EnsureCurrentOffice(officeId);

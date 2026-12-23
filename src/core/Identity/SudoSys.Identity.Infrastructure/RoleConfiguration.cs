@@ -16,7 +16,8 @@ internal sealed class RoleConfiguration : IEntityTypeConfiguration<Role>
             id => id.HasValue ? id.Value.Value : null,
             value => value.HasValue ? OfficeId.From(value.Value).Value : null);
 
-        builder.ToTable("roles");
+        builder.ToTable("roles", table => table.HasCheckConstraint(
+            "ck_roles_system_office", "is_system = (office_id IS NULL)"));
         builder.HasKey(role => role.Id);
         builder.Property(role => role.Id).HasColumnName("id").HasConversion(roleIdConverter).ValueGeneratedNever();
         builder.Property(role => role.OfficeId).HasColumnName("office_id").HasConversion(officeIdConverter);

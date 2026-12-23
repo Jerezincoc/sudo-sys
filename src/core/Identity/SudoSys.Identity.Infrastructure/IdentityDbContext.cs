@@ -57,10 +57,12 @@ public sealed class IdentityDbContext(
 
         foreach (var entry in ChangeTracker.Entries<Role>().Where(IsPendingWrite))
         {
-            if (entry.Entity.OfficeId is { } officeId)
+            if (entry.Entity.IsSystem)
             {
-                EnsureCurrentOffice(officeId);
+                throw new InvalidOperationException("System roles cannot be written by an office.");
             }
+
+            EnsureCurrentOffice(entry.Entity.OfficeId!.Value);
         }
     }
 

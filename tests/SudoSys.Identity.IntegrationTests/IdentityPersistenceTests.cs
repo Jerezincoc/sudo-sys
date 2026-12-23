@@ -154,11 +154,12 @@ public sealed class IdentityPersistenceTests(PostgreSqlFixture database)
         var officeARole = Role.CreateCustom(officeA, UniqueName(), []).Value;
         var officeBRole = Role.CreateCustom(officeB, UniqueName(), []).Value;
 
+        // Perfis de sistema não são gravados por escritório: só por SQL (instalação).
+        await InsertSystemRoleAsync(systemRole);
+
         await using (var context = database.CreateContext(new TestTenantContext(officeA)))
         {
-            var repository = new RoleRepository(context);
-            await repository.AddAsync(systemRole, CancellationToken.None);
-            await repository.AddAsync(officeARole, CancellationToken.None);
+            await new RoleRepository(context).AddAsync(officeARole, CancellationToken.None);
             await new UnitOfWork(context).SaveChangesAsync(CancellationToken.None);
         }
 
@@ -297,6 +298,16 @@ public sealed class IdentityPersistenceTests(PostgreSqlFixture database)
             Assert.Equal(UserStatus.Deactivated, loadedUser.Status);
             Assert.Equal("Renamed role", loadedRole.Name);
         }
+    }
+
+    private async Task InsertSystemRoleAsync(Role role)
+    {
+        var permissions = role.Permissions.Select(permission => permission.Value).ToArray();
+        await using var context = database.CreateContext(new TestTenantContext(null));
+        await context.Database.ExecuteSqlAsync($"""
+            INSERT INTO identity.roles (id, office_id, name, is_system, permissions)
+            VALUES ({role.Id.Value}, NULL, {role.Name}, true, {permissions})
+            """);
     }
 
     private static User CreateUser(OfficeId officeId, string name) =>

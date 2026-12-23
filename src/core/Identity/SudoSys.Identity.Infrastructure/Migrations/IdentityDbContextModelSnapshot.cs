@@ -59,7 +59,10 @@ namespace SudoSys.Identity.Infrastructure.Migrations
 
                     b.HasIndex("OfficeId");
 
-                    b.ToTable("roles", "identity");
+                    b.ToTable("roles", "identity", t =>
+                        {
+                            t.HasCheckConstraint("ck_roles_system_office", "is_system = (office_id IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("SudoSys.Identity.Domain.User", b =>
