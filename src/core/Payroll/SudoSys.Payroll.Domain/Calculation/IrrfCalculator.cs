@@ -3,11 +3,11 @@ using SudoSys.SharedKernel;
 
 namespace SudoSys.Payroll.Domain.Calculation;
 
-/// <summary>IRRF mensal sobre um salário.</summary>
+/// <summary>IRRF mensal sobre um salário; a tabela é a do mês de pagamento.</summary>
 public static class IrrfCalculator
 {
     public static Result<IrrfResult> Calculate(
-        Competencia competencia,
+        Competencia paymentMonth,
         Money gross,
         Money inss,
         int dependents,
@@ -23,7 +23,7 @@ public static class IrrfCalculator
             return Result.Failure<IrrfResult>(invalid);
         }
 
-        var selected = EffectiveTables.Select(tables, competencia, "irrf");
+        var selected = EffectiveTables.Select(tables, paymentMonth, "irrf");
         if (selected.IsFailure)
         {
             return Result.Failure<IrrfResult>(selected.Error);
