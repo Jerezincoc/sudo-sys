@@ -35,6 +35,7 @@ public sealed class RegistryDbContext(
         configurationBuilder.Properties<EmploymentId>().HaveConversion<EmploymentIdConverter>();
         configurationBuilder.Properties<Cnpj>().HaveConversion<CnpjConverter>();
         configurationBuilder.Properties<Cpf>().HaveConversion<CpfConverter>();
+        configurationBuilder.Properties<Competencia>().HaveConversion<CompetenciaConverter>();
         configurationBuilder.Properties<Money>().HaveConversion<MoneyConverter>().HavePrecision(14, 2);
     }
 
@@ -46,6 +47,8 @@ public sealed class RegistryDbContext(
         modelBuilder.Entity<Company>().HasQueryFilter(company => company.OfficeId == RequiredOfficeId);
         modelBuilder.Entity<Person>().HasQueryFilter(person => person.OfficeId == RequiredOfficeId);
         modelBuilder.Entity<Employment>().HasQueryFilter(employment => employment.OfficeId == RequiredOfficeId);
+        modelBuilder.Entity<SalaryRecord>().HasQueryFilter(record => record.OfficeId == RequiredOfficeId);
+        modelBuilder.Entity<SalaryCorrection>().HasQueryFilter(correction => correction.OfficeId == RequiredOfficeId);
     }
 
     private void GuardWrites()
@@ -53,11 +56,20 @@ public sealed class RegistryDbContext(
         foreach (var entry in ChangeTracker.Entries()
             .Where(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
         {
+            // Histórico não se apaga e a trilha não se altera; o banco também recusa a segunda.
+            if (entry.Entity is SalaryRecord && entry.State == EntityState.Deleted
+                || entry.Entity is SalaryCorrection && entry.State != EntityState.Added)
+            {
+                throw new InvalidOperationException("Salary history is append-only.");
+            }
+
             var officeId = entry.Entity switch
             {
                 Company company => company.OfficeId,
                 Person person => person.OfficeId,
                 Employment employment => employment.OfficeId,
+                SalaryRecord record => record.OfficeId,
+                SalaryCorrection correction => correction.OfficeId,
                 // Entidade nova sem guarda não passa despercebida.
                 _ => throw new InvalidOperationException("Unguarded Registry entity.")
             };

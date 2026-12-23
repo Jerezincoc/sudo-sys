@@ -28,7 +28,11 @@ public static class PayrollEndpoints
                 CancellationToken cancellationToken) =>
             {
                 // A API compõe os dois módulos; um não conhece o outro (OD-013).
-                var found = await registry.FindEmployeeAsync(http.CompanyAccess(), body.EmployeeId, cancellationToken);
+                // Salário e cargo são os da competência pedida; a inválida é recusada adiante, pela folha.
+                var competence = Competencia.Parse(body.Competence);
+                var found = await registry.FindEmployeeAsync(
+                    http.CompanyAccess(), body.EmployeeId, cancellationToken,
+                    competence.IsSuccess ? competence.Value : null);
                 if (found.IsFailure)
                 {
                     return Problems.Result(StatusCodes.Status404NotFound, found.Error);

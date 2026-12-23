@@ -9,6 +9,7 @@ internal static class Indexes
     public const string Cnpj = "ux_companies_office_cnpj";
     public const string Cpf = "ux_people_office_cpf";
     public const string Employment = "ux_employments_office_company_person_admission";
+    public const string SalaryMonth = "ux_salary_records_office_employment_month";
 }
 
 internal sealed class CompanyConfiguration : IEntityTypeConfiguration<Company>
@@ -46,17 +47,23 @@ internal sealed class EmploymentConfiguration : IEntityTypeConfiguration<Employm
 {
     public void Configure(EntityTypeBuilder<Employment> builder)
     {
-        builder.ToTable("employments", table => table.HasCheckConstraint(
-            "ck_employments_base_salary", "base_salary > 0"));
+        builder.ToTable("employments");
         builder.HasKey(employment => employment.Id);
         builder.Property(employment => employment.Id).HasColumnName("id").ValueGeneratedNever();
         builder.Property(employment => employment.OfficeId).HasColumnName("office_id");
         builder.Property(employment => employment.CompanyId).HasColumnName("company_id");
         builder.Property(employment => employment.PersonId).HasColumnName("person_id");
         builder.Property(employment => employment.AdmissionDate).HasColumnName("admission_date");
-        builder.Property(employment => employment.BaseSalary).HasColumnName("base_salary");
-        builder.Property(employment => employment.JobTitle).HasColumnName("job_title")
-            .HasMaxLength(Employment.MaxJobTitleLength).IsRequired();
+        builder.Property(employment => employment.SalaryRevision).HasColumnName("salary_revision");
+        builder.Ignore(employment => employment.AdmissionCompetence);
+        builder.HasMany(employment => employment.Salaries).WithOne()
+            .HasForeignKey(record => new { record.OfficeId, record.EmploymentId })
+            .HasPrincipalKey(employment => new { employment.OfficeId, employment.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasMany(employment => employment.Corrections).WithOne()
+            .HasForeignKey(correction => new { correction.OfficeId, correction.EmploymentId })
+            .HasPrincipalKey(employment => new { employment.OfficeId, employment.Id })
+            .OnDelete(DeleteBehavior.Restrict);
         // FKs compostas: o banco recusa vínculo que cruze escritórios.
         builder.HasOne<Company>().WithMany()
             .HasForeignKey(employment => new { employment.OfficeId, employment.CompanyId })
@@ -74,5 +81,61 @@ internal sealed class EmploymentConfiguration : IEntityTypeConfiguration<Employm
             employment.PersonId,
             employment.AdmissionDate
         }).IsUnique().HasDatabaseName(Indexes.Employment);
+    }
+}
+
+internal sealed class SalaryRecordConfiguration : IEntityTypeConfiguration<SalaryRecord>
+{
+    public void Configure(EntityTypeBuilder<SalaryRecord> builder)
+    {
+        builder.ToTable("salary_records", table =>
+        {
+            table.HasCheckConstraint("ck_salary_records_base_salary", "base_salary > 0");
+            table.HasCheckConstraint("ck_salary_records_month", "EXTRACT(DAY FROM effective_from) = 1");
+        });
+        builder.HasKey(record => record.Id);
+        builder.Property(record => record.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(record => record.OfficeId).HasColumnName("office_id");
+        builder.Property(record => record.EmploymentId).HasColumnName("employment_id");
+        builder.Property(record => record.EffectiveFrom).HasColumnName("effective_from").IsRequired();
+        builder.Property(record => record.BaseSalary).HasColumnName("base_salary");
+        builder.Property(record => record.JobTitle).HasColumnName("job_title")
+            .HasMaxLength(Employment.MaxJobTitleLength).IsRequired();
+        builder.Property(record => record.Reason).HasColumnName("reason").HasMaxLength(SalaryRecord.MaxReasonLength);
+        builder.Property(record => record.CreatedBy).HasColumnName("created_by");
+        builder.Property(record => record.CreatedAt).HasColumnName("created_at");
+        builder.HasIndex(record => new { record.OfficeId, record.EmploymentId, record.EffectiveFrom })
+            .IsUnique().HasDatabaseName(Indexes.SalaryMonth);
+    }
+}
+
+internal sealed class SalaryCorrectionConfiguration : IEntityTypeConfiguration<SalaryCorrection>
+{
+    public void Configure(EntityTypeBuilder<SalaryCorrection> builder)
+    {
+        builder.ToTable("salary_corrections");
+        builder.HasKey(correction => correction.Id);
+        builder.Property(correction => correction.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(correction => correction.OfficeId).HasColumnName("office_id");
+        builder.Property(correction => correction.EmploymentId).HasColumnName("employment_id");
+        builder.Property(correction => correction.SalaryRecordId).HasColumnName("salary_record_id");
+        builder.Property(correction => correction.EffectiveFromBefore).HasColumnName("effective_from_before").IsRequired();
+        builder.Property(correction => correction.EffectiveFromAfter).HasColumnName("effective_from_after").IsRequired();
+        builder.Property(correction => correction.SalaryBefore).HasColumnName("base_salary_before");
+        builder.Property(correction => correction.SalaryAfter).HasColumnName("base_salary_after");
+        builder.Property(correction => correction.JobTitleBefore).HasColumnName("job_title_before")
+            .HasMaxLength(Employment.MaxJobTitleLength).IsRequired();
+        builder.Property(correction => correction.JobTitleAfter).HasColumnName("job_title_after")
+            .HasMaxLength(Employment.MaxJobTitleLength).IsRequired();
+        builder.Property(correction => correction.ReasonBefore).HasColumnName("reason_before")
+            .HasMaxLength(SalaryRecord.MaxReasonLength);
+        builder.Property(correction => correction.ReasonAfter).HasColumnName("reason_after")
+            .HasMaxLength(SalaryRecord.MaxReasonLength);
+        builder.Property(correction => correction.ChangedBy).HasColumnName("changed_by");
+        builder.Property(correction => correction.ChangedAt).HasColumnName("changed_at");
+        builder.HasOne<SalaryRecord>().WithMany()
+            .HasForeignKey(correction => new { correction.OfficeId, correction.SalaryRecordId })
+            .HasPrincipalKey(record => new { record.OfficeId, record.Id })
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

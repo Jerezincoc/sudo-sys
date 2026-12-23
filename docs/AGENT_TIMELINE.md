@@ -292,6 +292,17 @@ Regras:
 - Commit: HEAD desta entrada
 - Decisões/pendências: conferir as tabelas no texto oficial; proporcional; histórico salarial; trilha de consulta (OD-015)
 - Próximo passo: revisão
+
+## 2026-12-23T23:56:13+00:00 — Claude — histórico salarial (backend)
+
+- Branch: `claude/project-thread-77gk7j-historico`
+- Ação/tarefa: salário e cargo do vínculo com vigência por competência, trilha de correções só de inserção, `salary-history`, `salary-changes`, PUT compatível e holerite pela competência. Nenhum item [ABERTO] fechado; `src/ui` não foi tocado
+- Arquivos afetados: `src/core/Registry` (migration `SalaryHistory`), `src/api`, `tests`, PROP-004, PROP-005, PROP-006
+- Testes/validações: `dotnet test` completo com PostgreSQL 16, incluindo a subida desde `InitialRegistry` com dados e a volta. Local com SDK 10.0.116 (`global.json` ajustado só temporariamente)
+- Commit: HEAD desta entrada
+- Decisões/pendências: PROP-006 §4
+- Próximo passo: tela
+
 ## 2026-12-23T23:58:10+00:00 — Claude — folha mensal: movimento (backend)
 
 - Branch: `claude/project-thread-77gk7j-movimento`

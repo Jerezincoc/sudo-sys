@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using SudoSys.Registry.Application;
 using SudoSys.SharedKernel;
 
@@ -19,6 +20,7 @@ public static class RegistryPersistence
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
 
         services.AddDbContext<RegistryDbContext>(options => options.UseRegistryNpgsql(connectionString));
+        services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<IRegistryStore, RegistryStore>();
         services.AddScoped<RegistryService>();
         return services;

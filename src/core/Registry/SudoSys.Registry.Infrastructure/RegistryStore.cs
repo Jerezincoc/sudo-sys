@@ -53,6 +53,10 @@ internal sealed class RegistryStore(RegistryDbContext context) : IRegistryStore
                 (employment, person) => new { employment, person })
             .OrderBy(row => row.person.Name).ThenBy(row => row.employment.Id)
             .Skip(skip).Take(take).ToListAsync(cancellationToken);
+        // Uma consulta para a página toda; o EF liga cada registro ao seu vínculo.
+        var ids = rows.Select(row => row.employment.Id).ToList();
+        await context.Set<SalaryRecord>().Where(record => ids.Contains(record.EmploymentId))
+            .LoadAsync(cancellationToken);
         return ([.. rows.Select(row => (row.employment, row.person))], total);
     }
 
@@ -63,6 +67,7 @@ internal sealed class RegistryStore(RegistryDbContext context) : IRegistryStore
         EmploymentId id, CancellationToken cancellationToken)
     {
         var employment = await context.Set<Employment>()
+            .Include(candidate => candidate.Salaries)
             .SingleOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
         if (employment is null)
         {
@@ -130,7 +135,7 @@ internal sealed class RegistryStore(RegistryDbContext context) : IRegistryStore
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException
         {
             SqlState: PostgresErrorCodes.UniqueViolation,
-            ConstraintName: Indexes.Cnpj or Indexes.Cpf or Indexes.Employment
+            ConstraintName: Indexes.Cnpj or Indexes.Cpf or Indexes.Employment or Indexes.SalaryMonth
         } postgres)
         {
             context.ChangeTracker.Clear();
@@ -138,7 +143,8 @@ internal sealed class RegistryStore(RegistryDbContext context) : IRegistryStore
             {
                 Indexes.Cnpj => SaveOutcome.DuplicateCnpj,
                 Indexes.Cpf => SaveOutcome.DuplicateCpf,
-                _ => SaveOutcome.DuplicateEmployment
+                Indexes.Employment => SaveOutcome.DuplicateEmployment,
+                _ => SaveOutcome.Conflict
             };
         }
     }

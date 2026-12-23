@@ -46,7 +46,7 @@ Para hospedar em rede (servidor próprio) é preciso configurar HTTPS, `urls` e 
 ## 5. Dívidas e pendências
 
 1. **Permissões do Cadastro estão no catálogo da Identidade.** O desejado é cada módulo declarar as suas em `Contracts` e a API juntar; o catálogo estático, usado pelo `Role`, precisa mudar antes.
-2. **Salário e cargo não têm vigência:** editar sobrescreve. OD-022 pede que dado histórico não seja reescrito; decidir o histórico salarial antes de ligar a folha.
+2. ~~Salário e cargo não têm vigência.~~ Resolvido em [PROP-006](PROP-006-historico-salarial.md).
 3. **Sem trilha de quem criou, editou ou consultou dados pessoais** (OD-015). A trilha atual é só de acesso.
 4. Sem exclusão, desligamento, endereço e demais dados cadastrais.
 5. Sem gestão de usuários e perfis pela API.

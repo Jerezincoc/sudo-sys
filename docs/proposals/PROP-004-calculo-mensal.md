@@ -21,7 +21,7 @@
 - **Avisos, sem bloquear** (conformidade assistiva), na tela em destaque e no papel: tabela de INSS de ano anterior ao da competência, ou de IRRF de ano anterior ao do pagamento (as tabelas não têm fim de vigência); mês de pagamento anterior à competência (pode ser adiantamento). O FGTS não entra no aviso de ano.
 - Salvar o empregado ou a empresa descarta o resultado aberto (inclusive o pedido em voo) e atualiza a aba. Alterações feitas em outra sessão não são percebidas até calcular de novo.
 - Na impressão, toda página repete "Simulação", empresa, empregado, CPF e competência.
-- Usa o **salário atual** do cadastro, mesmo para competência passada (o Cadastro não guarda vigência salarial, PROP-005 §5).
+- Usa o salário e o cargo **vigentes na competência pedida** ([PROP-006](PROP-006-historico-salarial.md)).
 - A consulta não fica em trilha de acesso a dados pessoais (OD-015, mesma pendência do Cadastro).
 - Tela: aba "Holerite — nome", aberta pela ação na linha do empregado (tecla H), com aviso fixo e CSS de impressão.
 
