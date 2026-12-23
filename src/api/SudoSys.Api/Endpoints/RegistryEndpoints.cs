@@ -1,0 +1,118 @@
+using SudoSys.Api.Security;
+using SudoSys.Identity.Domain;
+using SudoSys.Registry.Application;
+using SudoSys.SharedKernel;
+
+namespace SudoSys.Api.Endpoints;
+
+public sealed class CompanyRequest
+{
+    public string? LegalName { get; init; }
+
+    public string? Cnpj { get; init; }
+
+    /// <summary>Só na edição: a versão lida.</summary>
+    public string? Version { get; init; }
+
+    internal CompanyData Data() => new(LegalName, Cnpj);
+}
+
+public sealed class EmployeeRequest
+{
+    /// <summary>Só na criação.</summary>
+    public Guid CompanyId { get; init; }
+
+    public string? Name { get; init; }
+
+    public string? Cpf { get; init; }
+
+    public DateOnly AdmissionDate { get; init; }
+
+    public decimal BaseSalary { get; init; }
+
+    public string? JobTitle { get; init; }
+
+    /// <summary>Só na edição: a versão lida.</summary>
+    public string? Version { get; init; }
+
+    internal EmployeeData Data() => new(Name, Cpf, AdmissionDate, BaseSalary, JobTitle);
+}
+
+public static class RegistryEndpoints
+{
+    public static void MapRegistry(this IEndpointRouteBuilder routes)
+    {
+        routes.MapGet("/companies", async (
+                RegistryService registry, HttpContext http, CancellationToken cancellationToken,
+                int page = 1, int pageSize = 50) =>
+            Respond(await registry.ListCompaniesAsync(http.CompanyAccess(), page, pageSize, cancellationToken), Paged))
+            .RequirePermission(PermissionCatalog.RegistryCompaniesView);
+
+        routes.MapPost("/companies", async (
+                CompanyRequest request, RegistryService registry, HttpContext http,
+                CancellationToken cancellationToken) =>
+            Respond(
+                await registry.CreateCompanyAsync(http.CompanyAccess(), request.Data(), cancellationToken),
+                view => Results.Json(view, statusCode: StatusCodes.Status201Created)))
+            .RequirePermission(PermissionCatalog.RegistryCompaniesCreate);
+
+        routes.MapPut("/companies/{id:guid}", async (
+                Guid id, CompanyRequest request, RegistryService registry, HttpContext http,
+                CancellationToken cancellationToken) =>
+            Respond(
+                await registry.EditCompanyAsync(
+                    http.CompanyAccess(), id, request.Data(), request.Version, cancellationToken),
+                Results.Ok))
+            .RequirePermission(PermissionCatalog.RegistryCompaniesEdit);
+
+        routes.MapGet("/employees", async (
+                RegistryService registry, HttpContext http, CancellationToken cancellationToken,
+                Guid? companyId = null, int page = 1, int pageSize = 50) =>
+            Respond(
+                await registry.ListEmployeesAsync(
+                    http.CompanyAccess(), companyId, page, pageSize, cancellationToken),
+                Paged))
+            .RequirePermission(PermissionCatalog.RegistryEmployeesView);
+
+        routes.MapPost("/employees", async (
+                EmployeeRequest request, RegistryService registry, HttpContext http,
+                CancellationToken cancellationToken) =>
+            Respond(
+                await registry.CreateEmployeeAsync(
+                    http.CompanyAccess(), request.CompanyId, request.Data(), cancellationToken),
+                view => Results.Json(view, statusCode: StatusCodes.Status201Created)))
+            .RequirePermission(PermissionCatalog.RegistryEmployeesCreate);
+
+        routes.MapPut("/employees/{id:guid}", async (
+                Guid id, EmployeeRequest request, RegistryService registry, HttpContext http,
+                CancellationToken cancellationToken) =>
+            Respond(
+                await registry.EditEmployeeAsync(
+                    http.CompanyAccess(), id, request.Data(), request.Version, cancellationToken),
+                Results.Ok))
+            .RequirePermission(PermissionCatalog.RegistryEmployeesEdit);
+    }
+
+    private static IResult Paged<T>(Page<T> page) =>
+        Results.Ok(new { items = page.Items, total = page.Total, page = page.PageNumber, pageSize = page.PageSize });
+
+    private static IResult Respond<T>(Result<T> result, Func<T, IResult> success)
+    {
+        if (result.IsSuccess)
+        {
+            return success(result.Value);
+        }
+
+        var error = result.Error;
+        var status = error == RegistryErrors.CompanyNotFound || error == RegistryErrors.EmployeeNotFound
+            ? StatusCodes.Status404NotFound
+            : error == RegistryErrors.ScopeForbidden
+                ? StatusCodes.Status403Forbidden
+                : error == RegistryErrors.CnpjInUse || error == RegistryErrors.CpfInUse
+                    || error == RegistryErrors.NameMismatch || error == RegistryErrors.EmployeeExists
+                    || error == RegistryErrors.Conflict
+                        ? StatusCodes.Status409Conflict
+                        : StatusCodes.Status400BadRequest;
+        return Problems.Result(status, error);
+    }
+}

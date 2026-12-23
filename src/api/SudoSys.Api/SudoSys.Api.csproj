@@ -1,11 +1,18 @@
-﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
+    <!-- Versão mínima corrigida de uma dependência transitiva vulnerável (NU1903). -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\core\Identity\SudoSys.Identity.Application\SudoSys.Identity.Application.csproj" />
+    <ProjectReference Include="..\..\core\Identity\SudoSys.Identity.Domain\SudoSys.Identity.Domain.csproj" />
+    <ProjectReference Include="..\..\core\Identity\SudoSys.Identity.Infrastructure\SudoSys.Identity.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\core\Registry\SudoSys.Registry.Application\SudoSys.Registry.Application.csproj" />
+    <ProjectReference Include="..\..\core\Registry\SudoSys.Registry.Infrastructure\SudoSys.Registry.Infrastructure.csproj" />
     <ProjectReference Include="..\..\core\SudoSys.SharedKernel\SudoSys.SharedKernel.csproj" />
   </ItemGroup>
 
-  <PropertyGroup>
-  </PropertyGroup>
-
 </Project>
-

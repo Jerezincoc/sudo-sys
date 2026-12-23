@@ -296,4 +296,15 @@ public class UserTests
     }
 
     private static User CreateUser(string userName = "john") => CreateUserWith(userName, "John Doe").Value;
+
+    [Fact]
+    public void CreateRejectsControlCharactersInTheDisplayName()
+    {
+        var role = Role.CreateSystem("Sistema", []).Value;
+
+        var result = User.Create(
+            SudoSys.SharedKernel.OfficeId.New(), "master", "a\u0000b", role, CompanyScope.All());
+
+        Assert.Equal("user.display_name.invalid", result.Error.Code);
+    }
 }
