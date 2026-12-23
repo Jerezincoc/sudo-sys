@@ -1,5 +1,7 @@
 # Frentes futuras — SUDO SYS 2.0
 
+> **Nota de estado (2026-12-23):** este documento foi escrito antes da implementação. Já existem a solução .NET (parte de WS-02), a persistência da Identidade em PostgreSQL (parte de WS-04 e WS-05) e CI no GitHub Actions (parte de WS-01), e em 2026-12-23 Jeremias autorizou executar a rota de correções. Os campos "Estado" e a instrução "não criar esqueleto" abaixo são o registro original; para o que já foi decidido, vale [OPEN_DECISIONS.md](OPEN_DECISIONS.md), e para o que já foi feito, [AGENT_TIMELINE.md](AGENT_TIMELINE.md). Esta nota não fecha nenhuma decisão.
+
 Esta é uma proposta de decomposição, não autorização para execução. Cada frente deve virar tarefa/branch própria após seus bloqueios serem resolvidos.
 
 ## Mapa de dependências

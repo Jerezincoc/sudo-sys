@@ -17,7 +17,7 @@ Documento central e vivo do ambiente. Atualize-o sempre que versão, requisito, 
 | PostgreSQL versão | [FECHADO] | 18 (18.6), aprovado por Jeremias em 2026-10-23 |
 | Git | [FECHADO] | Controle de versão e branches por tarefa; repositório em monorepo (OD-009) |
 | Docker/containers | [ABERTO] | Aplicabilidade e versões TBD |
-| CI/CD | [ABERTO] | TBD (estrutura do monorepo fechada em OD-009; pipeline pendente) |
+| CI/CD | [ABERTO] | GitHub Actions já roda build e testes (`.github/workflows/ci.yml`); demais itens do pipeline (empacotamento, release) TBD. Estrutura do monorepo fechada em OD-009 |
 | IDE | [ABERTO] | Opcional; nenhuma IDE obrigatória definida |
 
 ## 2. Sistemas operacionais
@@ -86,7 +86,7 @@ Essas ausências não são falhas do produto ainda; a implementação do 2.0 nã
 
 ## 5.1 Ambiente de desenvolvimento de Jeremias (2026-10-23)
 
-Instalados por Claude em aplicação de OD-010 (estável/LTS). **Baseline aprovado por Jeremias em 2026-10-23**; falta fixar em manifestos (`global.json`, `.node-version`).
+Instalados por Claude em aplicação de OD-010 (estável/LTS). **Baseline aprovado por Jeremias em 2026-10-23**; já fixado em manifestos (`global.json`, `.node-version`).
 
 | Item | Instalado | Observação |
 |---|---|---|
@@ -98,6 +98,8 @@ Instalados por Claude em aplicação de OD-010 (estável/LTS). **Baseline aprova
 | Docker | não instalado | aplicabilidade ainda aberta |
 
 ## 6. Baseline do legado — não reutilizar como decisão
+
+> Nota (2026-12-23): o texto abaixo descreve o `main` da época da inspeção. O `main` atual contém o 2.0; o legado está na tag `v1.0-legacy`.
 
 O `main` inspecionado contém Electron + TypeScript + SQLite, Node `20.20.2` e pnpm `9.15.9`. Há documentação operacional do legado em `README_AMBIENTE.md`.
 
