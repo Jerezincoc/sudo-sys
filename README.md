@@ -74,12 +74,19 @@ dotnet run --project src/api/SudoSys.Api
 
 O `dotnet run` usa o perfil `Development` do `launchSettings.json`, que também aplica as migrations ao subir; fora dele, só o `migrate`.
 
-**Primeiro acesso** (só da própria máquina, uma única vez). O código de recuperação devolvido **não é mostrado de novo**:
+**Primeiro acesso** (só da própria máquina, uma única vez). Enquanto não há escritório, a API imprime no console um **código de primeiro acesso**, que muda a cada reinício. Use a tela, ou o `curl` abaixo, que lê o corpo da entrada padrão para a senha não ficar no histórico nem na lista de processos:
 
 ```bash
-curl -X POST http://localhost:5140/setup -H "X-SudoSys-Csrf: 1" -H "Content-Type: application/json" \
-  -d '{"userName":"master","displayName":"Seu Nome","password":"<mínimo 12 caracteres>"}'
+curl -X POST http://localhost:5140/setup -H "X-SudoSys-Csrf: 1" -H "Content-Type: application/json" --data @-
 ```
+
+Depois do Enter, digite o JSON abaixo com os seus dados e finalize com Ctrl+D (a digitação aparece na tela):
+
+```json
+{"setupCode":"<código do console>","userName":"master","displayName":"Seu Nome","password":"<mínimo 12 caracteres>"}
+```
+
+O código de recuperação devolvido **não é mostrado de novo**. Publicar a API atrás de proxy reverso **não é suportado**.
 
 **Senha esquecida:** `dotnet run --project src/api/SudoSys.Api -- recover-password` pede o código de recuperação e a nova senha, encerra as sessões e mostra um código novo.
 
