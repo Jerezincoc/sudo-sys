@@ -92,6 +92,7 @@ app.MapHealthChecks("/health").AllowAnonymous();
 app.MapSetup();
 app.MapAuth();
 app.MapRegistry();
+app.MapPayroll();
 app.MapWebUiFallback();
 
 await SetupCode.AnnounceIfNeededAsync(app.Services, Console.Out);

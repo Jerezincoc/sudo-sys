@@ -25,6 +25,8 @@ public sealed record EmployeeView(
     string JobTitle,
     string Version);
 
+public sealed record EmploymentDetails(EmployeeView Employee, CompanyView Company);
+
 public sealed record CompanyData(string? LegalName, string? Cnpj);
 
 public sealed record EmployeeData(

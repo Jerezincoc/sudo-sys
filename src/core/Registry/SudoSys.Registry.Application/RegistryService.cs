@@ -101,6 +101,25 @@ public sealed class RegistryService(IRegistryStore store)
             [.. items.Select(item => View(item.Employment, item.Person))], total, page, pageSize));
     }
 
+    /// <summary>Um vínculo com a sua empresa; fora do alcance, é como se não existisse.</summary>
+    public async Task<Result<EmploymentDetails>> FindEmployeeAsync(
+        CompanyAccess access, Guid id, CancellationToken cancellationToken)
+    {
+        var employmentId = EmploymentId.From(id);
+        var found = employmentId.IsSuccess
+            ? await store.FindEmploymentAsync(employmentId.Value, cancellationToken)
+            : null;
+        if (found is not { } item || !access.Allows(item.Employment.CompanyId))
+        {
+            return Result.Failure<EmploymentDetails>(RegistryErrors.EmployeeNotFound);
+        }
+
+        var company = await store.FindCompanyAsync(item.Employment.CompanyId, cancellationToken);
+        return company is null
+            ? Result.Failure<EmploymentDetails>(RegistryErrors.EmployeeNotFound)
+            : Result.Success(new EmploymentDetails(View(item.Employment, item.Person), View(company)));
+    }
+
     /// <summary>Reaproveita a pessoa do Escritório com o mesmo CPF e nome (OD-016).</summary>
     public async Task<Result<EmployeeView>> CreateEmployeeAsync(
         CompanyAccess access, Guid companyId, EmployeeData data, CancellationToken cancellationToken)
