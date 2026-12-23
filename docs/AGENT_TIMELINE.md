@@ -206,3 +206,12 @@ Regras:
 - Commit: HEAD desta entrada
 - Decisões/pendências: aguardam Jeremias: modo e momento do arredondamento (padrão atual provisório); se nome de perfil deve ser único por escritório (PROP-001/002 não tratam; não implementado)
 - Próximo passo: revisão
+## 2026-12-23T01:05:16-03:00 — Claude — fase 3: primeiro cálculo de holerite (domínio)
+
+- Branch: `claude/project-thread-77gk7j-calculo`
+- Ação/tarefa: `SudoSys.Payroll.Domain` com tabelas versionadas passadas como dados, INSS progressivo, IRRF mensal (com redução da Lei 15.270/2025), FGTS e holerite com memória de cálculo. Só domínio. Nenhuma decisão [FECHADO]/[ABERTO] alterada
+- Arquivos afetados: `src/core/Payroll/*`, `tests/SudoSys.Payroll.Domain.Tests`, `tests/SudoSys.ArchitectureTests`, `SudoSys.slnx`, `README.md`, `PROP-004`, `docs/AGENT_TIMELINE.md`
+- Testes/validações: build Release 0 avisos/0 erros; 192 testes aprovados (49 folha, 66 Identidade, 30 SharedKernel, 14 arquitetura, 33 integração). Local com SDK 10.0.116 (`global.json` ajustado só temporariamente) e PostgreSQL 16
+- Commit: HEAD desta entrada
+- Decisões/pendências: aguardam Jeremias, na PROP-004: conferência oficial das tabelas, base da redução do IRRF, arredondamento, mês que escolhe a tabela do IRRF, fim de vigência, dispensa de IRRF até R$ 10,00
+- Próximo passo: revisão

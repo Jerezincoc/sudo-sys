@@ -1,0 +1,92 @@
+# PROP-004 — Primeiro cálculo de holerite (domínio)
+
+**Status:** implementado só no domínio; **valores legais e regras abaixo aguardam conferência de Jeremias**. Não usar para pagar ninguém antes disso. Nenhum item [ABERTO] foi decidido.
+
+## O que foi feito
+
+- Projeto `src/core/Payroll/SudoSys.Payroll.Domain` (referencia só o `SharedKernel`). Sem persistência, API ou outras camadas. Folha continua sendo domínio *candidato* (AD-004, [ABERTO]); o nome e o recorte do módulo podem mudar.
+- Tabelas com vigência (OD-022) recebidas como dados (`PayrollTables`). Não há valor legal no código de produção; os valores estão nos testes (`OfficialTables.cs`). Onde e como guardar e publicar as tabelas segue [ABERTO] (PD-004).
+- A tabela vigente é a de início mais recente até a competência. Sem tabela, ou com duas no mesmo início, o cálculo falha.
+- INSS progressivo com teto; IRRF mensal com dependentes, desconto simplificado quando maior que as deduções legais e redução da Lei 15.270/2025; FGTS como encargo; holerite de um salário mensal.
+- Memória de cálculo (OD-020): cada passo com tipo, base, alíquota e valor, mais a norma e a vigência da tabela usada.
+- Arredondamento: `RoundingPolicy` recebida por parâmetro (nos testes, a **provisória**: 2 casas, metade para longe do zero), aplicada **só no total de cada tributo**. Os passos intermediários ficam sem arredondar. O IRRF deduz o INSS já arredondado, que é o valor descontado.
+
+## Fontes
+
+Os valores foram conferidos **por resumo de página**, não no texto oficial.
+
+| Dado | Fonte |
+|---|---|
+| INSS 2025: 1.518,00 (7,5%), 2.793,88 (9%), 4.190,83 (12%), 8.157,41 (14%) | Portaria Interministerial MPS/MF nº 6, de 10/1/2025 |
+| INSS 2026: 1.621,00 (7,5%), 2.902,84 (9%), 4.354,27 (12%), 8.475,55 (14%) | Portaria Interministerial MPS/MF nº 13, de 9/1/2026 |
+| IRRF desde maio/2025: isento até 2.428,80; 2.826,65 (7,5%, deduz 182,16); 3.751,05 (15%, 394,16); 4.664,68 (22,5%, 675,49); acima (27,5%, 908,73). Dependente 189,59; desconto simplificado 607,20 | Lei nº 15.191/2025; [tabelas 2026 da Receita](https://www.gov.br/receitafederal/pt-br/assuntos/meu-imposto-de-renda/tabelas/2026) |
+| Redução desde 2026: até 5.000,00, até 312,89; de 5.000,01 a 7.350,00, 978,62 − 0,133145 × rendimentos tributáveis; limitada ao imposto | Lei nº 15.270/2025 |
+| FGTS 8% | Lei nº 8.036/1990, art. 15 |
+
+Os casos de bruto 2.800, 4.500, 6.000 e 8.500 vieram do legado (`v1.0-legacy`, `CalculoFolha.test.ts`) e foram recalculados.
+
+## Exemplos para conferir (competência 01/2026)
+
+### 1. Salário 6.000,00, sem dependentes
+
+**INSS**
+
+| Faixa | Base | Alíquota | Valor |
+|---|---|---|---|
+| até 1.621,00 | 1.621,00 | 7,5% | 121,575 |
+| até 2.902,84 | 1.281,84 | 9% | 115,3656 |
+| até 4.354,27 | 1.451,43 | 12% | 174,1716 |
+| até 6.000,00 | 1.645,73 | 14% | 230,4022 |
+
+Total 641,5144 → **641,51**.
+
+**IRRF**
+
+1. Deduções legais 641,51, maiores que 607,20: usa as legais.
+2. Base: 6.000,00 − 641,51 = 5.358,49.
+3. Tabela: 5.358,49 × 27,5% = 1.473,58475; − 908,73 = 564,85475.
+4. Redução: 978,62 − 0,133145 × **6.000,00** = 179,75.
+5. 564,85475 − 179,75 = 385,10475 → **385,10**.
+
+**FGTS:** 6.000,00 × 8% = **480,00** (não desconta).
+**Líquido:** 6.000,00 − 641,51 − 385,10 = **4.973,39**.
+
+### 2. Salário 8.500,00, 2 dependentes
+
+**INSS:** 121,575 + 115,3656 + 174,1716 + (8.475,55 − 4.354,27 = 4.121,28) × 14% = 576,9792 → 988,0914 → **988,09** (teto).
+
+**IRRF**
+
+1. Dependentes: 2 × 189,59 = 379,18. Deduções legais: 988,09 + 379,18 = 1.367,27.
+2. Base: 8.500,00 − 1.367,27 = 7.132,73.
+3. 7.132,73 × 27,5% = 1.961,50075; − 908,73 = 1.052,77075.
+4. Acima de 7.350,00: sem redução → **1.052,77**.
+
+**FGTS:** **680,00**. **Líquido:** 8.500,00 − 988,09 − 1.052,77 = **6.459,14**.
+
+### 3. Salário 4.500,00, sem dependentes
+
+**INSS:** 121,575 + 115,3656 + 174,1716 + (4.500,00 − 4.354,27 = 145,73) × 14% = 20,4022 → 431,5144 → **431,51**.
+
+**IRRF**
+
+1. Deduções legais 431,51, menores que 607,20: usa o desconto simplificado.
+2. Base: 4.500,00 − 607,20 = 3.892,80.
+3. 3.892,80 × 22,5% = 875,88; − 675,49 = 200,39.
+4. Redução: até 312,89, limitada ao imposto = 200,39 → **0,00**.
+
+**FGTS:** **360,00**. **Líquido:** 4.500,00 − 431,51 = **4.068,49**.
+
+## Pontos para Jeremias conferir
+
+1. **Texto oficial:** todos os valores da tabela de fontes.
+2. **Base da redução do IRRF:** usamos o rendimento bruto tributável (como o exemplo da Receita), não a base após deduções.
+3. **Arredondamento:** modo e momento. Ex.: bruto 1.621,00 dá INSS 121,575 → 121,58. Arredondar ou truncar por faixa pode mudar centavos.
+4. **Qual mês escolhe a tabela do IRRF:** hoje é a competência. O IRRF costuma seguir a data do pagamento (regime de caixa); salário de 12/2025 pago em 01/2026 mudaria de tabela. Precisa de decisão antes da folha real.
+5. **Tabela sem fim de vigência:** uma competência de 2027 usaria as tabelas de 2026 sem avisar, se as de 2027 não forem cadastradas. Queremos fim de vigência ou alerta?
+6. **Dispensa de IRRF de pequeno valor** (até R$ 10,00, Lei nº 9.430/1996, art. 67): não aplicada. Confirmar se e como se aplica à folha.
+7. **IRRF de janeiro a abril/2025:** sem tabela confirmada; o cálculo falha. O legado usa a da Lei 14.848/2024, a conferir.
+
+## Fora de escopo
+
+Rubricas e incidências, fórmulas, movimento, pensão alimentícia e outras deduções, proporcionalidade (admissão, faltas), aprendiz e outras alíquotas de FGTS, férias, 13º, rescisão, múltiplos vínculos, encargos patronais de INSS, persistência e API. Salário com fração de centavo é recusado.
