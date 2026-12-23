@@ -292,3 +292,12 @@ Regras:
 - Commit: HEAD desta entrada
 - Decisões/pendências: conferir as tabelas no texto oficial; proporcional; histórico salarial; trilha de consulta (OD-015)
 - Próximo passo: revisão
+## 2026-12-23 — Claude — lançamentos avulsos e bases por tributo
+
+- Branch: `claude/project-thread-77gk7j-bases`
+- Ação/tarefa: `PayslipCalculator` aceita lançamentos avulsos com incidências explícitas de INSS, IRRF e FGTS; base e composição por tributo; base negativa é recusada e líquido negativo é sinalizado. Só domínio. Nenhum item [ABERTO] fechado
+- Arquivos afetados: `src/core/Payroll/SudoSys.Payroll.Domain`, `tests/SudoSys.Payroll.Domain.Tests`, PROP-004
+- Testes/validações: `dotnet build` sem avisos e `dotnet test` completo com PostgreSQL 16. SDK 10.0.116 (`global.json` ajustado só temporariamente)
+- Commit: HEAD desta entrada
+- Decisões/pendências: PROP-004, "Lançamentos avulsos": INSS acima do rendimento de IRRF, dedutibilidade do INSS de verba sem IRRF, tratamento do líquido negativo
+- Próximo passo: revisão; levar os lançamentos à API e à tela
