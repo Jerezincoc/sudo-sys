@@ -130,6 +130,8 @@ namespace SudoSys.Identity.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("RoleId");
+
                     b.HasIndex("OfficeId", "UserName")
                         .IsUnique();
 
@@ -137,6 +139,15 @@ namespace SudoSys.Identity.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("ck_users_company_scope", "company_scope_all = (cardinality(company_ids) = 0)");
                         });
+                });
+
+            modelBuilder.Entity("SudoSys.Identity.Domain.User", b =>
+                {
+                    b.HasOne("SudoSys.Identity.Domain.Role", null)
+                        .WithMany()
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 #pragma warning restore 612, 618
         }

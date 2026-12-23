@@ -78,6 +78,20 @@ public sealed class MigrationTests(PostgreSqlFixture database)
         Assert.Equal(1L, await ScalarAsync(connectionString, "SELECT count(*) FROM identity.users WHERE NOT company_scope_all"));
     }
 
+    [Fact]
+    public async Task UpgradeFailsOnAUserWithoutARole()
+    {
+        var connectionString = await database.CreateEmptyDatabaseAsync();
+        await using var context = CreateContext(connectionString);
+        var migrator = context.GetService<IMigrator>();
+        await migrator.MigrateAsync("InitialIdentity");
+        await ExecuteAsync(connectionString, InsertUser(ScopedUser, "orphan", Guid.NewGuid(), scopeAll: true));
+
+        var exception = await Assert.ThrowsAsync<PostgresException>(() => migrator.MigrateAsync());
+
+        Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, exception.SqlState);
+    }
+
     private static string InsertUser(Guid id, string userName, Guid roleId, bool scopeAll) => $"""
         INSERT INTO identity.users (id, office_id, user_name, display_name, role_id, status,
             must_change_password, failed_login_count, locked_until, company_scope_all)

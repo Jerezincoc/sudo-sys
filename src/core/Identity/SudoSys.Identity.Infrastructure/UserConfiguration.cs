@@ -37,6 +37,8 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
                 .HasConversion(CollectionConversions.CompanyIds, CollectionConversions.SetComparer<CompanyId>())
                 .IsRequired();
         });
+        // FK simples: perfis de sistema não têm office_id. O escritório do perfil é conferido no domínio.
+        builder.HasOne<Role>().WithMany().HasForeignKey(user => user.RoleId).OnDelete(DeleteBehavior.Restrict);
         // xmin do PostgreSQL: gravação sobre leitura velha falha em vez de sobrescrever.
         builder.Property<uint>("Version").IsRowVersion();
         builder.HasIndex(user => new { user.OfficeId, user.UserName }).IsUnique();

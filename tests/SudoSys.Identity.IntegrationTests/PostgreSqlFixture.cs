@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Npgsql;
 using SudoSys.Identity.Application;
+using SudoSys.Identity.Domain;
 using SudoSys.Identity.Infrastructure;
 using SudoSys.SharedKernel;
 
@@ -73,6 +74,16 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
             await using var command = new NpgsqlCommand($"DROP DATABASE \"{databaseName}\" WITH (FORCE)", connection);
             await command.ExecuteNonQueryAsync();
         }
+    }
+
+    /// <summary>Grava um perfil do escritório, exigido pela chave estrangeira de todo usuário.</summary>
+    public async Task<Role> AddRoleAsync(OfficeId officeId)
+    {
+        var role = Role.CreateCustom(officeId, $"r{Guid.NewGuid():N}", []).Value;
+        await using var context = CreateContext(new TestTenantContext(officeId));
+        context.Add(role);
+        await context.SaveChangesAsync();
+        return role;
     }
 
     public IdentityDbContext CreateContext(ITenantContext tenantContext, params IInterceptor[] interceptors)

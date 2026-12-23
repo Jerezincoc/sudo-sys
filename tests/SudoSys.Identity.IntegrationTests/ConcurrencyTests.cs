@@ -115,7 +115,7 @@ public sealed class ConcurrencyTests(PostgreSqlFixture database)
 
     private async Task<User> AddUserAsync(OfficeId officeId)
     {
-        var user = User.Create(officeId, $"u{Guid.NewGuid():N}", "Concurrent", RoleId.New(), CompanyScope.All()).Value;
+        var user = User.Create(officeId, $"u{Guid.NewGuid():N}", "Concurrent", await database.AddRoleAsync(officeId), CompanyScope.All()).Value;
         await using var context = database.CreateContext(new TestTenantContext(officeId));
         await new UserRepository(context).AddAsync(user, CancellationToken.None);
         await new UnitOfWork(context).SaveChangesAsync(CancellationToken.None);

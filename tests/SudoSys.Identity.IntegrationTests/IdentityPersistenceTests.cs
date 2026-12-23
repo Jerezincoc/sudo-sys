@@ -12,7 +12,7 @@ public sealed class IdentityPersistenceTests(PostgreSqlFixture database)
     public async Task SavesAndReloadsUserWithAllCompanyScopeAndEveryScalarField()
     {
         var officeId = OfficeId.New();
-        var user = User.Create(officeId, UniqueName(), "  Maria Silva  ", RoleId.New(), CompanyScope.All()).Value;
+        var user = User.Create(officeId, UniqueName(), "  Maria Silva  ", await database.AddRoleAsync(officeId), CompanyScope.All()).Value;
         var lockoutAt = new DateTimeOffset(2026, 10, 24, 12, 0, 0, TimeSpan.FromHours(-3));
         Assert.True(user.CompletePasswordChange().IsSuccess);
         Assert.True(user.RegisterFailedLogin(lockoutAt, new LockoutPolicy(1, TimeSpan.FromMinutes(15))).IsSuccess);
@@ -48,7 +48,7 @@ public sealed class IdentityPersistenceTests(PostgreSqlFixture database)
         var officeId = OfficeId.New();
         var companies = new[] { CompanyId.New(), CompanyId.New() };
         var scope = CompanyScope.Specific(companies).Value;
-        var user = User.Create(officeId, UniqueName(), "Specific", RoleId.New(), scope).Value;
+        var user = User.Create(officeId, UniqueName(), "Specific", await database.AddRoleAsync(officeId), scope).Value;
 
         await using (var context = database.CreateContext(new TestTenantContext(officeId)))
         {
@@ -100,8 +100,8 @@ public sealed class IdentityPersistenceTests(PostgreSqlFixture database)
 
         await using var context = database.CreateContext(new TestTenantContext(officeId));
         var repository = new UserRepository(context);
-        await repository.AddAsync(CreateUser(officeId, name), CancellationToken.None);
-        await repository.AddAsync(CreateUser(officeId, name.ToUpperInvariant()), CancellationToken.None);
+        await repository.AddAsync(await CreateUserAsync(officeId, name), CancellationToken.None);
+        await repository.AddAsync(await CreateUserAsync(officeId, name.ToUpperInvariant()), CancellationToken.None);
 
         await Assert.ThrowsAsync<DbUpdateException>(
             () => new UnitOfWork(context).SaveChangesAsync(CancellationToken.None));
@@ -113,8 +113,8 @@ public sealed class IdentityPersistenceTests(PostgreSqlFixture database)
         var officeA = OfficeId.New();
         var officeB = OfficeId.New();
         var name = UniqueName();
-        var userA = CreateUser(officeA, name);
-        var userB = CreateUser(officeB, name);
+        var userA = await CreateUserAsync(officeA, name);
+        var userB = await CreateUserAsync(officeB, name);
 
         await using (var context = database.CreateContext(new TestTenantContext(officeA)))
         {
@@ -187,7 +187,7 @@ public sealed class IdentityPersistenceTests(PostgreSqlFixture database)
     public async Task PersistsEveryCompanyScopeChangeOnTrackedUser()
     {
         var officeId = OfficeId.New();
-        var user = CreateUser(officeId, UniqueName());
+        var user = await CreateUserAsync(officeId, UniqueName());
         await AddUserAsync(user);
 
         var firstCompanies = new[] { CompanyId.New(), CompanyId.New() };
@@ -268,7 +268,7 @@ public sealed class IdentityPersistenceTests(PostgreSqlFixture database)
     public async Task PersistsScalarChangesOnTrackedAggregates()
     {
         var officeId = OfficeId.New();
-        var user = CreateUser(officeId, UniqueName());
+        var user = await CreateUserAsync(officeId, UniqueName());
         var role = Role.CreateCustom(officeId, UniqueName(), []).Value;
 
         await using (var context = database.CreateContext(new TestTenantContext(officeId)))
@@ -310,8 +310,8 @@ public sealed class IdentityPersistenceTests(PostgreSqlFixture database)
             """);
     }
 
-    private static User CreateUser(OfficeId officeId, string name) =>
-        User.Create(officeId, name, "Test user", RoleId.New(), CompanyScope.All()).Value;
+    private async Task<User> CreateUserAsync(OfficeId officeId, string name) =>
+        User.Create(officeId, name, "Test user", await database.AddRoleAsync(officeId), CompanyScope.All()).Value;
 
     private static string UniqueName() => $"u{Guid.NewGuid():N}";
 }

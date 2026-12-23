@@ -37,7 +37,7 @@ public sealed class CollectionPersistenceTests(PostgreSqlFixture database)
         var role = Role.CreateCustom(officeId, UniqueName(), [PermissionCatalog.IdentityUsersView]).Value;
         var company = CompanyId.New();
         var user = User.Create(
-            officeId, UniqueName(), "Sync", role.Id, CompanyScope.Specific([company]).Value).Value;
+            officeId, UniqueName(), "Sync", role, CompanyScope.Specific([company]).Value).Value;
 
         await using (var context = database.CreateContext(new TestTenantContext(officeId)))
         {
@@ -77,7 +77,7 @@ public sealed class CollectionPersistenceTests(PostgreSqlFixture database)
     {
         var officeId = OfficeId.New();
         var role = await AddRoleAsync(officeId);
-        var user = User.Create(officeId, UniqueName(), "Pending", role.Id, CompanyScope.All()).Value;
+        var user = User.Create(officeId, UniqueName(), "Pending", role, CompanyScope.All()).Value;
         var company = CompanyId.New();
 
         await using (var context = database.CreateContext(new TestTenantContext(officeId)))
