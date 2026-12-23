@@ -15,6 +15,7 @@
   <Folder Name="/src/core/Payroll/">
     <Project Path="src/core/Payroll/SudoSys.Payroll.Application/SudoSys.Payroll.Application.csproj" />
     <Project Path="src/core/Payroll/SudoSys.Payroll.Domain/SudoSys.Payroll.Domain.csproj" />
+    <Project Path="src/core/Payroll/SudoSys.Payroll.Infrastructure/SudoSys.Payroll.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/src/core/Registry/">
     <Project Path="src/core/Registry/SudoSys.Registry.Application/SudoSys.Registry.Application.csproj" />

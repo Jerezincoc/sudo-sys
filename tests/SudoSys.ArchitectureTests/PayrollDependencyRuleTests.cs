@@ -19,6 +19,7 @@ public class PayrollDependencyRuleTests
 
     [Theory]
     [InlineData("SudoSys.Payroll.Application", new[] { "SudoSys.Payroll.Domain", "SudoSys.SharedKernel" })]
+    [InlineData("SudoSys.Payroll.Infrastructure", new[] { "SudoSys.Payroll.Application", "SudoSys.Payroll.Domain" })]
     public void ProjetoReferenciaSomenteOPermitido(string projeto, string[] permitidos) =>
         Assert.Empty(ProjectReferences.Of(projeto).Except(permitidos));
 

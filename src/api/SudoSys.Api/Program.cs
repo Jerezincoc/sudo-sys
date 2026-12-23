@@ -6,6 +6,7 @@ using SudoSys.Api.Commands;
 using SudoSys.Api.Endpoints;
 using SudoSys.Api.Security;
 using SudoSys.Identity.Infrastructure;
+using SudoSys.Payroll.Infrastructure;
 using SudoSys.Registry.Infrastructure;
 using SudoSys.SharedKernel;
 
@@ -31,6 +32,7 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ITenantContext, HttpTenantContext>();
 builder.Services.AddIdentityPersistence(connectionString).AddIdentityAuthentication();
 builder.Services.AddRegistry(connectionString);
+builder.Services.AddPayroll(connectionString);
 builder.Services.AddSudoRateLimits(builder.Configuration);
 builder.Services.AddSingleton(services => new SymmetricSecurityKey(SigningKey.Load(
     Environment.GetEnvironmentVariable(SigningKey.Variable),
