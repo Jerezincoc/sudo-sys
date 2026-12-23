@@ -18,6 +18,9 @@
 - `POST /payslips/preview` `{employeeId, competence, paymentMonth, dependents}`: permissão `payroll.payslips.view`, alcance por empresa. Devolve linhas, totais, FGTS, memória e as tabelas usadas. **Não grava nada**: sem competência, movimento, rubricas ou estado de folha (OD-021 fica para quando houver processo de folha).
 - A API compõe Cadastro e Folha; os módulos não se referenciam.
 - Recusas: competência anterior ao mês de admissão; admissão depois do dia 1 no próprio mês (**proporcional ainda não implementado**); dependentes fora de 0 a 99; tabela sem vigência.
+- **Avisos, sem bloquear** (conformidade assistiva), na tela em destaque e no papel: tabela de INSS de ano anterior ao da competência, ou de IRRF de ano anterior ao do pagamento (as tabelas não têm fim de vigência); mês de pagamento anterior à competência (pode ser adiantamento). O FGTS não entra no aviso de ano.
+- Salvar o empregado ou a empresa descarta o resultado aberto (inclusive o pedido em voo) e atualiza a aba. Alterações feitas em outra sessão não são percebidas até calcular de novo.
+- Na impressão, toda página repete "Simulação", empresa, empregado, CPF e competência.
 - Usa o **salário atual** do cadastro, mesmo para competência passada (o Cadastro não guarda vigência salarial, PROP-005 §5).
 - A consulta não fica em trilha de acesso a dados pessoais (OD-015, mesma pendência do Cadastro).
 - Tela: aba "Holerite — nome", aberta pela ação na linha do empregado (tecla H), com aviso fixo e CSS de impressão.
@@ -96,7 +99,7 @@ Total 641,5144 → **641,51**.
 2. **Base da redução do IRRF:** usamos o rendimento bruto tributável (como o exemplo da Receita), não a base após deduções.
 3. **Arredondamento:** modo e momento. Ex.: bruto 1.621,00 dá INSS 121,575 → 121,58. Arredondar ou truncar por faixa pode mudar centavos.
 4. **Mês do IRRF: implementado conforme a IN RFB 1.500/2014, art. 58; confirmar.** Ex.: salário de 6.000,00 de 12/2025 tem INSS 649,60; pago em 12/2025, IRRF 562,63; pago em 01/2026, IRRF 382,88 (com a redução). Os artigos citados (58 e 61) não foram conferidos no texto oficial.
-5. **Tabela sem fim de vigência:** uma competência de 2027 usaria as tabelas de 2026 sem avisar, se as de 2027 não forem cadastradas. Queremos fim de vigência ou alerta?
+5. **Tabela sem fim de vigência:** uma competência de 2027 usaria as tabelas de 2026 sem avisar, se as de 2027 não forem cadastradas. A simulação avisa quando a tabela é de ano anterior; um fim de vigência nas tabelas continua a decidir.
 6. **Dispensa até R$ 10,00: implementada conforme a IN RFB 1.500/2014, art. 61, e a Lei 9.430/1996, art. 67; confirmar.** Ex.: bruto 5.020,00 apura 7,16 e não retém. O cálculo olha um pagamento só: **com vários pagamentos no mês, o limite (e a própria apuração) deve valer para a soma**, o que ainda não existe.
 7. **IRRF de janeiro a abril/2025:** sem tabela confirmada; o cálculo falha. O legado usa a da Lei 14.848/2024, a conferir.
 
