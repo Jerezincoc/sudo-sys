@@ -206,3 +206,12 @@ Regras:
 - Commit: HEAD desta entrada
 - Decisões/pendências: aguardam Jeremias: modo e momento do arredondamento (padrão atual provisório); se nome de perfil deve ser único por escritório (PROP-001/002 não tratam; não implementado)
 - Próximo passo: revisão
+## 2026-12-23T00:50:28-03:00 — Claude — núcleo de autenticação da Identidade
+
+- Branch: `claude/project-thread-77gk7j-auth`, empilhada sobre a fundação
+- Ação/tarefa: senha, sessões, refresh token rotativo, trilha de acesso, login com bloqueio, logout e troca de senha (OD-003, PROP-001, PROP-002). Sem endpoints, JWT, bootstrap de MASTER ou perfis padrão
+- Arquivos afetados: `src/core/Identity/*` (migrations `UserPasswordHash` e `Sessions`), `tests/*`, `docs/proposals/PROP-003-autenticacao.md`, `docs/AGENT_TIMELINE.md`
+- Testes/validações: build Release 0 avisos/0 erros; 196 testes aprovados (75 domínio, 30 SharedKernel, 14 arquitetura, 77 integração). Local com SDK 10.0.116 (`global.json` ajustado só temporariamente) e PostgreSQL 16
+- Commit: HEAD desta entrada
+- Decisões/pendências: PROP-003 §3 aberta para Jeremias; regra de senha provisória
+- Próximo passo: revisão de segurança (PROP-001 §5) antes de expor qualquer endpoint
