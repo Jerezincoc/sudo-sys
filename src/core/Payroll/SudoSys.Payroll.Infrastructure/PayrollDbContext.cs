@@ -1,14 +1,44 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using SudoSys.Payroll.Domain.Runs;
+using SudoSys.SharedKernel;
 
 namespace SudoSys.Payroll.Infrastructure;
 
 /// <summary>
-/// Tabelas legais. São nacionais, então não têm <c>office_id</c>: todo Escritório lê as mesmas.
+/// Folha do módulo. As tabelas legais são nacionais, então não têm <c>office_id</c>: todo Escritório lê as
+/// mesmas. Folha e movimento são do Escritório, filtrados e protegidos na escrita (OD-012).
 /// </summary>
-public sealed class PayrollDbContext(DbContextOptions<PayrollDbContext> options) : DbContext(options)
+public sealed class PayrollDbContext(
+    DbContextOptions<PayrollDbContext> options,
+    ITenantContext tenantContext) : DbContext(options)
 {
     public const string Schema = "payroll";
+
+    internal OfficeId RequiredOfficeId => tenantContext.OfficeId
+        ?? throw new InvalidOperationException("A current office is required for payroll runs.");
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        GuardWrites();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(
+        bool acceptAllChangesOnSuccess,
+        CancellationToken cancellationToken = default)
+    {
+        GuardWrites();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        configurationBuilder.Properties<OfficeId>().HaveConversion<OfficeIdConverter>();
+        configurationBuilder.Properties<CompanyId>().HaveConversion<CompanyIdConverter>();
+        configurationBuilder.Properties<Competencia>().HaveConversion<CompetenciaConverter>();
+        configurationBuilder.Properties<Money>().HaveConversion<MoneyConverter>().HavePrecision(14, 2);
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -59,6 +89,46 @@ public sealed class PayrollDbContext(DbContextOptions<PayrollDbContext> options)
             Table(table, "fgts_tables");
             Rate(table.Property(row => row.Rate), "rate");
         });
+
+        RunMapping.Map(modelBuilder);
+        modelBuilder.Entity<PayrollRun>().HasQueryFilter(run => run.OfficeId == RequiredOfficeId);
+        modelBuilder.Entity<Movement>().HasQueryFilter(movement => movement.OfficeId == RequiredOfficeId);
+        modelBuilder.Entity<MovementEntry>().HasQueryFilter(entry => entry.OfficeId == RequiredOfficeId);
+        modelBuilder.Entity<MovementChangeRow>().HasQueryFilter(change => change.OfficeId == RequiredOfficeId);
+        modelBuilder.Entity<MovementChangeEntryRow>().HasQueryFilter(entry => entry.OfficeId == RequiredOfficeId);
+    }
+
+    private void GuardWrites()
+    {
+        foreach (var entry in ChangeTracker.Entries()
+            .Where(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
+        {
+            if (entry.Entity is TableRow or InssBandRow or IrrfBandRow)
+            {
+                continue;
+            }
+
+            // A trilha só recebe linhas novas (o banco também recusa).
+            if (entry.Entity is MovementChangeRow or MovementChangeEntryRow && entry.State != EntityState.Added)
+            {
+                throw new InvalidOperationException("The movement history is append-only.");
+            }
+
+            var officeId = entry.Entity switch
+            {
+                PayrollRun run => run.OfficeId,
+                Movement movement => movement.OfficeId,
+                MovementEntry line => line.OfficeId,
+                MovementChangeRow change => change.OfficeId,
+                MovementChangeEntryRow line => line.OfficeId,
+                // Entidade nova sem guarda não passa despercebida.
+                _ => throw new InvalidOperationException("Unguarded Payroll entity.")
+            };
+            if (officeId != RequiredOfficeId)
+            {
+                throw new InvalidOperationException("The aggregate does not belong to the current office.");
+            }
+        }
     }
 
     // A vigência é a chave: duas versões no mesmo início deixariam o cálculo ambíguo.

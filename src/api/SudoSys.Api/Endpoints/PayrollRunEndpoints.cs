@@ -1,0 +1,238 @@
+using SudoSys.Api.Security;
+using SudoSys.Identity.Domain;
+using SudoSys.Payroll.Application;
+using SudoSys.Payroll.Domain.Runs;
+using SudoSys.Registry.Application;
+using SudoSys.SharedKernel;
+
+namespace SudoSys.Api.Endpoints;
+
+public sealed class PayrollRunBody
+{
+    public Guid CompanyId { get; init; }
+
+    public string? Competence { get; init; }
+
+    public string? PaymentMonth { get; init; }
+}
+
+public sealed class MovementEntryBody
+{
+    public string? Description { get; init; }
+
+    /// <summary><c>earning</c> ou <c>deduction</c>.</summary>
+    public string? Type { get; init; }
+
+    public decimal Amount { get; init; }
+
+    public bool? Inss { get; init; }
+
+    public bool? Irrf { get; init; }
+
+    public bool? Fgts { get; init; }
+
+    internal EntryData Data() => new(
+        Description,
+        Type switch { "earning" => EntryType.Earning, "deduction" => EntryType.Deduction, _ => null },
+        Amount, Inss, Irrf, Fgts);
+}
+
+public sealed class MovementBody
+{
+    public int? Dependents { get; init; }
+
+    public decimal? MonthSalary { get; init; }
+
+    public string? MonthSalaryReason { get; init; }
+
+    public bool? OffPayroll { get; init; }
+
+    public string? OffPayrollReason { get; init; }
+
+    public List<MovementEntryBody?>? Entries { get; init; }
+
+    /// <summary>A versão lida; nula na primeira gravação.</summary>
+    public string? Version { get; init; }
+
+    internal MovementData Data() => new(
+        Dependents, MonthSalary, MonthSalaryReason, OffPayroll, OffPayrollReason,
+        Entries?.Select(entry => (entry ?? new MovementEntryBody()).Data()).ToList());
+}
+
+/// <summary>A API compõe Cadastro e Folha; um módulo não conhece o outro (OD-013).</summary>
+public static class PayrollRunEndpoints
+{
+    public static void MapPayrollRuns(this IEndpointRouteBuilder routes)
+    {
+        var runs = routes.MapGroup("/payroll/runs");
+
+        runs.MapPost("", async (
+                PayrollRunBody body, RegistryService registry, PayrollRunService payroll, HttpContext http,
+                CancellationToken cancellationToken) =>
+            {
+                var company = await registry.GetCompanyAsync(http.CompanyAccess(), body.CompanyId, cancellationToken);
+                if (company.IsFailure)
+                {
+                    return Problems.Result(StatusCodes.Status404NotFound, company.Error);
+                }
+
+                var run = await payroll.CreateAsync(
+                    Scope(http), CompanyId.From(company.Value.Id).Value, body.Competence, body.PaymentMonth,
+                    cancellationToken);
+                return run.IsFailure
+                    ? Failure(run.Error)
+                    : Results.Created($"/payroll/runs/{run.Value.Id}", run.Value);
+            })
+            .RequirePermission(PermissionCatalog.PayrollRunsEdit);
+
+        runs.MapGet("", async (
+                RegistryService registry, PayrollRunService payroll, HttpContext http,
+                CancellationToken cancellationToken, Guid companyId, int page = 1, int pageSize = 50) =>
+            {
+                // Empresa inexistente não é o mesmo que empresa sem folhas.
+                var company = await registry.GetCompanyAsync(http.CompanyAccess(), companyId, cancellationToken);
+                if (company.IsFailure)
+                {
+                    return Problems.Result(StatusCodes.Status404NotFound, company.Error);
+                }
+
+                var list = await payroll.ListAsync(Scope(http), companyId, page, pageSize, cancellationToken);
+                if (list.IsFailure)
+                {
+                    return Failure(list.Error);
+                }
+
+                var (items, total, number, size) = list.Value;
+                return Results.Ok(new { items, total, page = number, pageSize = size });
+            })
+            .RequirePermission(PermissionCatalog.PayrollRunsView);
+
+        runs.MapGet("/{id:guid}", async (
+                Guid id, RegistryService registry, PayrollRunService payroll, HttpContext http,
+                CancellationToken cancellationToken, int page = 1, int pageSize = 50) =>
+            {
+                var found = await payroll.FindAsync(Scope(http), id, cancellationToken);
+                if (found.IsFailure)
+                {
+                    return Failure(found.Error);
+                }
+
+                var run = found.Value;
+                var access = http.CompanyAccess();
+                var company = await registry.GetCompanyAsync(access, run.CompanyId, cancellationToken);
+                if (company.IsFailure)
+                {
+                    return Problems.Result(StatusCodes.Status404NotFound, company.Error);
+                }
+
+                var competence = Competencia.Parse(run.Competence).Value;
+                var employees = await registry.ListEmployeesAsync(
+                    access, run.CompanyId, page, pageSize, cancellationToken,
+                    new DateOnly(
+                        competence.Year, competence.Month,
+                        DateTime.DaysInMonth(competence.Year, competence.Month)));
+                if (employees.IsFailure)
+                {
+                    return Problems.Result(StatusCodes.Status400BadRequest, employees.Error);
+                }
+
+                var lines = await payroll.LinesAsync(
+                    run, [.. employees.Value.Items.Select(Facts)], cancellationToken);
+                return Results.Ok(new
+                {
+                    run.Id,
+                    run.CompanyId,
+                    run.Competence,
+                    run.Kind,
+                    run.PaymentMonth,
+                    run.State,
+                    warnings = Coded(run.Warnings),
+                    company = new { company.Value.LegalName, company.Value.Cnpj },
+                    items = employees.Value.Items.Zip(lines, Row),
+                    total = employees.Value.Total,
+                    page = employees.Value.PageNumber,
+                    pageSize = employees.Value.PageSize
+                });
+            })
+            .RequirePermission(PermissionCatalog.PayrollRunsView);
+
+        runs.MapPut("/{id:guid}/movements/{employmentId:guid}", async (
+                Guid id, Guid employmentId, MovementBody body, RegistryService registry, PayrollRunService payroll,
+                HttpContext http, CancellationToken cancellationToken) =>
+            {
+                var run = await payroll.FindAsync(Scope(http), id, cancellationToken);
+                if (run.IsFailure)
+                {
+                    return Failure(run.Error);
+                }
+
+                var employee = await registry.FindEmployeeAsync(
+                    http.CompanyAccess(), employmentId, cancellationToken);
+                if (employee.IsFailure)
+                {
+                    return Problems.Result(StatusCodes.Status404NotFound, employee.Error);
+                }
+
+                var saved = await payroll.SaveMovementAsync(
+                    Scope(http), id, Facts(employee.Value.Employee), body.Data(), body.Version,
+                    http.RequiredAccess().UserId.Value, cancellationToken);
+                return saved.IsFailure
+                    ? Failure(saved.Error)
+                    : Results.Ok(Row(employee.Value.Employee, saved.Value));
+            })
+            .RequirePermission(PermissionCatalog.PayrollRunsEdit);
+    }
+
+    private static RunScope Scope(HttpContext http) => new(http.CompanyAccess().Only);
+
+    private static EmploymentFacts Facts(EmployeeView employee) =>
+        new(employee.Id, CompanyId.From(employee.CompanyId).Value, employee.AdmissionDate);
+
+    private static IResult Failure(Error error)
+    {
+        var status = error == RunErrors.CompanyNotFound || error == RunErrors.RunNotFound
+            || error == RunErrors.EmploymentNotInRun
+                ? StatusCodes.Status404NotFound
+                : error == RunErrors.RunExists || error == RunErrors.VersionConflict
+                    ? StatusCodes.Status409Conflict
+                    : error.Code == "payroll.run.not_open"
+                        ? StatusCodes.Status422UnprocessableEntity
+                        : StatusCodes.Status400BadRequest;
+        return Problems.Result(status, error);
+    }
+
+    private static IEnumerable<object> Coded(IReadOnlyList<string> codes) => codes.Select(code => new { code });
+
+    private static object Row(EmployeeView employee, MovementLine line) => new
+    {
+        employment = new
+        {
+            employee.Id,
+            employee.Name,
+            employee.Cpf,
+            employee.JobTitle,
+            employee.AdmissionDate,
+            employee.BaseSalary
+        },
+        movement = new
+        {
+            line.Version,
+            line.Content.Dependents,
+            monthSalary = line.Content.MonthSalary?.Amount,
+            line.Content.MonthSalaryReason,
+            line.Content.OffPayroll,
+            line.Content.OffPayrollReason,
+            entries = line.Content.Entries.Select(entry => new
+            {
+                entry.Description,
+                type = entry.Type == EntryType.Earning ? "earning" : "deduction",
+                amount = entry.Amount.Amount,
+                entry.Inss,
+                entry.Irrf,
+                entry.Fgts
+            })
+        },
+        warnings = Coded(line.Warnings),
+        impediments = Coded(line.Impediments)
+    };
+}

@@ -23,6 +23,175 @@ namespace SudoSys.Payroll.Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("SudoSys.Payroll.Domain.Runs.Movement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Dependents")
+                        .HasColumnType("integer")
+                        .HasColumnName("dependents");
+
+                    b.Property<Guid>("EmploymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("employment_id");
+
+                    b.Property<decimal?>("MonthSalary")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("month_salary");
+
+                    b.Property<string>("MonthSalaryReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("month_salary_reason");
+
+                    b.Property<bool>("OffPayroll")
+                        .HasColumnType("boolean")
+                        .HasColumnName("off_payroll");
+
+                    b.Property<string>("OffPayrollReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("off_payroll_reason");
+
+                    b.Property<Guid>("OfficeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("office_id");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("run_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OfficeId", "RunId", "EmploymentId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_movements_run_employment");
+
+                    b.ToTable("movements", "payroll", t =>
+                        {
+                            t.HasCheckConstraint("ck_movements_dependents", "dependents BETWEEN 0 AND 99");
+                        });
+                });
+
+            modelBuilder.Entity("SudoSys.Payroll.Domain.Runs.MovementEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("description");
+
+                    b.Property<bool>("Fgts")
+                        .HasColumnType("boolean")
+                        .HasColumnName("fgts");
+
+                    b.Property<bool>("Inss")
+                        .HasColumnType("boolean")
+                        .HasColumnName("inss");
+
+                    b.Property<bool>("Irrf")
+                        .HasColumnType("boolean")
+                        .HasColumnName("irrf");
+
+                    b.Property<Guid>("MovementId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("movement_id");
+
+                    b.Property<Guid>("OfficeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("office_id");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("type");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MovementId");
+
+                    b.ToTable("movement_entries", "payroll", t =>
+                        {
+                            t.HasCheckConstraint("ck_movement_entries_amount", "amount > 0");
+                        });
+                });
+
+            modelBuilder.Entity("SudoSys.Payroll.Domain.Runs.PayrollRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<DateOnly>("Competence")
+                        .HasColumnType("date")
+                        .HasColumnName("competence");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid>("OfficeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("office_id");
+
+                    b.Property<DateOnly>("PaymentMonth")
+                        .HasColumnType("date")
+                        .HasColumnName("payment_month");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("state");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OfficeId", "CompanyId", "Competence", "Kind")
+                        .IsUnique()
+                        .HasDatabaseName("ux_runs_scope");
+
+                    b.ToTable("runs", "payroll");
+                });
+
             modelBuilder.Entity("SudoSys.Payroll.Infrastructure.FgtsTableRow", b =>
                 {
                     b.Property<DateOnly>("EffectiveFrom")
@@ -193,6 +362,166 @@ namespace SudoSys.Payroll.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("SudoSys.Payroll.Infrastructure.MovementChangeEntryRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<bool>("BeforeChange")
+                        .HasColumnType("boolean")
+                        .HasColumnName("before_change");
+
+                    b.Property<Guid>("ChangeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("change_id");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("description");
+
+                    b.Property<bool>("Fgts")
+                        .HasColumnType("boolean")
+                        .HasColumnName("fgts");
+
+                    b.Property<bool>("Inss")
+                        .HasColumnType("boolean")
+                        .HasColumnName("inss");
+
+                    b.Property<bool>("Irrf")
+                        .HasColumnType("boolean")
+                        .HasColumnName("irrf");
+
+                    b.Property<Guid>("OfficeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("office_id");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("type");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChangeId");
+
+                    b.ToTable("movement_change_entries", "payroll");
+                });
+
+            modelBuilder.Entity("SudoSys.Payroll.Infrastructure.MovementChangeRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("AfterDependents")
+                        .HasColumnType("integer")
+                        .HasColumnName("after_dependents");
+
+                    b.Property<decimal?>("AfterMonthSalary")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("after_month_salary");
+
+                    b.Property<string>("AfterMonthSalaryReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("after_month_salary_reason");
+
+                    b.Property<bool>("AfterOffPayroll")
+                        .HasColumnType("boolean")
+                        .HasColumnName("after_off_payroll");
+
+                    b.Property<string>("AfterOffPayrollReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("after_off_payroll_reason");
+
+                    b.Property<Guid>("AuthorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("author_id");
+
+                    b.Property<int?>("BeforeDependents")
+                        .HasColumnType("integer")
+                        .HasColumnName("before_dependents");
+
+                    b.Property<decimal?>("BeforeMonthSalary")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("before_month_salary");
+
+                    b.Property<string>("BeforeMonthSalaryReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("before_month_salary_reason");
+
+                    b.Property<bool?>("BeforeOffPayroll")
+                        .HasColumnType("boolean")
+                        .HasColumnName("before_off_payroll");
+
+                    b.Property<string>("BeforeOffPayrollReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("before_off_payroll_reason");
+
+                    b.Property<DateTimeOffset>("ChangedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("changed_at_utc");
+
+                    b.Property<Guid>("EmploymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("employment_id");
+
+                    b.Property<Guid>("MovementId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("movement_id");
+
+                    b.Property<Guid>("OfficeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("office_id");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("run_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OfficeId", "MovementId");
+
+                    b.ToTable("movement_changes", "payroll");
+                });
+
+            modelBuilder.Entity("SudoSys.Payroll.Domain.Runs.Movement", b =>
+                {
+                    b.HasOne("SudoSys.Payroll.Domain.Runs.PayrollRun", null)
+                        .WithMany()
+                        .HasForeignKey("OfficeId", "RunId")
+                        .HasPrincipalKey("OfficeId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SudoSys.Payroll.Domain.Runs.MovementEntry", b =>
+                {
+                    b.HasOne("SudoSys.Payroll.Domain.Runs.Movement", null)
+                        .WithMany("Entries")
+                        .HasForeignKey("MovementId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("SudoSys.Payroll.Infrastructure.InssBandRow", b =>
                 {
                     b.HasOne("SudoSys.Payroll.Infrastructure.InssTableRow", null)
@@ -211,6 +540,30 @@ namespace SudoSys.Payroll.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("SudoSys.Payroll.Infrastructure.MovementChangeEntryRow", b =>
+                {
+                    b.HasOne("SudoSys.Payroll.Infrastructure.MovementChangeRow", null)
+                        .WithMany("Entries")
+                        .HasForeignKey("ChangeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SudoSys.Payroll.Infrastructure.MovementChangeRow", b =>
+                {
+                    b.HasOne("SudoSys.Payroll.Domain.Runs.Movement", null)
+                        .WithMany()
+                        .HasForeignKey("OfficeId", "MovementId")
+                        .HasPrincipalKey("OfficeId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SudoSys.Payroll.Domain.Runs.Movement", b =>
+                {
+                    b.Navigation("Entries");
+                });
+
             modelBuilder.Entity("SudoSys.Payroll.Infrastructure.InssTableRow", b =>
                 {
                     b.Navigation("Bands");
@@ -219,6 +572,11 @@ namespace SudoSys.Payroll.Infrastructure.Migrations
             modelBuilder.Entity("SudoSys.Payroll.Infrastructure.IrrfTableRow", b =>
                 {
                     b.Navigation("Bands");
+                });
+
+            modelBuilder.Entity("SudoSys.Payroll.Infrastructure.MovementChangeRow", b =>
+                {
+                    b.Navigation("Entries");
                 });
 #pragma warning restore 612, 618
         }
