@@ -1,7 +1,7 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
-const api = process.env.SUDOSYS_API ?? 'http://localhost:5140';
+const api = 'http://localhost:5140';
 
 export default defineConfig({
   plugins: [react()],

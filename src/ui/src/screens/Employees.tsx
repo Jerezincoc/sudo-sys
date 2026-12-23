@@ -1,0 +1,154 @@
+import { useCallback, useState } from 'react';
+import { ApiError, type Session } from '../api/client';
+import type { Company, Employee } from '../api/types';
+import { DataTable, Pager, type Action } from '../components/DataTable';
+import { ErrorText, Field } from '../components/Field';
+import { ListView } from '../components/ListView';
+import { usePage } from '../components/usePage';
+import { useSubmit } from '../components/useSubmit';
+import { Window } from '../components/Window';
+import { t } from '../i18n/pt-BR';
+import { formatCpf, formatDate, formatMoney, parseMoney } from '../lib/format';
+
+export function Employees({
+  session,
+  permissions,
+  active,
+  company,
+}: {
+  session: Session;
+  permissions: ReadonlySet<string>;
+  active: boolean;
+  company: Company;
+}) {
+  const list = usePage<Employee>(session, `/employees?companyId=${company.id}`);
+  const [editing, setEditing] = useState<Employee | 'new' | null>(null);
+  const canCreate = permissions.has('registry.employees.create');
+  const canEdit = permissions.has('registry.employees.edit');
+  const create = useCallback(() => setEditing('new'), []);
+  const actions: Action<Employee>[] = canEdit ? [{ label: t.common.edit, run: setEditing }] : [];
+
+  return (
+    <ListView
+      title={t.employees.title}
+      subtitle={company.legalName}
+      summary={list.data ? t.employees.total(list.data.total) : t.app.loading}
+      createLabel={t.employees.create}
+      onCreate={canCreate ? create : undefined}
+      error={list.error}
+      onRetry={list.reload}
+      active={active}
+    >
+      {list.data?.total === 0 && <p className="empty">{t.employees.empty}</p>}
+      {!!list.data?.items.length && (
+        <DataTable
+          caption={t.employees.tab(company.legalName)}
+          rows={list.data.items}
+          columns={[
+            { header: t.employees.name, cell: (employee) => employee.name },
+            { header: t.employees.cpf, cell: (employee) => formatCpf(employee.cpf), className: 'code' },
+            { header: t.employees.admissionDate, cell: (employee) => formatDate(employee.admissionDate), className: 'code' },
+            { header: t.employees.jobTitle, cell: (employee) => employee.jobTitle },
+            { header: t.employees.baseSalary, cell: (employee) => formatMoney(employee.baseSalary), className: 'number' },
+          ]}
+          actions={actions}
+          actionsHeader={t.employees.actions}
+          onEdit={canEdit ? setEditing : undefined}
+        />
+      )}
+      <Pager page={list.page} pages={list.pages} onChange={list.setPage} />
+      {editing && (
+        <EmployeeForm
+          session={session}
+          companyId={company.id}
+          employee={editing === 'new' ? null : editing}
+          onClose={() => setEditing(null)}
+          onStale={list.reload}
+          onSaved={() => {
+            setEditing(null);
+            list.reload();
+          }}
+        />
+      )}
+    </ListView>
+  );
+}
+
+function EmployeeForm({
+  session,
+  companyId,
+  employee,
+  onClose,
+  onStale,
+  onSaved,
+}: {
+  session: Session;
+  companyId: string;
+  employee: Employee | null;
+  onClose: () => void;
+  onStale: () => void;
+  onSaved: () => void;
+}) {
+  const initial = {
+    name: employee?.name ?? '',
+    cpf: employee ? formatCpf(employee.cpf) : '',
+    admissionDate: employee?.admissionDate ?? '',
+    jobTitle: employee?.jobTitle ?? '',
+    salary: employee ? formatMoney(employee.baseSalary) : '',
+  };
+  const [form, setForm] = useState(initial);
+  const set = (key: keyof typeof initial) => (value: string) => setForm((current) => ({ ...current, [key]: value }));
+  const dirty = (Object.keys(initial) as (keyof typeof initial)[]).some((key) => form[key] !== initial[key]);
+
+  const { busy, error, setError, submit } = useSubmit(
+    async () => {
+      const baseSalary = parseMoney(form.salary);
+      if (baseSalary === null) {
+        setError(t.employees.salaryInvalid);
+        return;
+      }
+
+      // A data do campo já é "AAAA-MM-DD": vai como veio, sem conversão de fuso.
+      const data = { name: form.name, cpf: form.cpf, admissionDate: form.admissionDate, jobTitle: form.jobTitle, baseSalary };
+      if (employee) {
+        await session.request('PUT', `/employees/${employee.id}`, { ...data, version: employee.version });
+      } else {
+        await session.request('POST', '/employees', { companyId, ...data });
+      }
+
+      onSaved();
+    },
+    (failure) => {
+      if (failure instanceof ApiError && failure.code === 'registry.version_conflict') {
+        onStale();
+      }
+
+      return false;
+    },
+  );
+
+  return (
+    <Window title={employee ? t.employees.editTitle : t.employees.createTitle} dirty={dirty} onClose={onClose}>
+      {(requestClose) => (
+        <form onSubmit={submit}>
+          <Field label={t.employees.name} value={form.name} onChange={set('name')} required maxLength={150} />
+          <div className="row">
+            <Field label={t.employees.cpf} value={form.cpf} onChange={set('cpf')} required maxLength={14} inputMode="numeric" className="code" />
+            <Field label={t.employees.admissionDate} type="date" value={form.admissionDate} onChange={set('admissionDate')} required min="1900-01-01" max="9999-12-31" />
+          </div>
+          <Field label={t.employees.jobTitle} value={form.jobTitle} onChange={set('jobTitle')} required maxLength={100} />
+          <Field label={t.employees.baseSalary} hint={t.employees.salaryHint} value={form.salary} onChange={set('salary')} required inputMode="decimal" />
+          <ErrorText message={error} />
+          <div className="buttons">
+            <button type="button" onClick={requestClose}>
+              {t.common.cancel}
+            </button>
+            <button type="submit" className="primary" disabled={busy}>
+              {busy ? t.common.saving : t.common.save}
+            </button>
+          </div>
+        </form>
+      )}
+    </Window>
+  );
+}
