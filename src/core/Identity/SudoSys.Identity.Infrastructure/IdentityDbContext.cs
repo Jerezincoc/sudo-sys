@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using SudoSys.Identity.Application;
 using SudoSys.Identity.Domain;
 using SudoSys.SharedKernel;
@@ -13,10 +14,6 @@ public sealed class IdentityDbContext(
 
     internal DbSet<Role> Roles => Set<Role>();
 
-    internal DbSet<UserCompanyScopeRow> UserCompanyScopes => Set<UserCompanyScopeRow>();
-
-    internal DbSet<RolePermissionRow> RolePermissions => Set<RolePermissionRow>();
-
     internal OfficeId RequiredOfficeId => tenantContext.OfficeId
         ?? throw new InvalidOperationException("A current office is required for Identity queries.");
 
@@ -28,11 +25,27 @@ public sealed class IdentityDbContext(
         }
     }
 
-    public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
-        await SynchronizeUserCompanyScopesAsync(cancellationToken);
-        await SynchronizeRolePermissionsAsync(cancellationToken);
-        return await base.SaveChangesAsync(cancellationToken);
+        GuardWrites();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(
+        bool acceptAllChangesOnSuccess,
+        CancellationToken cancellationToken = default)
+    {
+        GuardWrites();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    // Vale para toda propriedade do tipo, inclusive as anuláveis e as chaves.
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        configurationBuilder.Properties<UserId>().HaveConversion<UserIdConverter>();
+        configurationBuilder.Properties<RoleId>().HaveConversion<RoleIdConverter>();
+        configurationBuilder.Properties<OfficeId>().HaveConversion<OfficeIdConverter>();
+        configurationBuilder.Properties<SessionId>().HaveConversion<SessionIdConverter>();
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -42,82 +55,49 @@ public sealed class IdentityDbContext(
 
         modelBuilder.Entity<User>().HasQueryFilter(user => user.OfficeId == RequiredOfficeId);
         modelBuilder.Entity<Role>().HasQueryFilter(role => role.OfficeId == null || role.OfficeId == RequiredOfficeId);
-        modelBuilder.Entity<UserCompanyScopeRow>().HasQueryFilter(row => row.OfficeId == RequiredOfficeId);
-        modelBuilder.Entity<RolePermissionRow>().HasQueryFilter(
-            row => row.OfficeId == null || row.OfficeId == RequiredOfficeId);
+        modelBuilder.Entity<Session>().HasQueryFilter(session => session.OfficeId == RequiredOfficeId);
+        modelBuilder.Entity<RefreshToken>().HasQueryFilter(token => token.OfficeId == RequiredOfficeId);
+        modelBuilder.Entity<AccessEvent>().HasQueryFilter(access => access.OfficeId == RequiredOfficeId);
     }
 
-    private async Task SynchronizeUserCompanyScopesAsync(CancellationToken cancellationToken)
+    private void GuardWrites()
     {
-        var users = ChangeTracker.Entries<User>()
-            .Where(entry => entry.State is not EntityState.Detached and not EntityState.Deleted)
-            .Select(entry => entry.Entity)
-            .ToList();
-
-        foreach (var user in users)
+        foreach (var entry in ChangeTracker.Entries<User>().Where(IsPendingWrite))
         {
-            EnsureCurrentOffice(user.OfficeId);
-            Entry(user).Property<bool>("CompanyScopeIncludesAll").CurrentValue = user.CompanyScope.IncludesAll;
-
-            var persistedRows = await UserCompanyScopes
-                .Where(row => row.UserId == user.Id)
-                .ToListAsync(cancellationToken);
-            var desiredCompanyIds = user.CompanyScope.CompanyIds.ToHashSet();
-
-            UserCompanyScopes.RemoveRange(
-                persistedRows.Where(row => !desiredCompanyIds.Contains(row.CompanyId)));
-
-            var persistedCompanyIds = persistedRows.Select(row => row.CompanyId).ToHashSet();
-            await UserCompanyScopes.AddRangeAsync(
-                desiredCompanyIds
-                    .Where(companyId => !persistedCompanyIds.Contains(companyId))
-                    .Select(companyId => new UserCompanyScopeRow
-                    {
-                        UserId = user.Id,
-                        OfficeId = user.OfficeId,
-                        CompanyId = companyId
-                    }),
-                cancellationToken);
+            EnsureCurrentOffice(entry.Entity.OfficeId);
         }
-    }
 
-    private async Task SynchronizeRolePermissionsAsync(CancellationToken cancellationToken)
-    {
-        var roles = ChangeTracker.Entries<Role>()
-            .Where(entry => entry.State is not EntityState.Detached and not EntityState.Deleted)
-            .Select(entry => entry.Entity)
-            .ToList();
-
-        foreach (var role in roles)
+        foreach (var entry in ChangeTracker.Entries<Role>().Where(IsPendingWrite))
         {
-            if (role.OfficeId is { } officeId)
+            if (entry.Entity.IsSystem)
             {
-                EnsureCurrentOffice(officeId);
+                throw new InvalidOperationException("System roles cannot be written by an office.");
             }
 
-            var persistedRows = await RolePermissions
-                .Where(row => row.RoleId == role.Id)
-                .ToListAsync(cancellationToken);
-            var desiredPermissions = role.Permissions
-                .Select(permission => permission.Value)
-                .ToHashSet(StringComparer.Ordinal);
+            EnsureCurrentOffice(entry.Entity.OfficeId!.Value);
+        }
 
-            RolePermissions.RemoveRange(
-                persistedRows.Where(row => !desiredPermissions.Contains(row.Permission)));
+        foreach (var entry in ChangeTracker.Entries<Session>().Where(IsPendingWrite))
+        {
+            EnsureCurrentOffice(entry.Entity.OfficeId);
+        }
 
-            var persistedPermissions = persistedRows
-                .Select(row => row.Permission)
-                .ToHashSet(StringComparer.Ordinal);
-            await RolePermissions.AddRangeAsync(
-                desiredPermissions
-                    .Where(permission => !persistedPermissions.Contains(permission))
-                    .Select(permission => new RolePermissionRow
-                    {
-                        RoleId = role.Id,
-                        OfficeId = role.OfficeId,
-                        Permission = permission
-                    }),
-                cancellationToken);
+        foreach (var entry in ChangeTracker.Entries<RefreshToken>().Where(IsPendingWrite))
+        {
+            EnsureCurrentOffice(entry.Entity.OfficeId);
+        }
+
+        foreach (var entry in ChangeTracker.Entries<AccessEvent>().Where(IsPendingWrite))
+        {
+            if (entry.State != EntityState.Added)
+            {
+                throw new InvalidOperationException("Access events can only be inserted.");
+            }
+
+            EnsureCurrentOffice(entry.Entity.OfficeId);
         }
     }
+
+    private static bool IsPendingWrite(EntityEntry entry) =>
+        entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted;
 }

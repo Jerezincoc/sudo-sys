@@ -23,16 +23,66 @@ public class UserTests
     [InlineData("has space")]
     public void CreateRejectsInvalidLogin(string login)
     {
-        var result = User.Create(OfficeId.New(), login, "John Doe", RoleId.New(), CompanyScope.All());
+        var result = CreateUserWith(login, "John Doe");
 
         Assert.True(result.IsFailure);
+    }
+
+    [Theory]
+    [InlineData("jo\u200bhn")] // espaço de largura zero
+    [InlineData("jo\u200dhn")] // zero width joiner
+    [InlineData("john\ufeff")] // BOM
+    [InlineData("jo\u202ehn")] // inversão de direção
+    [InlineData("jo\u00adhn")] // hífen opcional
+    [InlineData("jo\u0000hn")] // controle
+    [InlineData("jo\u007fhn")] // controle
+    [InlineData("jo\u034fhn")] // combining grapheme joiner
+    [InlineData("jo\u3164hn")] // preenchimento hangul
+    [InlineData("jo\u2800hn")] // braille em branco
+    [InlineData("john\ufe0f")] // seletor de variação
+    [InlineData("john\U000e0041")] // caractere de tag
+    [InlineData("john\U000e0100")] // seletor de variação suplementar
+    public void CreateRejectsInvisibleCharactersInLogin(string login)
+    {
+        var result = CreateUserWith(login, "John Doe");
+
+        Assert.Equal("user.user_name.invalid", result.Error.Code);
+    }
+
+    // O xunit não transporta surrogate solto em InlineData.
+    [Fact]
+    public void CreateRejectsUnpairedSurrogateInLogin()
+    {
+        Assert.True(CreateUserWith("jo" + (char)0xD800 + "hn", "John Doe").IsFailure);
+    }
+
+    [Theory]
+    [InlineData("joão.silva")]
+    [InlineData("joa\u0303o")] // acento combinante
+    [InlineData("maria_souza-2@escritorio.com.br")]
+    [InlineData("o'brien")]
+    public void CreateAcceptsVisibleCharactersInLogin(string login)
+    {
+        Assert.True(CreateUserWith(login, "John Doe").IsSuccess);
+    }
+
+    [Fact]
+    public void CreateLimitsDisplayNameToTheColumnSizeAfterTrimming()
+    {
+        // Caractere fora do plano básico conta como um, igual ao varchar do PostgreSQL.
+        var atLimit = string.Concat(Enumerable.Repeat("\U00020000", User.MaxDisplayNameLength));
+
+        Assert.Equal(atLimit, CreateUserWith("john", $"  {atLimit}  ").Value.DisplayName);
+        Assert.Equal(
+            "user.display_name.too_long",
+            CreateUserWith("john", new string('a', User.MaxDisplayNameLength + 1)).Error.Code);
     }
 
     [Fact]
     public void CreateRejectsLoginLongerThan64CharactersAndEmptyDisplayName()
     {
-        Assert.True(User.Create(OfficeId.New(), new string('a', 65), "John", RoleId.New(), CompanyScope.All()).IsFailure);
-        Assert.True(User.Create(OfficeId.New(), "john", " ", RoleId.New(), CompanyScope.All()).IsFailure);
+        Assert.True(CreateUserWith(new string('a', 65), "John").IsFailure);
+        Assert.True(CreateUserWith("john", " ").IsFailure);
     }
 
     [Fact]
@@ -139,25 +189,111 @@ public class UserTests
         var user = CreateUser();
         user.Deactivate();
 
-        Assert.True(user.AssignRole(RoleId.New()).IsFailure);
+        Assert.True(user.AssignRole(NewRole(user.OfficeId)).IsFailure);
         Assert.True(user.ChangeScope(CompanyScope.Specific([CompanyId.New()]).Value).IsFailure);
     }
 
     [Fact]
-    public void ActiveUserCanChangeRoleAndScopeAndCompletePasswordChange()
+    public void ActiveUserCanChangeRoleAndScopeAndPassword()
     {
         var user = CreateUser();
-        var roleId = RoleId.New();
+        var role = NewRole(user.OfficeId);
         var scope = CompanyScope.Specific([CompanyId.New()]).Value;
 
-        Assert.True(user.AssignRole(roleId).IsSuccess);
+        Assert.True(user.AssignRole(role).IsSuccess);
         Assert.True(user.ChangeScope(scope).IsSuccess);
-        Assert.True(user.CompletePasswordChange().IsSuccess);
-        Assert.Equal(roleId, user.RoleId);
+        Assert.True(user.ChangePassword("hash-novo").IsSuccess);
+        Assert.Equal("hash-novo", user.PasswordHash);
+        Assert.Equal(role.Id, user.RoleId);
         Assert.Equal(scope, user.CompanyScope);
         Assert.False(user.MustChangePassword);
     }
 
-    private static User CreateUser(string userName = "john") =>
-        User.Create(OfficeId.New(), userName, "John Doe", RoleId.New(), CompanyScope.All()).Value;
+    [Fact]
+    public void CreateRejectsRoleFromAnotherOffice()
+    {
+        var result = User.Create(OfficeId.New(), "john", "John Doe", NewRole(OfficeId.New()), CompanyScope.All());
+
+        Assert.Equal("user.role.other_office", result.Error.Code);
+    }
+
+    [Fact]
+    public void AssignRoleRejectsRoleFromAnotherOfficeAndKeepsTheCurrentOne()
+    {
+        var user = CreateUser();
+        var current = user.RoleId;
+
+        var result = user.AssignRole(NewRole(OfficeId.New()));
+
+        Assert.Equal("user.role.other_office", result.Error.Code);
+        Assert.Equal(current, user.RoleId);
+    }
+
+    [Fact]
+    public void SystemRoleIsAcceptedInAnyOffice()
+    {
+        var system = Role.CreateSystem("Base", []).Value;
+        var user = User.Create(OfficeId.New(), "john", "John Doe", system, CompanyScope.All()).Value;
+
+        Assert.Equal(system.Id, user.RoleId);
+        Assert.True(CreateUser().AssignRole(system).IsSuccess);
+    }
+
+    [Fact]
+    public void NewUserHasNoPasswordAndInitialPasswordStillRequiresChange()
+    {
+        var user = CreateUser();
+        Assert.Null(user.PasswordHash);
+
+        Assert.True(user.SetInitialPassword("hash").IsSuccess);
+
+        Assert.Equal("hash", user.PasswordHash);
+        Assert.True(user.MustChangePassword);
+    }
+
+    [Fact]
+    public void InitialPasswordNeverReplacesAnExistingOne()
+    {
+        var user = CreateUser();
+        user.ChangePassword("primeiro");
+
+        Assert.Equal("user.password.already_set", user.SetInitialPassword("outro").Error.Code);
+        Assert.Equal("primeiro", user.PasswordHash);
+    }
+
+    [Fact]
+    public void DeactivatedUserCannotReceivePassword()
+    {
+        var user = CreateUser();
+        user.Deactivate();
+
+        Assert.Equal("user.deactivated", user.ChangePassword("hash").Error.Code);
+        Assert.Equal("user.deactivated", user.SetInitialPassword("hash").Error.Code);
+        Assert.Null(user.PasswordHash);
+        Assert.True(user.MustChangePassword);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void EmptyPasswordHashIsRejected(string? hash)
+    {
+        var user = CreateUser();
+
+        Assert.True(user.ChangePassword(hash!).IsFailure);
+        Assert.True(user.SetInitialPassword(hash!).IsFailure);
+        Assert.Null(user.PasswordHash);
+        Assert.True(user.MustChangePassword);
+    }
+
+    private static Role NewRole(OfficeId officeId) => Role.CreateCustom(officeId, "Operators", []).Value;
+
+    private static Result<User> CreateUserWith(string userName, string displayName)
+    {
+        var officeId = OfficeId.New();
+        return User.Create(officeId, userName, displayName, NewRole(officeId), CompanyScope.All());
+    }
+
+    private static User CreateUser(string userName = "john") => CreateUserWith(userName, "John Doe").Value;
 }

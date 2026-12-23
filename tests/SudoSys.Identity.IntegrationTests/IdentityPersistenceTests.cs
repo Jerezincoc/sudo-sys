@@ -12,9 +12,9 @@ public sealed class IdentityPersistenceTests(PostgreSqlFixture database)
     public async Task SavesAndReloadsUserWithAllCompanyScopeAndEveryScalarField()
     {
         var officeId = OfficeId.New();
-        var user = User.Create(officeId, UniqueName(), "  Maria Silva  ", RoleId.New(), CompanyScope.All()).Value;
+        var user = User.Create(officeId, UniqueName(), "  Maria Silva  ", await database.AddRoleAsync(officeId), CompanyScope.All()).Value;
         var lockoutAt = new DateTimeOffset(2026, 10, 24, 12, 0, 0, TimeSpan.FromHours(-3));
-        Assert.True(user.CompletePasswordChange().IsSuccess);
+        Assert.True(user.ChangePassword("hash-gravado").IsSuccess);
         Assert.True(user.RegisterFailedLogin(lockoutAt, new LockoutPolicy(1, TimeSpan.FromMinutes(15))).IsSuccess);
 
         await using (var context = database.CreateContext(new TestTenantContext(officeId)))
@@ -35,6 +35,7 @@ public sealed class IdentityPersistenceTests(PostgreSqlFixture database)
             Assert.Equal(user.RoleId, loaded.RoleId);
             Assert.Equal(UserStatus.Locked, loaded.Status);
             Assert.False(loaded.MustChangePassword);
+            Assert.Equal("hash-gravado", loaded.PasswordHash);
             Assert.Equal(1, loaded.FailedLoginCount);
             Assert.Equal(lockoutAt.ToUniversalTime().AddMinutes(15), loaded.LockedUntil);
             Assert.True(loaded.CompanyScope.IncludesAll);
@@ -48,7 +49,7 @@ public sealed class IdentityPersistenceTests(PostgreSqlFixture database)
         var officeId = OfficeId.New();
         var companies = new[] { CompanyId.New(), CompanyId.New() };
         var scope = CompanyScope.Specific(companies).Value;
-        var user = User.Create(officeId, UniqueName(), "Specific", RoleId.New(), scope).Value;
+        var user = User.Create(officeId, UniqueName(), "Specific", await database.AddRoleAsync(officeId), scope).Value;
 
         await using (var context = database.CreateContext(new TestTenantContext(officeId)))
         {
@@ -100,8 +101,8 @@ public sealed class IdentityPersistenceTests(PostgreSqlFixture database)
 
         await using var context = database.CreateContext(new TestTenantContext(officeId));
         var repository = new UserRepository(context);
-        await repository.AddAsync(CreateUser(officeId, name), CancellationToken.None);
-        await repository.AddAsync(CreateUser(officeId, name.ToUpperInvariant()), CancellationToken.None);
+        await repository.AddAsync(await CreateUserAsync(officeId, name), CancellationToken.None);
+        await repository.AddAsync(await CreateUserAsync(officeId, name.ToUpperInvariant()), CancellationToken.None);
 
         await Assert.ThrowsAsync<DbUpdateException>(
             () => new UnitOfWork(context).SaveChangesAsync(CancellationToken.None));
@@ -113,8 +114,8 @@ public sealed class IdentityPersistenceTests(PostgreSqlFixture database)
         var officeA = OfficeId.New();
         var officeB = OfficeId.New();
         var name = UniqueName();
-        var userA = CreateUser(officeA, name);
-        var userB = CreateUser(officeB, name);
+        var userA = await CreateUserAsync(officeA, name);
+        var userB = await CreateUserAsync(officeB, name);
 
         await using (var context = database.CreateContext(new TestTenantContext(officeA)))
         {
@@ -154,11 +155,12 @@ public sealed class IdentityPersistenceTests(PostgreSqlFixture database)
         var officeARole = Role.CreateCustom(officeA, UniqueName(), []).Value;
         var officeBRole = Role.CreateCustom(officeB, UniqueName(), []).Value;
 
+        // Perfis de sistema não são gravados por escritório: só por SQL (instalação).
+        await InsertSystemRoleAsync(systemRole);
+
         await using (var context = database.CreateContext(new TestTenantContext(officeA)))
         {
-            var repository = new RoleRepository(context);
-            await repository.AddAsync(systemRole, CancellationToken.None);
-            await repository.AddAsync(officeARole, CancellationToken.None);
+            await new RoleRepository(context).AddAsync(officeARole, CancellationToken.None);
             await new UnitOfWork(context).SaveChangesAsync(CancellationToken.None);
         }
 
@@ -186,7 +188,7 @@ public sealed class IdentityPersistenceTests(PostgreSqlFixture database)
     public async Task PersistsEveryCompanyScopeChangeOnTrackedUser()
     {
         var officeId = OfficeId.New();
-        var user = CreateUser(officeId, UniqueName());
+        var user = await CreateUserAsync(officeId, UniqueName());
         await AddUserAsync(user);
 
         var firstCompanies = new[] { CompanyId.New(), CompanyId.New() };
@@ -267,7 +269,7 @@ public sealed class IdentityPersistenceTests(PostgreSqlFixture database)
     public async Task PersistsScalarChangesOnTrackedAggregates()
     {
         var officeId = OfficeId.New();
-        var user = CreateUser(officeId, UniqueName());
+        var user = await CreateUserAsync(officeId, UniqueName());
         var role = Role.CreateCustom(officeId, UniqueName(), []).Value;
 
         await using (var context = database.CreateContext(new TestTenantContext(officeId)))
@@ -299,8 +301,18 @@ public sealed class IdentityPersistenceTests(PostgreSqlFixture database)
         }
     }
 
-    private static User CreateUser(OfficeId officeId, string name) =>
-        User.Create(officeId, name, "Test user", RoleId.New(), CompanyScope.All()).Value;
+    private async Task InsertSystemRoleAsync(Role role)
+    {
+        var permissions = role.Permissions.Select(permission => permission.Value).ToArray();
+        await using var context = database.CreateContext(new TestTenantContext(null));
+        await context.Database.ExecuteSqlAsync($"""
+            INSERT INTO identity.roles (id, office_id, name, is_system, permissions)
+            VALUES ({role.Id.Value}, NULL, {role.Name}, true, {permissions})
+            """);
+    }
+
+    private async Task<User> CreateUserAsync(OfficeId officeId, string name) =>
+        User.Create(officeId, name, "Test user", await database.AddRoleAsync(officeId), CompanyScope.All()).Value;
 
     private static string UniqueName() => $"u{Guid.NewGuid():N}";
 }

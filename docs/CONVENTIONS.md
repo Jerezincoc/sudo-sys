@@ -23,7 +23,7 @@ Guia curto para humanos e agentes. Objetivo: código fácil de entender e de man
 
 - `net10.0`, `Nullable` habilitado, avisos tratados como erro (`Directory.Build.props`). Não desligar regra para fazer o build passar; corrigir a causa.
 - Código em inglês técnico, no estilo .NET (PascalCase tipos/métodos, camelCase locais, `_campo` privado). Termos do domínio trabalhista ficam em português quando não há tradução estável (`Competencia`, `Rubrica`, `Vinculo`) e usados de forma consistente.
-- Dinheiro é sempre `decimal`, nunca `float`/`double`. Arredondamento só pela política central (OD-014).
+- Dinheiro é sempre `decimal` (tipo `Money`), nunca `float`/`double`. Arredondamento só pela política central `RoundingPolicy` (OD-014); o padrão `Provisional` (2 casas, `AwayFromZero`) é PROVISÓRIO, a confirmar por Jeremias.
 - Competência e data civil são tipos próprios, separados de `DateTime`/`DateTimeOffset`. Timestamps de auditoria em UTC (OD-014).
 - Preferir `record`/imutabilidade para valores; entidades mudam estado por métodos que protegem invariantes, sem setters públicos.
 - Exceção para erro excepcional; resultado explícito para falha de negócio esperada (validação, regra violada). Não usar exceção como fluxo normal.

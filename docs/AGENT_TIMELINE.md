@@ -167,3 +167,86 @@ Regras:
 - Commit: HEAD desta entrada
 - Decisões/pendências: conferir a primeira execução do CI; majors das ferramentas de teste não foram atualizados
 - Próximo passo: push e PR
+## 2026-12-23T00:25:47-03:00 — Claude — fase 1: início (correções da persistência da Identidade)
+
+- Branch: `claude/project-thread-77gk7j-fase1`
+- Ação/tarefa: início da fase 1, um commit por correção: (A) coleções nativas, (B) concorrência, (C) perfil de sistema, (D) perfil de outro escritório, (E) limites e pendências
+- Arquivos esperados: `src/core/Identity/*`, `tests/SudoSys.Identity.*`, `docs/proposals/PROP-002-persistencia-identidade.md`, `docs/AGENT_TIMELINE.md`
+- Próximo passo: coleções nativas, com teste vermelho antes de cada correção
+## 2026-12-23T00:29:30-03:00 — Claude — fase 1: correções da persistência da Identidade concluídas
+
+- Branch: `claude/project-thread-77gk7j-fase1`
+- Ação/tarefa: coleções como arrays nativos; concorrência por `xmin`; perfil de sistema protegido; perfil de outro escritório recusado, com FK em `users.role_id`; limites e pendências registrados na PROP-002. Nenhuma decisão [FECHADO]/[ABERTO] alterada
+- Arquivos afetados: `src/core/Identity/*` (4 migrations novas; `InitialIdentity` sem edição), `tests/SudoSys.Identity.*`, `docs/proposals/PROP-002-persistencia-identidade.md`, `docs/AGENT_TIMELINE.md`
+- Testes/validações: build Release 0 avisos/0 erros; 86 testes aprovados (46 domínio, 12 arquitetura, 28 integração); sem mudança de modelo pendente. Local com SDK 10.0.116 (`global.json` ajustado só temporariamente) e PostgreSQL 16
+- Commit: HEAD desta entrada
+- Decisões/pendências: aguardam Jeremias: perfis globais ou copiados por escritório; login por e-mail único; permissões de LOW/MEDIUM/HIGH/MASTER e sua instalação. A migration das coleções é destrutiva e exige backup (OD-006)
+- Próximo passo: revisão; a fatia 3 deve seguir as exigências de login registradas na PROP-002
+## 2026-12-23T00:32:54-03:00 — Claude — fase 1: achados da revisão na migration das coleções
+
+- Branch: `claude/project-thread-77gk7j-fase1`
+- Ação/tarefa: a migration das coleções (ainda não mesclada) passa a bloquear as tabelas e a recusar, antes de copiar ou apagar, linha filha de outro escritório e `role_id` órfão ou de outro escritório; testes de migração comparam o conteúdo; limite de isolamento registrado na PROP-002
+- Arquivos afetados: migration `NativeCollections`, `MigrationTests.cs`, `PROP-002-persistencia-identidade.md`, `AGENT_TIMELINE.md`
+- Testes/validações: build Release 0 avisos/0 erros; 90 testes aprovados (46 domínio, 12 arquitetura, 32 integração)
+- Commit: HEAD desta entrada
+- Decisões/pendências: nenhuma nova
+- Próximo passo: revisão
+## 2026-12-23T00:34:55-03:00 — Claude — fase 2: início (limpezas e SharedKernel)
+
+- Branch: `claude/project-thread-77gk7j-fundacao`
+- Ação/tarefa: limpezas da Identidade e do SharedKernel; tipos de dinheiro, competência e arredondamento (OD-014)
+- Arquivos esperados: `src/core/*`, `tests/SudoSys.Identity.*`, `tests/SudoSys.ArchitectureTests`, `docs/AGENT_TIMELINE.md`
+- Próximo passo: IDs ordenáveis por tempo
+## 2026-12-23T00:38:34-03:00 — Claude — fase 2: limpezas e base do SharedKernel concluídas
+
+- Branch: `claude/project-thread-77gk7j-fundacao`
+- Ação/tarefa: IDs em UUID v7; conversores de ID por convenção; marcadores de assembly sem uso removidos; código do erro na exceção de `Result.Value`; login recusa caracteres invisíveis; nome de exibição limitado a 120; `Money`, `Competencia` e `RoundingPolicy` no SharedKernel. Nenhuma decisão [FECHADO]/[ABERTO] alterada
+- Arquivos afetados: `src/core/*` (migration `DisplayNameLimit`), `tests/*` (projeto novo `SudoSys.SharedKernel.Tests`), `SudoSys.slnx`, `README.md`, `docs/CONVENTIONS.md`, `PROP-002`, `docs/AGENT_TIMELINE.md`
+- Testes/validações: build Release 0 avisos/0 erros; 141 testes aprovados (66 domínio, 30 SharedKernel, 12 arquitetura, 33 integração). Local com SDK 10.0.116 (`global.json` ajustado só temporariamente) e PostgreSQL 16
+- Commit: HEAD desta entrada
+- Decisões/pendências: aguardam Jeremias: modo e momento do arredondamento (padrão atual provisório); se nome de perfil deve ser único por escritório (PROP-001/002 não tratam; não implementado)
+- Próximo passo: revisão
+## 2026-12-23T01:05:16-03:00 — Claude — fase 3: primeiro cálculo de holerite (domínio)
+
+- Branch: `claude/project-thread-77gk7j-calculo`
+- Ação/tarefa: `SudoSys.Payroll.Domain` com tabelas versionadas passadas como dados, INSS progressivo, IRRF mensal (com redução da Lei 15.270/2025), FGTS e holerite com memória de cálculo. Só domínio. Nenhuma decisão [FECHADO]/[ABERTO] alterada
+- Arquivos afetados: `src/core/Payroll/*`, `tests/SudoSys.Payroll.Domain.Tests`, `tests/SudoSys.ArchitectureTests`, `SudoSys.slnx`, `README.md`, `PROP-004`, `docs/AGENT_TIMELINE.md`
+- Testes/validações: build Release 0 avisos/0 erros; 192 testes aprovados (49 folha, 66 Identidade, 30 SharedKernel, 14 arquitetura, 33 integração). Local com SDK 10.0.116 (`global.json` ajustado só temporariamente) e PostgreSQL 16
+- Commit: HEAD desta entrada
+- Decisões/pendências: aguardam Jeremias, na PROP-004: conferência oficial das tabelas, base da redução do IRRF, arredondamento, mês que escolhe a tabela do IRRF, fim de vigência, dispensa de IRRF até R$ 10,00
+## 2026-12-23T00:50:28-03:00 — Claude — núcleo de autenticação da Identidade
+
+- Branch: `claude/project-thread-77gk7j-auth`, empilhada sobre a fundação
+- Ação/tarefa: senha, sessões, refresh token rotativo, trilha de acesso, login com bloqueio, logout e troca de senha (OD-003, PROP-001, PROP-002). Sem endpoints, JWT, bootstrap de MASTER ou perfis padrão
+- Arquivos afetados: `src/core/Identity/*` (migrations `UserPasswordHash` e `Sessions`), `tests/*`, `docs/proposals/PROP-003-autenticacao.md`, `docs/AGENT_TIMELINE.md`
+- Testes/validações: build Release 0 avisos/0 erros; 196 testes aprovados (75 domínio, 30 SharedKernel, 14 arquitetura, 77 integração). Local com SDK 10.0.116 (`global.json` ajustado só temporariamente) e PostgreSQL 16
+- Commit: HEAD desta entrada
+- Decisões/pendências: PROP-003 §3 aberta para Jeremias; regra de senha provisória
+- Próximo passo: revisão de segurança (PROP-001 §5) antes de expor qualquer endpoint
+## 2026-12-23T00:58:57-03:00 — Claude — autenticação: achados da revisão de segurança
+
+- Branch: `claude/project-thread-77gk7j-auth`
+- Ação/tarefa: revogação sem concorrência otimista; gravações de segurança imunes ao cancelamento do chamador; testes das corridas na troca de senha; reuso em sessão já revogada não gera novo evento; aviso sobre o `Down` da migration `Sessions`
+- Arquivos afetados: `src/core/Identity/*` (Application e Infrastructure, sem migration), `tests/SudoSys.Identity.IntegrationTests`, `PROP-003`, `AGENT_TIMELINE.md`
+- Testes/validações: build Release 0 avisos/0 erros; 208 testes aprovados (75 domínio, 30 SharedKernel, 14 arquitetura, 89 integração)
+- Commit: HEAD desta entrada
+- Decisões/pendências: nenhuma nova; PROP-003 §3 segue aberta
+- Próximo passo: revisão
+## 2026-12-23T01:00:40-03:00 — Claude — autenticação: rotação não impede a troca de senha
+
+- Branch: `claude/project-thread-77gk7j-auth`
+- Ação/tarefa: a troca de senha revoga as sessões por `UPDATE` direto, depois de gravar o usuário, na mesma transação
+- Arquivos afetados: `src/core/Identity/*` (Application e Infrastructure), testes de integração, `PROP-003`, `AGENT_TIMELINE.md`
+- Testes/validações: build Release 0 avisos/0 erros; 211 testes aprovados (75 domínio, 30 SharedKernel, 14 arquitetura, 92 integração)
+- Commit: HEAD desta entrada
+- Decisões/pendências: nenhuma nova
+- Próximo passo: revisão
+## 2026-12-23T01:09:45-03:00 — Claude — fase 3: correções da revisão do cálculo
+
+- Branch: `claude/project-thread-77gk7j-calculo`
+- Ação/tarefa: IRRF escolhe a tabela pelo mês de pagamento; dispensa de retenção até o limite da tabela; validação da tabela de IRRF; testes de bordas, salário zero e redução parcial. Nenhuma decisão [FECHADO]/[ABERTO] alterada
+- Arquivos afetados: `src/core/Payroll/*`, `tests/SudoSys.Payroll.Domain.Tests`, `PROP-004`, `docs/AGENT_TIMELINE.md`
+- Testes/validações: build Release 0 avisos/0 erros; 294 testes aprovados (81 folha, 30 SharedKernel, 75 Identidade, 16 arquitetura, 92 integração). Local com SDK 10.0.116 (`global.json` ajustado só temporariamente) e PostgreSQL 16
+- Commit: HEAD desta entrada
+- Decisões/pendências: confirmar na PROP-004 os artigos da IN RFB 1.500/2014; limite com vários pagamentos no mês não implementado; fim de vigência segue em aberto
+- Próximo passo: revisão

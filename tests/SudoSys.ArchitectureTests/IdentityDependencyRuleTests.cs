@@ -35,6 +35,17 @@ public class IdentityDependencyRuleTests
         Assert.DoesNotContain(packages, package => package.Contains("Npgsql", StringComparison.OrdinalIgnoreCase));
     }
 
+    [Theory]
+    [InlineData("SudoSys.Identity.Domain")]
+    [InlineData("SudoSys.Identity.Application")]
+    public void DomainEApplicationNaoReferenciamAspNet(string projeto)
+    {
+        var packages = ProjectReferences.PackagesOf(projeto).Concat(ProjectReferences.FrameworksOf(projeto));
+
+        Assert.DoesNotContain(packages, package => package.Contains("AspNetCore", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(packages, package => package.Contains("Microsoft.Extensions.Identity", StringComparison.OrdinalIgnoreCase));
+    }
+
     [Fact]
     public void InfrastructurePodeReferenciarPersistencia()
     {

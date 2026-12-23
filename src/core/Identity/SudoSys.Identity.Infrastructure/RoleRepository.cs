@@ -6,19 +6,16 @@ namespace SudoSys.Identity.Infrastructure;
 
 public sealed class RoleRepository(IdentityDbContext context) : IRoleRepository
 {
-    public async Task<Role?> GetByIdAsync(RoleId id, CancellationToken cancellationToken)
-    {
-        var role = await context.Roles.SingleOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
-        if (role is not null)
-        {
-            await RestorePermissionsAsync([role], cancellationToken);
-        }
-
-        return role;
-    }
+    public Task<Role?> GetByIdAsync(RoleId id, CancellationToken cancellationToken) =>
+        context.Roles.SingleOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
 
     public async Task AddAsync(Role role, CancellationToken cancellationToken)
     {
+        if (role.IsSystem)
+        {
+            throw new InvalidOperationException("System roles cannot be written by an office.");
+        }
+
         if (role.OfficeId is { } officeId)
         {
             context.EnsureCurrentOffice(officeId);
@@ -27,25 +24,6 @@ public sealed class RoleRepository(IdentityDbContext context) : IRoleRepository
         await context.Roles.AddAsync(role, cancellationToken);
     }
 
-    public async Task<IReadOnlyList<Role>> ListAvailableAsync(CancellationToken cancellationToken)
-    {
-        var roles = await context.Roles.OrderBy(role => role.Name).ToListAsync(cancellationToken);
-        await RestorePermissionsAsync(roles, cancellationToken);
-        return roles;
-    }
-
-    private async Task RestorePermissionsAsync(IReadOnlyCollection<Role> roles, CancellationToken cancellationToken)
-    {
-        var roleIds = roles.Select(role => role.Id).ToList();
-        var rows = await context.RolePermissions
-            .Where(row => roleIds.Contains(row.RoleId))
-            .ToListAsync(cancellationToken);
-
-        foreach (var role in roles)
-        {
-            role.RestorePermissions(rows
-                .Where(row => row.RoleId == role.Id)
-                .Select(row => Permission.Create(row.Permission).Value));
-        }
-    }
+    public async Task<IReadOnlyList<Role>> ListAvailableAsync(CancellationToken cancellationToken) =>
+        await context.Roles.OrderBy(role => role.Name).ToListAsync(cancellationToken);
 }
