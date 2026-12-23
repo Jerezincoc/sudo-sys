@@ -130,6 +130,37 @@ public class IrrfCalculatorTests
         Money.Zero,
         null));
 
+    [Theory]
+    [InlineData("dependente")]
+    [InlineData("simplificado")]
+    [InlineData("dispensa")]
+    [InlineData("parcela")]
+    [InlineData("reducao-integral-ate")]
+    [InlineData("reducao-maxima")]
+    [InlineData("reducao-fim")]
+    [InlineData("reducao-intercepto")]
+    [InlineData("reducao-coeficiente")]
+    [InlineData("reducao-limites-invertidos")]
+    public void RecusaTabelaComValorInvalido(string invalid)
+    {
+        Money Value(string field, decimal valid) => new(invalid == field ? -0.01m : valid);
+        var reduction = new IrrfReduction(
+            Value("reducao-integral-ate", 5000m),
+            Value("reducao-maxima", 312.89m),
+            invalid == "reducao-limites-invertidos" ? new Money(4999.99m) : Value("reducao-fim", 7350m),
+            Value("reducao-intercepto", 978.62m),
+            invalid == "reducao-coeficiente" ? -0.1m : 0.133145m);
+
+        Assert.ThrowsAny<ArgumentException>(() => new IrrfTable(
+            OfficialTables.Month(2026, 1),
+            "teste",
+            [new IrrfBand(null, 0.1m, Value("parcela", 0m))],
+            Value("dependente", 0m),
+            Value("simplificado", 0m),
+            Value("dispensa", 0m),
+            reduction));
+    }
+
     private static Result<IrrfResult> Calculate(int year, int month, string gross, string inss, int dependents) =>
         IrrfCalculator.Calculate(
             OfficialTables.Month(year, month),

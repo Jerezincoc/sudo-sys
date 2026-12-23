@@ -36,6 +36,22 @@ public sealed class IrrfTable : IEffectiveDated
         foreach (var band in Bands)
         {
             Guard.Rate(band.Rate);
+            Guard.NotNegative(band.Deduction.Amount);
+        }
+
+        Guard.NotNegative(dependentDeduction.Amount, simplifiedDiscount.Amount, withholdingWaiverLimit.Amount);
+        if (reduction is not null)
+        {
+            Guard.NotNegative(
+                reduction.FullReductionUpTo.Amount,
+                reduction.MaxReduction.Amount,
+                reduction.PhaseOutUpTo.Amount,
+                reduction.Intercept.Amount,
+                reduction.Slope);
+            if (reduction.PhaseOutUpTo < reduction.FullReductionUpTo)
+            {
+                throw new ArgumentException("The reduction cannot end before its full range.", nameof(reduction));
+            }
         }
 
         EffectiveFrom = effectiveFrom;

@@ -10,6 +10,14 @@ internal static class Guard
         ArgumentOutOfRangeException.ThrowIfGreaterThan(rate, 1m);
     }
 
+    public static void NotNegative(params ReadOnlySpan<decimal> values)
+    {
+        foreach (var value in values)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value, nameof(values));
+        }
+    }
+
     /// <summary>Limites positivos e estritamente crescentes.</summary>
     public static void AscendingLimits(IEnumerable<Money> limits)
     {
