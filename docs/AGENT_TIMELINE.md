@@ -241,3 +241,12 @@ Regras:
 - Commit: HEAD desta entrada
 - Decisões/pendências: nenhuma nova
 - Próximo passo: revisão
+## 2026-12-23T01:09:45-03:00 — Claude — fase 3: correções da revisão do cálculo
+
+- Branch: `claude/project-thread-77gk7j-calculo`
+- Ação/tarefa: IRRF escolhe a tabela pelo mês de pagamento; dispensa de retenção até o limite da tabela; validação da tabela de IRRF; testes de bordas, salário zero e redução parcial. Nenhuma decisão [FECHADO]/[ABERTO] alterada
+- Arquivos afetados: `src/core/Payroll/*`, `tests/SudoSys.Payroll.Domain.Tests`, `PROP-004`, `docs/AGENT_TIMELINE.md`
+- Testes/validações: build Release 0 avisos/0 erros; 294 testes aprovados (81 folha, 30 SharedKernel, 75 Identidade, 16 arquitetura, 92 integração). Local com SDK 10.0.116 (`global.json` ajustado só temporariamente) e PostgreSQL 16
+- Commit: HEAD desta entrada
+- Decisões/pendências: confirmar na PROP-004 os artigos da IN RFB 1.500/2014; limite com vários pagamentos no mês não implementado; fim de vigência segue em aberto
+- Próximo passo: revisão

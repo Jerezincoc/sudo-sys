@@ -6,8 +6,8 @@
 
 - Projeto `src/core/Payroll/SudoSys.Payroll.Domain` (referencia só o `SharedKernel`). Sem persistência, API ou outras camadas. Folha continua sendo domínio *candidato* (AD-004, [ABERTO]); o nome e o recorte do módulo podem mudar.
 - Tabelas com vigência (OD-022) recebidas como dados (`PayrollTables`). Não há valor legal no código de produção; os valores estão nos testes (`OfficialTables.cs`). Onde e como guardar e publicar as tabelas segue [ABERTO] (PD-004).
-- A tabela vigente é a de início mais recente até a competência. Sem tabela, ou com duas no mesmo início, o cálculo falha.
-- INSS progressivo com teto; IRRF mensal com dependentes, desconto simplificado quando maior que as deduções legais e redução da Lei 15.270/2025; FGTS como encargo; holerite de um salário mensal.
+- A tabela vigente é a de início mais recente até o mês de referência: a competência para INSS e FGTS, o **mês de pagamento** para o IRRF (IN RFB nº 1.500/2014, art. 58). O holerite recebe os dois. Sem tabela, ou com duas no mesmo início, o cálculo falha.
+- INSS progressivo com teto; IRRF mensal com dependentes, desconto simplificado quando maior que as deduções legais e redução da Lei 15.270/2025; dispensa de retenção até o limite informado na tabela (R$ 10,00), com passo próprio na memória; FGTS como encargo; holerite de um salário mensal.
 - Memória de cálculo (OD-020): cada passo com tipo, base, alíquota e valor, mais a norma e a vigência da tabela usada.
 - Arredondamento: `RoundingPolicy` recebida por parâmetro (nos testes, a **provisória**: 2 casas, metade para longe do zero), aplicada **só no total de cada tributo**. Os passos intermediários ficam sem arredondar. O IRRF deduz o INSS já arredondado, que é o valor descontado.
 
@@ -21,11 +21,13 @@ Os valores foram conferidos **por resumo de página**, não no texto oficial.
 | INSS 2026: 1.621,00 (7,5%), 2.902,84 (9%), 4.354,27 (12%), 8.475,55 (14%) | Portaria Interministerial MPS/MF nº 13, de 9/1/2026 |
 | IRRF desde maio/2025: isento até 2.428,80; 2.826,65 (7,5%, deduz 182,16); 3.751,05 (15%, 394,16); 4.664,68 (22,5%, 675,49); acima (27,5%, 908,73). Dependente 189,59; desconto simplificado 607,20 | Lei nº 15.191/2025; [tabelas 2026 da Receita](https://www.gov.br/receitafederal/pt-br/assuntos/meu-imposto-de-renda/tabelas/2026) |
 | Redução desde 2026: até 5.000,00, até 312,89; de 5.000,01 a 7.350,00, 978,62 − 0,133145 × rendimentos tributáveis; limitada ao imposto | Lei nº 15.270/2025 |
+| Dispensa de retenção de IRRF até 10,00 | Lei nº 9.430/1996, art. 67; IN RFB nº 1.500/2014, art. 61 |
+| IRRF pelo mês do pagamento | IN RFB nº 1.500/2014, art. 58 |
 | FGTS 8% | Lei nº 8.036/1990, art. 15 |
 
 Os casos de bruto 2.800, 4.500, 6.000 e 8.500 vieram do legado (`v1.0-legacy`, `CalculoFolha.test.ts`) e foram recalculados.
 
-## Exemplos para conferir (competência 01/2026)
+## Exemplos para conferir (competência e pagamento em 01/2026)
 
 ### 1. Salário 6.000,00, sem dependentes
 
@@ -82,9 +84,9 @@ Total 641,5144 → **641,51**.
 1. **Texto oficial:** todos os valores da tabela de fontes.
 2. **Base da redução do IRRF:** usamos o rendimento bruto tributável (como o exemplo da Receita), não a base após deduções.
 3. **Arredondamento:** modo e momento. Ex.: bruto 1.621,00 dá INSS 121,575 → 121,58. Arredondar ou truncar por faixa pode mudar centavos.
-4. **Qual mês escolhe a tabela do IRRF:** hoje é a competência. O IRRF costuma seguir a data do pagamento (regime de caixa); salário de 12/2025 pago em 01/2026 mudaria de tabela. Precisa de decisão antes da folha real.
+4. **Mês do IRRF: implementado conforme a IN RFB 1.500/2014, art. 58; confirmar.** Ex.: salário de 6.000,00 de 12/2025 tem INSS 649,60; pago em 12/2025, IRRF 562,63; pago em 01/2026, IRRF 382,88 (com a redução). Os artigos citados (58 e 61) não foram conferidos no texto oficial.
 5. **Tabela sem fim de vigência:** uma competência de 2027 usaria as tabelas de 2026 sem avisar, se as de 2027 não forem cadastradas. Queremos fim de vigência ou alerta?
-6. **Dispensa de IRRF de pequeno valor** (até R$ 10,00, Lei nº 9.430/1996, art. 67): não aplicada. Confirmar se e como se aplica à folha.
+6. **Dispensa até R$ 10,00: implementada conforme a IN RFB 1.500/2014, art. 61, e a Lei 9.430/1996, art. 67; confirmar.** Ex.: bruto 5.020,00 apura 7,16 e não retém. O cálculo olha um pagamento só: **com vários pagamentos no mês, o limite (e a própria apuração) deve valer para a soma**, o que ainda não existe.
 7. **IRRF de janeiro a abril/2025:** sem tabela confirmada; o cálculo falha. O legado usa a da Lei 14.848/2024, a conferir.
 
 ## Fora de escopo
