@@ -9,7 +9,7 @@ public readonly record struct OfficeId
 
     public Guid Value { get; }
 
-    public static OfficeId New() => new(Guid.NewGuid());
+    public static OfficeId New() => new(Guid.CreateVersion7());
 
     public static Result<OfficeId> From(Guid value) => value == Guid.Empty
         ? Result.Failure<OfficeId>(new Error("office_id.empty", "Office identifier cannot be empty."))

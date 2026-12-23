@@ -15,6 +15,15 @@ public class IdTests
     }
 
     [Fact]
+    public void NewCreatesTimeOrderedIdentifiers()
+    {
+        Assert.Equal(7, OfficeId.New().Value.Version);
+        Assert.Equal(7, CompanyId.New().Value.Version);
+        Assert.Equal(7, UserId.New().Value.Version);
+        Assert.Equal(7, RoleId.New().Value.Version);
+    }
+
+    [Fact]
     public void FromPreservesValidGuid()
     {
         var value = Guid.NewGuid();

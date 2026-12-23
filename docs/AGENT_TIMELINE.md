@@ -191,3 +191,9 @@ Regras:
 - Commit: HEAD desta entrada
 - Decisões/pendências: nenhuma nova
 - Próximo passo: revisão
+## 2026-12-23T00:34:55-03:00 — Claude — fase 2: início (limpezas e SharedKernel)
+
+- Branch: `claude/project-thread-77gk7j-fundacao`
+- Ação/tarefa: limpezas da Identidade e do SharedKernel; tipos de dinheiro, competência e arredondamento (OD-014)
+- Arquivos esperados: `src/core/*`, `tests/SudoSys.Identity.*`, `tests/SudoSys.ArchitectureTests`, `docs/AGENT_TIMELINE.md`
+- Próximo passo: IDs ordenáveis por tempo
