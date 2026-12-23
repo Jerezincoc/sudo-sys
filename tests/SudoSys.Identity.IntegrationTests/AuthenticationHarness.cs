@@ -1,0 +1,145 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Npgsql;
+using SudoSys.Identity.Application;
+using SudoSys.Identity.Domain;
+using SudoSys.Identity.Infrastructure;
+using SudoSys.SharedKernel;
+
+namespace SudoSys.Identity.IntegrationTests;
+
+internal sealed class ManualTimeProvider : TimeProvider
+{
+    public DateTimeOffset Now { get; set; } = new(2026, 12, 23, 12, 0, 0, TimeSpan.Zero);
+
+    public override DateTimeOffset GetUtcNow() => Now;
+}
+
+/// <summary>Hasher real, com um gancho entre a leitura do usuário e a gravação.</summary>
+internal sealed class HookedPasswordHasher : IPasswordHasher
+{
+    private static readonly IdentityPasswordHasher Real = new();
+    private int _verifications;
+
+    public int Verifications => _verifications;
+
+    public Action<int>? OnVerify { get; set; }
+
+    public string Hash(string password) => Real.Hash(password);
+
+    public bool Verify(string? passwordHash, string password)
+    {
+        var result = Real.Verify(passwordHash, password);
+        var count = Interlocked.Increment(ref _verifications);
+        OnVerify?.Invoke(count);
+        return result;
+    }
+}
+
+internal sealed class AuthenticationHarness
+{
+    public const string Password = "senha-correta-123";
+
+    private readonly PostgreSqlFixture _database;
+
+    public AuthenticationHarness(PostgreSqlFixture database, params IInterceptor[] interceptors)
+    {
+        _database = database;
+        var builder = new DbContextOptionsBuilder<IdentityDbContext>().UseNpgsql(database.ConnectionString);
+        builder.AddInterceptors(interceptors);
+        Service = new AuthenticationService(
+            new AuthenticationStoreFactory(builder.Options), Hasher, Time, new AuthenticationOptions());
+    }
+
+    public OfficeId OfficeId { get; } = OfficeId.New();
+
+    public ManualTimeProvider Time { get; } = new();
+
+    public HookedPasswordHasher Hasher { get; } = new();
+
+    public AuthenticationService Service { get; }
+
+    public async Task<User> AddUserAsync(bool withPassword = true, bool mustChange = false)
+    {
+        var user = User.Create(
+            OfficeId, $"u{Guid.NewGuid():N}", "Auth", await _database.AddRoleAsync(OfficeId), CompanyScope.All()).Value;
+        if (withPassword)
+        {
+            var hash = Hasher.Hash(Password);
+            _ = mustChange ? user.SetInitialPassword(hash) : user.ChangePassword(hash);
+        }
+
+        await using var context = Context();
+        context.Add(user);
+        await context.SaveChangesAsync();
+        return user;
+    }
+
+    public Task<Result<LoginOutcome>> LoginAsync(UserId userId, string password = Password) =>
+        Service.LoginAsync(OfficeId, userId, password, Guid.NewGuid(), CancellationToken.None);
+
+    public IdentityDbContext Context() => _database.CreateContext(new TestTenantContext(OfficeId));
+
+    public async Task ChangeUserAsync(UserId id, Action<User> change)
+    {
+        await using var context = Context();
+        change(await context.Set<User>().SingleAsync(user => user.Id == id));
+        await context.SaveChangesAsync();
+    }
+
+    public async Task<User> UserAsync(UserId id)
+    {
+        await using var context = Context();
+        return await context.Set<User>().SingleAsync(user => user.Id == id);
+    }
+
+    public async Task<List<Session>> SessionsAsync()
+    {
+        await using var context = Context();
+        return await context.Set<Session>().OrderBy(session => session.CreatedAt).ToListAsync();
+    }
+
+    public async Task<List<AccessEvent>> EventsAsync()
+    {
+        await using var context = Context();
+        return await context.Set<AccessEvent>().OrderBy(access => access.Id).ToListAsync();
+    }
+
+    /// <summary>Todas as linhas de todas as tabelas do módulo, como texto.</summary>
+    public async Task<string> DumpDatabaseAsync()
+    {
+        await using var connection = new NpgsqlConnection(_database.ConnectionString);
+        await connection.OpenAsync();
+        var dump = new System.Text.StringBuilder();
+        foreach (var table in new[] { "users", "sessions", "refresh_tokens", "access_events" })
+        {
+            await using var command = new NpgsqlCommand($"SELECT row_to_json(t)::text FROM identity.{table} t", connection);
+            await using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                dump.AppendLine(reader.GetString(0));
+            }
+        }
+
+        return dump.ToString();
+    }
+}
+
+internal sealed class FailingSaveInterceptor : SaveChangesInterceptor
+{
+    public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
+        DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default) =>
+        throw new InvalidOperationException("banco indisponível");
+}
+
+internal sealed class AlwaysConflictingSaveInterceptor : SaveChangesInterceptor
+{
+    public int Attempts { get; private set; }
+
+    public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
+        DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+    {
+        Attempts++;
+        throw new DbUpdateConcurrencyException("conflito forçado");
+    }
+}

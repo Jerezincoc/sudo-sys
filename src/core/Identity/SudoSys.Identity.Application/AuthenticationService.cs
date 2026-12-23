@@ -1,0 +1,141 @@
+using SudoSys.Identity.Domain;
+using SudoSys.SharedKernel;
+
+namespace SudoSys.Identity.Application;
+
+/// <summary>
+/// Núcleo de autenticação (PROP-003). Recebe o par (escritório, usuário) já resolvido. Em qualquer
+/// dúvida nega, e nada é devolvido antes de gravado.
+/// </summary>
+public sealed class AuthenticationService(
+    IAuthenticationStoreFactory stores,
+    IPasswordHasher hasher,
+    TimeProvider time,
+    AuthenticationOptions options)
+{
+    private static readonly Error InvalidCredentials =
+        new("auth.invalid_credentials", "Invalid credentials.");
+
+    public Task<Result<LoginOutcome>> LoginAsync(
+        OfficeId officeId,
+        UserId userId,
+        string password,
+        Guid correlationId,
+        CancellationToken cancellationToken)
+    {
+        var denied = Result.Failure<LoginOutcome>(InvalidCredentials);
+        if (officeId.Value == Guid.Empty)
+        {
+            return Task.FromResult(denied);
+        }
+
+        var check = new PasswordCheck(hasher, password);
+        return RetryAsync(officeId, denied, async store =>
+        {
+            var user = await CheckCredentialsAsync(
+                store, officeId, userId, check, AccessEventType.LoginFailed, correlationId, cancellationToken);
+            if (user is null)
+            {
+                return denied;
+            }
+
+            var now = time.GetUtcNow();
+            store.ForceUpdate(user);
+            if (user.MustChangePassword)
+            {
+                store.Add(AccessEvent.Record(
+                    officeId, now, AccessEventType.LoginRequiresPasswordChange, correlationId, user.Id, user.Id));
+                await store.SaveChangesAsync(cancellationToken);
+                return Result.Success(LoginOutcome.ChangePasswordFirst());
+            }
+
+            var session = Session.Open(
+                officeId, user.Id, now, options.RefreshIdleTimeout, options.SessionAbsoluteLifetime);
+            store.Add(session);
+            var tokens = IssueRefreshToken(store, session, now);
+            store.Add(AccessEvent.Record(
+                officeId, now, AccessEventType.LoginSucceeded, correlationId, user.Id, user.Id, session.Id));
+            await store.SaveChangesAsync(cancellationToken);
+            return Result.Success(LoginOutcome.SignedIn(tokens));
+        });
+    }
+
+    /// <summary>
+    /// Devolve o usuário com a senha conferida e o contador zerado, ainda por gravar. Nulo quando a
+    /// tentativa foi negada, e então a negativa já está gravada.
+    /// </summary>
+    private async Task<User?> CheckCredentialsAsync(
+        IAuthenticationStore store,
+        OfficeId officeId,
+        UserId userId,
+        PasswordCheck check,
+        AccessEventType failure,
+        Guid correlationId,
+        CancellationToken cancellationToken)
+    {
+        var user = await store.FindUserAsync(userId, cancellationToken);
+        var matches = check.Matches(user?.PasswordHash);
+        var now = time.GetUtcNow();
+        var allowed = user?.PasswordHash is not null && user.CanAuthenticate(now);
+        if (allowed && matches && user!.RegisterSuccessfulLogin(now).IsSuccess)
+        {
+            return user;
+        }
+
+        store.Add(AccessEvent.Record(officeId, now, failure, correlationId, user?.Id));
+        // Bloqueado ou desativado não conta: a falha só soma para quem ainda poderia entrar.
+        if (allowed && !matches && user!.RegisterFailedLogin(now, options.Lockout).IsSuccess
+            && user.Status == UserStatus.Locked)
+        {
+            store.Add(AccessEvent.Record(officeId, now, AccessEventType.AccountLocked, correlationId, user.Id));
+        }
+
+        await store.SaveChangesAsync(cancellationToken);
+        return null;
+    }
+
+    private static SessionTokens IssueRefreshToken(IAuthenticationStore store, Session session, DateTimeOffset now)
+    {
+        var token = RefreshTokenFormat.New(session.OfficeId);
+        store.Add(RefreshToken.Issue(session.OfficeId, session.Id, RefreshTokenFormat.Hash(token), now));
+        return new SessionTokens(session.Id, session.UserId, token);
+    }
+
+    // Um conflito significa que outra gravação venceu: relê e reavalia. Uma tentativa a mais que o
+    // limite de falhas basta para que falhas simultâneas sejam todas contadas até o bloqueio.
+    private async Task<T> RetryAsync<T>(OfficeId officeId, T exhausted, Func<IAuthenticationStore, Task<T>> attempt)
+    {
+        for (var tries = 0; tries <= options.Lockout.MaxFailedAttempts; tries++)
+        {
+            await using var store = stores.Open(officeId);
+            try
+            {
+                return await attempt(store);
+            }
+            catch (ConcurrencyConflictException)
+            {
+                // A unidade de trabalho é descartada; nada dela foi gravado.
+            }
+        }
+
+        return exhausted;
+    }
+
+    /// <summary>Só repete o hash, que é caro, se a senha guardada mudou entre as tentativas.</summary>
+    private sealed class PasswordCheck(IPasswordHasher hasher, string? password)
+    {
+        private string? _hash;
+        private bool? _matches;
+
+        public bool Matches(string? hash)
+        {
+            if (_matches is null || !string.Equals(_hash, hash, StringComparison.Ordinal))
+            {
+                _hash = hash;
+                _matches = hasher.Verify(hash, password ?? string.Empty);
+            }
+
+            return _matches.Value;
+        }
+    }
+}

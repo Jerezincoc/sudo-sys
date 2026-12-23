@@ -1,0 +1,30 @@
+using SudoSys.Identity.Domain;
+using SudoSys.SharedKernel;
+
+namespace SudoSys.Identity.Application;
+
+/// <summary>
+/// A autenticação acontece antes de haver um escritório corrente: cada tentativa abre uma unidade de
+/// trabalho nova, presa ao escritório informado, e por isso sempre relê do banco.
+/// </summary>
+public interface IAuthenticationStoreFactory
+{
+    IAuthenticationStore Open(OfficeId officeId);
+}
+
+public interface IAuthenticationStore : IAsyncDisposable
+{
+    Task<User?> FindUserAsync(UserId id, CancellationToken cancellationToken);
+
+    void Add(Session session);
+
+    void Add(RefreshToken token);
+
+    void Add(AccessEvent accessEvent);
+
+    /// <summary>Grava o usuário mesmo sem mudança de valor, para conferir se a leitura ainda vale.</summary>
+    void ForceUpdate(User user);
+
+    /// <summary>Grava tudo numa transação; lança <see cref="ConcurrencyConflictException"/>.</summary>
+    Task SaveChangesAsync(CancellationToken cancellationToken);
+}
