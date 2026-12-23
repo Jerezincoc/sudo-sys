@@ -26,6 +26,27 @@ public static class SigningKey
             : Path.Combine(data, "SudoSys");
     }
 
+    /// <summary>
+    /// No Windows o arquivo herda a ACL da pasta: fora do perfil do usuário ela pode deixar outros
+    /// lerem a chave, então é recusada.
+    /// </summary>
+    public static string CustomDirectory(string configured, string userProfile, bool windows)
+    {
+        var folder = Path.GetFullPath(configured);
+        if (!windows)
+        {
+            return folder;
+        }
+
+        var inside = !string.IsNullOrEmpty(userProfile) && folder.StartsWith(
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(userProfile)) + Path.DirectorySeparatorChar,
+            StringComparison.OrdinalIgnoreCase);
+        return inside
+            ? folder
+            : throw new InvalidOperationException(
+                $"SudoSys:DataDirectory must be inside the user profile on Windows; or set {Variable}.");
+    }
+
     /// <summary>Lança se a chave for curta ou o arquivo estiver aberto a outros usuários.</summary>
     public static byte[] Load(string? fromEnvironment, Func<string> directory)
     {
