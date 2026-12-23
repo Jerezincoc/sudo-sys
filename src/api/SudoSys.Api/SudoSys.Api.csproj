@@ -10,6 +10,9 @@
     <ProjectReference Include="..\..\core\Identity\SudoSys.Identity.Application\SudoSys.Identity.Application.csproj" />
     <ProjectReference Include="..\..\core\Identity\SudoSys.Identity.Domain\SudoSys.Identity.Domain.csproj" />
     <ProjectReference Include="..\..\core\Identity\SudoSys.Identity.Infrastructure\SudoSys.Identity.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\core\Payroll\SudoSys.Payroll.Application\SudoSys.Payroll.Application.csproj" />
+    <ProjectReference Include="..\..\core\Payroll\SudoSys.Payroll.Domain\SudoSys.Payroll.Domain.csproj" />
+    <ProjectReference Include="..\..\core\Payroll\SudoSys.Payroll.Infrastructure\SudoSys.Payroll.Infrastructure.csproj" />
     <ProjectReference Include="..\..\core\Registry\SudoSys.Registry.Application\SudoSys.Registry.Application.csproj" />
     <ProjectReference Include="..\..\core\Registry\SudoSys.Registry.Infrastructure\SudoSys.Registry.Infrastructure.csproj" />
     <ProjectReference Include="..\..\core\SudoSys.SharedKernel\SudoSys.SharedKernel.csproj" />

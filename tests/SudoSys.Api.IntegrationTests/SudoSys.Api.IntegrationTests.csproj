@@ -20,6 +20,9 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\api\SudoSys.Api\SudoSys.Api.csproj" />
     <ProjectReference Include="..\..\src\core\Registry\SudoSys.Registry.Infrastructure\SudoSys.Registry.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\core\Payroll\SudoSys.Payroll.Infrastructure\SudoSys.Payroll.Infrastructure.csproj" />
+    <!-- Os valores semeados no banco têm de ser os dos testes de cálculo. -->
+    <Compile Include="..\SudoSys.Payroll.Domain.Tests\OfficialTables.cs" Link="OfficialTables.cs" />
   </ItemGroup>
 
 </Project>

@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\SudoSys.Payroll.Domain\SudoSys.Payroll.Domain.csproj" />
+    <ProjectReference Include="..\..\SudoSys.SharedKernel\SudoSys.SharedKernel.csproj" />
+  </ItemGroup>
+
+</Project>

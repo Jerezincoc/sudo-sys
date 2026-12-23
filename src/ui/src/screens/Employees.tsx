@@ -15,11 +15,15 @@ export function Employees({
   permissions,
   active,
   company,
+  onOpenPayslip,
+  onSaved,
 }: {
   session: Session;
   permissions: ReadonlySet<string>;
   active: boolean;
   company: Company;
+  onOpenPayslip: (employee: Employee) => void;
+  onSaved: (employee: Employee) => void;
 }) {
   const list = usePage<Employee>(session, `/employees?companyId=${company.id}`);
   const [editing, setEditing] = useState<Employee | 'new' | null>(null);
@@ -27,6 +31,9 @@ export function Employees({
   const canEdit = permissions.has('registry.employees.edit');
   const create = useCallback(() => setEditing('new'), []);
   const actions: Action<Employee>[] = canEdit ? [{ label: t.common.edit, run: setEditing }] : [];
+  if (permissions.has('payroll.payslips.view')) {
+    actions.push({ label: t.payslip.action, run: onOpenPayslip, shortcut: 'h' });
+  }
 
   return (
     <ListView
@@ -64,9 +71,10 @@ export function Employees({
           employee={editing === 'new' ? null : editing}
           onClose={() => setEditing(null)}
           onStale={list.reload}
-          onSaved={() => {
+          onSaved={(saved) => {
             setEditing(null);
             list.reload();
+            onSaved(saved);
           }}
         />
       )}
@@ -87,7 +95,7 @@ function EmployeeForm({
   employee: Employee | null;
   onClose: () => void;
   onStale: () => void;
-  onSaved: () => void;
+  onSaved: (employee: Employee) => void;
 }) {
   const initial = {
     name: employee?.name ?? '',
@@ -110,13 +118,10 @@ function EmployeeForm({
 
       // A data do campo já é "AAAA-MM-DD": vai como veio, sem conversão de fuso.
       const data = { name: form.name, cpf: form.cpf, admissionDate: form.admissionDate, jobTitle: form.jobTitle, baseSalary };
-      if (employee) {
-        await session.request('PUT', `/employees/${employee.id}`, { ...data, version: employee.version });
-      } else {
-        await session.request('POST', '/employees', { companyId, ...data });
-      }
-
-      onSaved();
+      const saved = employee
+        ? await session.request<Employee>('PUT', `/employees/${employee.id}`, { ...data, version: employee.version })
+        : await session.request<Employee>('POST', '/employees', { companyId, ...data });
+      onSaved(saved);
     },
     (failure) => {
       if (failure instanceof ApiError && failure.code === 'registry.version_conflict') {

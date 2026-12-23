@@ -31,7 +31,7 @@ Alvo aprovado; o que já existe está em [Estado atual](#estado-atual).
 O projeto está no começo: **ainda não é utilizável no dia a dia**.
 
 - **Pronto:** primeiro acesso (um escritório e o usuário MASTER), login com usuário e senha, sessão com refresh, troca e recuperação de senha, cadastro mínimo de empresas e empregados, na tela e pela API, com PostgreSQL ([PROP-005](docs/proposals/PROP-005-backend-fase2.md)).
-- **Só no domínio:** cálculo de um salário mensal, ainda não conferido ([PROP-004](docs/proposals/PROP-004-calculo-mensal.md)).
+- **Simulação de holerite:** um salário mensal (INSS, IRRF e FGTS) a partir do cadastro, com memória de cálculo e impressão. Nada é gravado, e as tabelas ainda **não foram conferidas no texto oficial**: não serve para pagar ninguém ([PROP-004](docs/proposals/PROP-004-calculo-mensal.md)).
 - **Ainda não existe:** shell desktop, folha utilizável, gestão de usuários, férias, 13º, rescisão e as demais rotinas.
 - **Testes:** domínio, integração com PostgreSQL, API e arquitetura, executados no GitHub Actions.
 
@@ -111,6 +111,8 @@ Depois do Enter, digite o JSON abaixo com os seus dados e finalize com Ctrl+D (a
 ```
 
 O código de recuperação devolvido **não é mostrado de novo**. Publicar a API atrás de proxy reverso **não é suportado**.
+
+**Holerite (simulação):** na lista de empregados, use a ação "Holerite" (ou a tecla H na linha), informe competência, mês de pagamento (MM/AAAA) e dependentes. Pela API: `POST /payslips/preview`.
 
 **Senha esquecida:** `dotnet run --project src/api/SudoSys.Api -- recover-password` pede o código de recuperação e a nova senha, encerra as sessões e mostra um código novo.
 

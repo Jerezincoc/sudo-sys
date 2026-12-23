@@ -20,6 +20,8 @@ public static class PermissionCatalog
     public static Permission RegistryEmployeesCreate { get; } = Create("registry.employees.create");
     public static Permission RegistryEmployeesEdit { get; } = Create("registry.employees.edit");
 
+    public static Permission PayrollPayslipsView { get; } = Create("payroll.payslips.view");
+
     public static IReadOnlySet<Permission> All { get; } = new[]
     {
         IdentityUsersView,
@@ -33,7 +35,8 @@ public static class PermissionCatalog
         RegistryCompaniesEdit,
         RegistryEmployeesView,
         RegistryEmployeesCreate,
-        RegistryEmployeesEdit
+        RegistryEmployeesEdit,
+        PayrollPayslipsView
     }.ToFrozenSet();
 
     public static bool Contains(Permission permission) => All.Contains(permission);

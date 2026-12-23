@@ -1,9 +1,10 @@
 /*
  * Ponta a ponta contra a API publicada (com a tela) e um banco temporário:
- * primeiro acesso → entrar → empresa → empregado → sair.
+ * primeiro acesso → entrar → empresa → empregado → holerite → sair.
  *
  * Precisa de PostgreSQL (SUDOSYS_TEST_PG, sem Database), `psql`, .NET SDK e do Playwright instalado
- * na máquina (não é dependência do projeto). SCREENSHOT_DIR escolhe onde gravar as capturas.
+ * na máquina (não é dependência do projeto). SCREENSHOT_DIR escolhe onde gravar as capturas e
+ * PAYSLIP_SCREENSHOT_DIR, as do holerite.
  */
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
@@ -23,7 +24,9 @@ const database = `sudosys_e2e_${Date.now()}`;
 const url = 'http://localhost:5177';
 const work = mkdtempSync(join(tmpdir(), 'sudosys-e2e-'));
 const shots = process.env.SCREENSHOT_DIR ?? join(work, 'capturas');
+const payslipShots = process.env.PAYSLIP_SCREENSHOT_DIR ?? shots;
 mkdirSync(shots, { recursive: true });
+mkdirSync(payslipShots, { recursive: true });
 
 const app = join(work, 'app');
 const env = {
@@ -141,6 +144,9 @@ async function run(setupCode) {
   await field('Salário base (R$)').press('Enter');
   await page.getByRole('cell', { name: '2.500,01' }).waitFor();
 
+  await payslip();
+  await page.getByRole('tab', { name: /Empregados/ }).click();
+
   // Duas abas recarregando juntas: sem o lock, o refresh seria reusado e a sessão cairia.
   const second = await context.newPage();
   await second.goto(url);
@@ -161,6 +167,80 @@ async function run(setupCode) {
   await page.reload();
   await page.getByRole('heading', { name: 'Entrar' }).waitFor();
   assert.deepEqual(problems, []);
+
+  async function payslip() {
+    const shot = (name, options) =>
+      page.screenshot({ path: join(payslipShots, `${name}.png`), fullPage: true, ...options });
+    await page.getByRole('row', { name: /João/ }).focus();
+    await page.keyboard.press('h');
+    const tab = page.getByRole('tabpanel', { name: /Holerite — João/ });
+    await tab.waitFor();
+    const warning = tab.getByText('Simulação. Tabelas ainda não conferidas no texto oficial');
+    assert(await warning.isVisible(), 'o aviso aparece antes de calcular');
+
+    // A área de trabalho rola por dentro: a janela cresce para a captura pegar o demonstrativo todo.
+    await page.setViewportSize({ width: 1280, height: 1500 });
+    await field('Competência').fill('12/2025');
+    await field('Mês de pagamento').fill('12/2025');
+    await field('Mês de pagamento').press('Enter');
+    await tab.getByText('A competência é anterior ao mês de admissão.').waitFor();
+    await shot('01-holerite-recusado');
+
+    await field('Competência').fill('01/2026');
+    await field('Mês de pagamento').fill('01/2026');
+    await field('Dependentes').fill('1');
+    await field('Dependentes').press('Enter');
+    await tab.getByRole('heading', { name: 'Demonstrativo de pagamento (simulação)' }).waitFor();
+    // Salário 2.500,01: INSS 200,69 e IRRF zero; FGTS 200,00.
+    for (const value of ['200,69', 'R$ 2.299,32', 'R$ 200,00', 'Memória de cálculo', 'Portaria Interministerial']) {
+      assert(await tab.getByText(value).first().isVisible(), `faltou ${value}`);
+    }
+    await shot('02-holerite');
+
+    // Avisos: tabela de ano anterior e pagamento antes da competência. Calcula mesmo assim.
+    await field('Competência').fill('02/2027');
+    await field('Mês de pagamento').fill('01/2027');
+    await field('Mês de pagamento').press('Enter');
+    await tab.getByText('Tabela de INSS de ano anterior').waitFor();
+    assert(await tab.getByText('Tabela de IRRF de ano anterior').isVisible());
+    assert(await tab.getByText('pode ser adiantamento').isVisible());
+    await shot('03-holerite-avisos');
+
+    await page.emulateMedia({ media: 'print' });
+    assert(await warning.isVisible(), 'o aviso sai impresso');
+    assert(await tab.getByText('pode ser adiantamento').isVisible(), 'os avisos saem impressos');
+    assert(!(await page.getByRole('button', { name: 'Imprimir' }).isVisible()), 'botões não saem impressos');
+    assert(!(await field('Competência').isVisible()), 'o formulário não sai impresso');
+    await page.setViewportSize({ width: 794, height: 1123 });
+    await shot('04-holerite-impressao');
+    await page.pdf({ path: join(payslipShots, '05-holerite.pdf'), format: 'A4', margin: { top: '12mm', bottom: '12mm', left: '10mm', right: '10mm' } });
+    await page.emulateMedia({ media: 'screen' });
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    // Salvar empregado ou empresa descarta o resultado e atualiza a aba.
+    const result = tab.getByRole('heading', { name: 'Demonstrativo de pagamento (simulação)' });
+    const employeesTab = page.getByRole('tab', { name: /Empregados/ });
+    const payslipTab = page.getByRole('tab', { name: /Holerite/ });
+    await employeesTab.click();
+    await page.getByRole('row', { name: /João/ }).focus();
+    await page.keyboard.press('F2');
+    await field('Salário base (R$)').fill('3.000,00');
+    await field('Salário base (R$)').press('Enter');
+    await page.getByRole('cell', { name: '3.000,00' }).waitFor();
+    await payslipTab.click();
+    await result.waitFor({ state: 'detached' });
+
+    await field('Mês de pagamento').press('Enter');
+    await tab.getByText('3.000,00').first().waitFor();
+    await page.getByRole('tab', { name: 'Empresas' }).click();
+    await page.getByRole('row', { name: /Padaria/ }).focus();
+    await page.keyboard.press('F2');
+    await field('Razão social').fill('Padaria Quatro Irmãos Ltda');
+    await field('Razão social').press('Enter');
+    await page.getByRole('cell', { name: 'Padaria Quatro Irmãos Ltda' }).waitFor();
+    await payslipTab.click();
+    await result.waitFor({ state: 'detached' });
+  }
 
   async function employee(name, cpf, date, job, salary) {
     await page.keyboard.press('n');

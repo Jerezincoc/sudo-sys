@@ -1,11 +1,13 @@
 import { useState, type KeyboardEvent } from 'react';
 import type { Session } from '../api/client';
-import type { Company, Me } from '../api/types';
+import type { Me } from '../api/types';
 import { ErrorText } from '../components/Field';
 import { t } from '../i18n/pt-BR';
 import { errorMessage } from '../lib/errors';
+import { afterCompanySaved, afterEmployeeSaved, type OpenTab } from '../lib/tabs';
 import { Companies } from './Companies';
 import { Employees } from './Employees';
+import { PayslipTab } from './PayslipTab';
 
 const HOME = 'companies';
 
@@ -21,24 +23,34 @@ export function Workspace({
   onLoggedOut: () => void;
   onChangePassword: () => void;
 }) {
-  const [open, setOpen] = useState<Company[]>([]);
+  const [open, setOpen] = useState<OpenTab[]>([]);
   const [current, setCurrent] = useState(HOME);
   const [error, setError] = useState<string | null>(null);
   const permissions = new Set(me.permissions);
   const tabs = [
     { id: HOME, label: t.companies.tab },
-    ...open.map((company) => ({ id: company.id, label: t.employees.tab(company.legalName) })),
+    ...open.map(({ id, company, employee }) => ({
+      id,
+      label: employee ? t.payslip.tab(employee.name) : t.employees.tab(company.legalName),
+    })),
   ];
 
-  function openEmployees(company: Company) {
-    setOpen((list) => (list.some((item) => item.id === company.id) ? list : [...list, company]));
-    setCurrent(company.id);
-    focusSoon(`panel-${company.id}`);
+  function openTab(tab: Omit<OpenTab, 'stamp'>) {
+    const already = open.some((item) => item.id === tab.id);
+    if (!already) {
+      setOpen((list) => [...list, { ...tab, stamp: 0 }]);
+    }
+
+    setCurrent(tab.id);
+    // O holerite novo foca o próprio primeiro campo.
+    if (already || !tab.employee) {
+      focusSoon(`panel-${tab.id}`);
+    }
   }
 
   function close(id: string) {
     const previous = tabs[tabs.findIndex((tab) => tab.id === id) - 1]!.id;
-    setOpen((list) => list.filter((company) => company.id !== id));
+    setOpen((list) => list.filter((tab) => tab.id !== id));
     if (current === id) {
       setCurrent(previous);
     }
@@ -118,20 +130,31 @@ export function Workspace({
             session={session}
             permissions={permissions}
             active={current === HOME}
-            onOpenEmployees={openEmployees}
-            onSaved={(saved) => setOpen((list) => list.map((company) => (company.id === saved.id ? saved : company)))}
+            onOpenEmployees={(company) => openTab({ id: company.id, company })}
+            onSaved={(saved) => setOpen((list) => afterCompanySaved(list, saved))}
           />
         </section>
-        {open.map((company) => (
+        {open.map(({ id, company, employee, stamp }) => (
           <section
-            key={company.id}
+            key={id}
             role="tabpanel"
-            id={`panel-${company.id}`}
-            aria-labelledby={`tab-${company.id}`}
+            id={`panel-${id}`}
+            aria-labelledby={`tab-${id}`}
             tabIndex={-1}
-            hidden={current !== company.id}
+            hidden={current !== id}
           >
-            <Employees session={session} permissions={permissions} active={current === company.id} company={company} />
+            {employee ? (
+              <PayslipTab session={session} employee={employee} stamp={stamp} />
+            ) : (
+              <Employees
+                session={session}
+                permissions={permissions}
+                active={current === id}
+                company={company}
+                onSaved={(saved) => setOpen((list) => afterEmployeeSaved(list, saved))}
+                onOpenPayslip={(selected) => openTab({ id: `payslip-${selected.id}`, company, employee: selected })}
+              />
+            )}
           </section>
         ))}
       </main>

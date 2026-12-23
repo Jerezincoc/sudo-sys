@@ -11,7 +11,7 @@ export default defineConfig({
     // changeOrigin fica desligado: a API vê Host = origem do navegador, então a checagem de Origin
     // passa sem configurar origens extras, e o cookie (Path=/auth) continua no mesmo caminho.
     proxy: Object.fromEntries(
-      ['^/auth/', '^/setup', '^/me$', '^/companies', '^/employees', '^/health$'].map((path) => [
+      ['^/auth/', '^/setup', '^/me$', '^/companies', '^/employees', '^/payslips', '^/health$'].map((path) => [
         path,
         { target: api, changeOrigin: false },
       ]),
