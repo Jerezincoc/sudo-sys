@@ -1,0 +1,70 @@
+using SudoSys.Payroll.Domain.Calculation;
+using SudoSys.SharedKernel;
+
+namespace SudoSys.Payroll.Application;
+
+/// <summary>Competência e mês de pagamento em "MM/AAAA", como foram digitados.</summary>
+public sealed record PayslipPreviewRequest(
+    DateOnly AdmissionDate, Money Salary, string? Competence, string? PaymentMonth, int? Dependents);
+
+public sealed record UsedTable(string Tax, Competencia EffectiveFrom, string Source, bool OfficiallyVerified);
+
+public sealed record PayslipPreview(Payslip Payslip, int Dependents, IReadOnlyList<UsedTable> Tables);
+
+/// <summary>Simulação de um salário mensal: calcula e devolve, sem gravar nada.</summary>
+public sealed class PayslipPreviewService(ILegalTableStore store)
+{
+    public const int MaxDependents = 99;
+
+    public async Task<Result<PayslipPreview>> PreviewAsync(
+        PayslipPreviewRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var competence = Competencia.Parse(request.Competence);
+        if (competence.IsFailure)
+        {
+            return Result.Failure<PayslipPreview>(competence.Error);
+        }
+
+        var paymentMonth = Competencia.Parse(request.PaymentMonth);
+        if (paymentMonth.IsFailure)
+        {
+            return Result.Failure<PayslipPreview>(PayslipErrors.PaymentMonthInvalid);
+        }
+
+        if (request.Dependents is not (>= 0 and <= MaxDependents))
+        {
+            return Result.Failure<PayslipPreview>(PayslipErrors.DependentsInvalid);
+        }
+
+        var admission = Competencia.Create(request.AdmissionDate.Year, request.AdmissionDate.Month).Value;
+        if (competence.Value < admission)
+        {
+            return Result.Failure<PayslipPreview>(PayslipErrors.CompetenceBeforeAdmission);
+        }
+
+        // Sem regra de proporcionalidade definida, o mês incompleto não é calculado.
+        if (competence.Value == admission && request.AdmissionDate.Day > 1)
+        {
+            return Result.Failure<PayslipPreview>(PayslipErrors.ProrationNotImplemented);
+        }
+
+        var legal = await store.LoadAsync(cancellationToken);
+        var dependents = request.Dependents.Value;
+        var calculated = PayslipCalculator.Calculate(
+            competence.Value, paymentMonth.Value, request.Salary, dependents, legal.Tables,
+            RoundingPolicy.Provisional);
+        if (calculated.IsFailure)
+        {
+            return Result.Failure<PayslipPreview>(calculated.Error);
+        }
+
+        var payslip = calculated.Value;
+        UsedTable Used(string tax, TaxResult result) => new(
+            tax, result.TableEffectiveFrom, result.TableSource,
+            legal.Verified.Contains((tax, result.TableEffectiveFrom)));
+        return Result.Success(new PayslipPreview(
+            payslip, dependents,
+            [Used("inss", payslip.Inss), Used("irrf", payslip.Irrf.Tax), Used("fgts", payslip.Fgts)]));
+    }
+}

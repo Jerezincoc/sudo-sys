@@ -13,6 +13,7 @@
     <Project Path="src/core/Identity/SudoSys.Identity.Infrastructure/SudoSys.Identity.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/src/core/Payroll/">
+    <Project Path="src/core/Payroll/SudoSys.Payroll.Application/SudoSys.Payroll.Application.csproj" />
     <Project Path="src/core/Payroll/SudoSys.Payroll.Domain/SudoSys.Payroll.Domain.csproj" />
   </Folder>
   <Folder Name="/src/core/Registry/">
@@ -25,6 +26,7 @@
     <Project Path="tests/SudoSys.ArchitectureTests/SudoSys.ArchitectureTests.csproj" />
     <Project Path="tests/SudoSys.Identity.Domain.Tests/SudoSys.Identity.Domain.Tests.csproj" />
     <Project Path="tests/SudoSys.Identity.IntegrationTests/SudoSys.Identity.IntegrationTests.csproj" />
+    <Project Path="tests/SudoSys.Payroll.Application.Tests/SudoSys.Payroll.Application.Tests.csproj" />
     <Project Path="tests/SudoSys.Payroll.Domain.Tests/SudoSys.Payroll.Domain.Tests.csproj" />
     <Project Path="tests/SudoSys.Registry.Domain.Tests/SudoSys.Registry.Domain.Tests.csproj" />
     <Project Path="tests/SudoSys.SharedKernel.Tests/SudoSys.SharedKernel.Tests.csproj" />
