@@ -53,6 +53,25 @@ public sealed class PayslipApiTests(PostgreSql database)
         Assert.All(tables, table => Assert.False(table.GetProperty("officiallyVerified").GetBoolean()));
     }
 
+    [Fact]
+    public async Task DevolveAvisosSemBloquear()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        var browser = await app.SignedInAsync();
+        var (_, employeeId) = await HireAsync(browser, "12ABC34501DE35", "12345678909", "2025-03-10", 6000m);
+
+        var response = await browser.PostAsync(
+            Path, new { employeeId, competence = "02/2027", paymentMonth = "01/2027", dependents = 0 });
+        var warnings = (await Browser.JsonAsync(response)).GetProperty("warnings").EnumerateArray().ToList();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(
+            ["payroll.table_from_previous_year", "payroll.table_from_previous_year", "payroll.payment_before_competence"],
+            warnings.Select(warning => warning.GetProperty("code").GetString()));
+        Assert.Equal("inss", warnings[0].GetProperty("tax").GetString());
+        Assert.Equal("01/2026", warnings[0].GetProperty("tableEffectiveFrom").GetString());
+    }
+
     [Theory]
     [InlineData("1/2026", "01/2026", 0, HttpStatusCode.BadRequest, "competencia.invalid")]
     [InlineData("01/2026", "2026-01", 0, HttpStatusCode.BadRequest, "payroll.payment_month_invalid")]

@@ -9,7 +9,11 @@ public sealed record PayslipPreviewRequest(
 
 public sealed record UsedTable(string Tax, Competencia EffectiveFrom, string Source, bool OfficiallyVerified);
 
-public sealed record PayslipPreview(Payslip Payslip, int Dependents, IReadOnlyList<UsedTable> Tables);
+/// <summary>Pede conferência sem impedir o cálculo: a decisão é do profissional.</summary>
+public sealed record PayslipWarning(string Code, string? Tax = null, Competencia? TableEffectiveFrom = null);
+
+public sealed record PayslipPreview(
+    Payslip Payslip, int Dependents, IReadOnlyList<UsedTable> Tables, IReadOnlyList<PayslipWarning> Warnings);
 
 /// <summary>Simulação de um salário mensal: calcula e devolve, sem gravar nada.</summary>
 public sealed class PayslipPreviewService(ILegalTableStore store)
@@ -65,6 +69,31 @@ public sealed class PayslipPreviewService(ILegalTableStore store)
             legal.Verified.Contains((tax, result.TableEffectiveFrom)));
         return Result.Success(new PayslipPreview(
             payslip, dependents,
-            [Used("inss", payslip.Inss), Used("irrf", payslip.Irrf.Tax), Used("fgts", payslip.Fgts)]));
+            [Used("inss", payslip.Inss), Used("irrf", payslip.Irrf.Tax), Used("fgts", payslip.Fgts)],
+            Warnings(payslip)));
+    }
+
+    // As tabelas não têm fim de vigência: a de um ano anterior pode já ter sido substituída sem
+    // ninguém cadastrar a nova. O FGTS fica de fora, porque a alíquota não é reajustada por ano.
+    private static List<PayslipWarning> Warnings(Payslip payslip)
+    {
+        var warnings = new List<PayslipWarning>();
+        void CheckYear(string tax, TaxResult result, Competencia reference)
+        {
+            if (result.TableEffectiveFrom.Year < reference.Year)
+            {
+                warnings.Add(new("payroll.table_from_previous_year", tax, result.TableEffectiveFrom));
+            }
+        }
+
+        CheckYear("inss", payslip.Inss, payslip.Competencia);
+        CheckYear("irrf", payslip.Irrf.Tax, payslip.PaymentMonth);
+        // Pode ser adiantamento: avisa, não recusa.
+        if (payslip.PaymentMonth < payslip.Competencia)
+        {
+            warnings.Add(new("payroll.payment_before_competence"));
+        }
+
+        return warnings;
     }
 }

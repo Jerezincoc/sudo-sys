@@ -89,6 +89,12 @@ public static class PayrollEndpoints
                 rate = payslip.Fgts.Steps[^1].Rate,
                 amount = payslip.Fgts.Total.Amount
             },
+            warnings = preview.Warnings.Select(warning => new
+            {
+                warning.Code,
+                warning.Tax,
+                tableEffectiveFrom = warning.TableEffectiveFrom?.ToString()
+            }),
             memory = new[]
             {
                 Memory("inss", payslip.Inss.Steps),

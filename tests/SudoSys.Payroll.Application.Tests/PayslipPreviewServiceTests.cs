@@ -87,6 +87,20 @@ public class PayslipPreviewServiceTests
         Assert.Equal("payroll.inss_table_not_found", result.Error.Code);
     }
 
+    [Theory]
+    [InlineData("01/2026", "01/2026", "")]
+    [InlineData("12/2026", "01/2027", "table_from_previous_year:irrf")]
+    [InlineData("01/2027", "01/2027", "table_from_previous_year:inss,table_from_previous_year:irrf")]
+    [InlineData("02/2026", "01/2026", "payment_before_competence:")]
+    [InlineData("01/2027", "12/2026", "table_from_previous_year:inss,payment_before_competence:")]
+    public async Task AvisaSemImpedirOCalculo(string competence, string paymentMonth, string expected)
+    {
+        var result = await PreviewAsync(Request with { Competence = competence, PaymentMonth = paymentMonth });
+
+        Assert.Equal(expected, string.Join(',', result.Value.Warnings.Select(
+            warning => $"{warning.Code.Replace("payroll.", string.Empty, StringComparison.Ordinal)}:{warning.Tax}")));
+    }
+
     private static Task<Result<PayslipPreview>> PreviewAsync(PayslipPreviewRequest request) =>
         new PayslipPreviewService(new Store(new LegalTables(OfficialTables.All, []))).PreviewAsync(request, default);
 
