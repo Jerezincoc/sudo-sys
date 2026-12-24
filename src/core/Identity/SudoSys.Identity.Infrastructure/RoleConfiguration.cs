@@ -8,6 +8,9 @@ namespace SudoSys.Identity.Infrastructure;
 
 internal sealed class RoleConfiguration : IEntityTypeConfiguration<Role>
 {
+    /// <summary>Índice sobre <c>lower(name)</c>, criado por SQL na migration: o EF não o descreve.</summary>
+    internal const string UniqueName = "ux_roles_office_name";
+
     public void Configure(EntityTypeBuilder<Role> builder)
     {
         builder.ToTable("roles", table => table.HasCheckConstraint(

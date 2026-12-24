@@ -204,6 +204,11 @@ public static class UserAdministrationEndpoints
         }
 
         var error = result.Error;
+        if (error == AdministrationErrors.AccessLost)
+        {
+            return Problems.Result(StatusCodes.Status403Forbidden, error);
+        }
+
         var status = error == AdministrationErrors.UserNotFound || error == AdministrationErrors.RoleNotFound
             ? StatusCodes.Status404NotFound
             : error == AdministrationErrors.RoleBeyondAccess || error == AdministrationErrors.UserBeyondAccess
