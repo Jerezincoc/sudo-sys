@@ -7,10 +7,12 @@ public enum RunKind
     Monthly
 }
 
-/// <summary>Estado da folha (OD-021). Calculando e Calculada chegam junto com o cálculo.</summary>
+/// <summary>Estado da folha (OD-021): Aberta → Calculando → Calculada → Calculando.</summary>
 public enum RunState
 {
-    Open
+    Open,
+    Calculating,
+    Calculated
 }
 
 /// <summary>Folha de uma empresa numa competência: o escopo exclusivo do cálculo (OD-002).</summary>
@@ -34,7 +36,7 @@ public sealed class PayrollRun
 
     public Competencia PaymentMonth { get; private init; }
 
-    public RunState State { get; private init; }
+    public RunState State { get; private set; }
 
     public DateOnly LastDayOfCompetence =>
         new(Competence.Year, Competence.Month, DateTime.DaysInMonth(Competence.Year, Competence.Month));
@@ -62,8 +64,24 @@ public sealed class PayrollRun
         });
     }
 
-    /// <summary>O movimento só muda com a folha aberta.</summary>
-    public Result EnsureAcceptsMovement() => State == RunState.Open
-        ? Result.Success()
-        : Result.Failure(new Error("payroll.run.not_open", "This payroll run is not open for changes."));
+    public Result BeginCalculation() =>
+        Move(State is RunState.Open or RunState.Calculated, RunState.Calculating);
+
+    public Result CompleteCalculation() => Move(State == RunState.Calculating, RunState.Calculated);
+
+    /// <summary>A falha ou a interrupção volta ao estado anterior ao cálculo.</summary>
+    public Result AbortCalculation(RunState previous) =>
+        Move(State == RunState.Calculating && previous != RunState.Calculating, previous);
+
+    private Result Move(bool allowed, RunState to)
+    {
+        if (!allowed)
+        {
+            return Result.Failure(new Error(
+                "payroll.run.transition_invalid", "The payroll run cannot move to this state now."));
+        }
+
+        State = to;
+        return Result.Success();
+    }
 }

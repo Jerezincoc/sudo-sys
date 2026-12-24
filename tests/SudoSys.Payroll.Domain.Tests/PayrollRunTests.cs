@@ -16,8 +16,46 @@ public class PayrollRunTests
         Assert.Equal(RunKind.Monthly, run.Kind);
         Assert.Equal(RunState.Open, run.State);
         Assert.Equal(new DateOnly(2026, 2, 28), run.LastDayOfCompetence);
-        Assert.True(run.EnsureAcceptsMovement().IsSuccess);
     }
+
+    [Fact]
+    public void PassaPorCalculandoAteCalculadaERecalcula()
+    {
+        var run = Run();
+
+        Assert.True(run.BeginCalculation().IsSuccess);
+        Assert.Equal(RunState.Calculating, run.State);
+        Assert.True(run.CompleteCalculation().IsSuccess);
+        Assert.Equal(RunState.Calculated, run.State);
+        Assert.True(run.BeginCalculation().IsSuccess);
+        Assert.Equal(RunState.Calculating, run.State);
+    }
+
+    [Theory]
+    [InlineData(RunState.Open)]
+    [InlineData(RunState.Calculated)]
+    public void FalhaVoltaAoEstadoAnterior(RunState previous)
+    {
+        var run = Run();
+        run.BeginCalculation();
+
+        Assert.True(run.AbortCalculation(previous).IsSuccess);
+        Assert.Equal(previous, run.State);
+    }
+
+    [Fact]
+    public void RecusaTransicaoForaDaMaquinaDeEstados()
+    {
+        var run = Run();
+
+        Assert.Equal("payroll.run.transition_invalid", run.CompleteCalculation().Error.Code);
+        Assert.True(run.AbortCalculation(RunState.Open).IsFailure);
+        run.BeginCalculation();
+        Assert.True(run.BeginCalculation().IsFailure);
+        Assert.True(run.AbortCalculation(RunState.Calculating).IsFailure);
+    }
+
+    private static PayrollRun Run() => PayrollRun.Create(Office, Company, Month(2026, 2), Month(2026, 3)).Value;
 
     [Fact]
     public void ExigeEscritorioEEmpresa()

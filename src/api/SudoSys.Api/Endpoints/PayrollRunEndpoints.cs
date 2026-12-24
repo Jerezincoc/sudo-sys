@@ -193,9 +193,7 @@ public static class PayrollRunEndpoints
                 ? StatusCodes.Status404NotFound
                 : error == RunErrors.RunExists || error == RunErrors.VersionConflict
                     ? StatusCodes.Status409Conflict
-                    : error.Code == "payroll.run.not_open"
-                        ? StatusCodes.Status422UnprocessableEntity
-                        : StatusCodes.Status400BadRequest;
+                    : StatusCodes.Status400BadRequest;
         return Problems.Result(status, error);
     }
 

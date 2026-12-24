@@ -138,12 +138,6 @@ public sealed class PayrollRunService(IRunStore store, TimeProvider time)
             return Result.Failure<MovementLine>(RunErrors.EmploymentNotInRun);
         }
 
-        var open = run.EnsureAcceptsMovement();
-        if (open.IsFailure)
-        {
-            return Result.Failure<MovementLine>(open.Error);
-        }
-
         var content = MovementContent.Create(data);
         if (content.IsFailure)
         {
@@ -202,9 +196,17 @@ public sealed class PayrollRunService(IRunStore store, TimeProvider time)
         run.Competence.ToString(),
         run.Kind switch { RunKind.Monthly => "monthly", _ => throw new InvalidOperationException("Unknown kind.") },
         run.PaymentMonth.ToString(),
-        run.State switch { RunState.Open => "open", _ => throw new InvalidOperationException("Unknown state.") },
+        StateName(run.State),
         // Pode ser adiantamento: avisa, não recusa.
         run.PaymentMonth < run.Competence ? ["payroll.payment_before_competence"] : []);
+
+    internal static string StateName(RunState state) => state switch
+    {
+        RunState.Open => "open",
+        RunState.Calculating => "calculating",
+        RunState.Calculated => "calculated",
+        _ => throw new InvalidOperationException("Unknown state.")
+    };
 
     private string Version(Movement movement) => store.VersionOf(movement).ToString(CultureInfo.InvariantCulture);
 
