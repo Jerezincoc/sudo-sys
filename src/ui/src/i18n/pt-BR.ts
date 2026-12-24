@@ -111,7 +111,7 @@ export const t = {
     tab: (employee: string) => `Holerite — ${employee}`,
     title: 'Holerite',
     warning:
-      'Simulação. Tabelas ainda não conferidas no texto oficial; usa o salário atual do cadastro; sem proporcionais, horas extras ou outras rubricas.',
+      'Simulação. Tabelas ainda não conferidas no texto oficial; usa o salário e o cargo vigentes na competência; sem proporcionais, horas extras ou outras rubricas.',
     competence: 'Competência',
     paymentMonth: 'Mês de pagamento',
     monthHint: 'MM/AAAA',
@@ -201,6 +201,10 @@ export const t = {
       'employment.admission_date.invalid': 'Data de admissão inválida.',
       'employment.base_salary.invalid': 'Salário base inválido.',
       'employment.job_title.invalid': 'Informe o cargo (até 100 caracteres).',
+      'salary.admission_conflicts_with_history':
+        'A admissão não pode alcançar nem passar de uma mudança de salário ou cargo já registrada.',
+      'salary.effective_before_admission': 'A vigência não pode ser anterior ao mês de admissão.',
+      'salary.reason.invalid': 'O motivo deve ter até 500 caracteres, em uma só linha.',
       'registry.scope_forbidden': 'Seu acesso não inclui esta operação.',
       'registry.version_conflict':
         'O registro foi alterado em outro lugar. Feche, confira a lista atualizada e edite de novo.',

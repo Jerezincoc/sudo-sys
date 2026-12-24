@@ -101,6 +101,31 @@ public sealed class SalaryHistoryApiTests(PostgreSql database)
     }
 
     [Fact]
+    public async Task PutComVigenciaComparaComOValorVigenteNela()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        var browser = await app.SignedInAsync();
+        var (_, id) = await HireAsync(browser, "12ABC34501DE35", "12345678909", "2025-03-10", 6000m);
+        var next = CurrentMonth(app).Next();
+        await PutAsync(browser, id, 9000m, "Gerente", effectiveFrom: next.ToString());
+
+        // Os valores são os de hoje, mas não os do mês agendado: cancela o aumento.
+        var cancelled = await PutAsync(browser, id, 6000m, "Auxiliar", effectiveFrom: next.ToString());
+        // Iguais aos vigentes na vigência pedida: não cria registro redundante.
+        var redundant = await PutAsync(browser, id, 6000m, "Auxiliar", effectiveFrom: "01/2026");
+        var tooEarly = await PutAsync(browser, id, 6000m, "Auxiliar", effectiveFrom: "02/2025");
+
+        Assert.Equal(HttpStatusCode.OK, cancelled.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, redundant.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, tooEarly.StatusCode);
+        Assert.Equal(
+            [(next.ToString(), 6000m, "Auxiliar"), ("03/2025", 6000m, "Auxiliar")],
+            (await HistoryAsync(browser, id)).GetProperty("items").EnumerateArray().Select(item => (
+                item.GetProperty("effectiveFrom").GetString()!, item.GetProperty("baseSalary").GetDecimal(),
+                item.GetProperty("jobTitle").GetString()!)));
+    }
+
+    [Fact]
     public async Task PutComAdmissaoFuturaRegistraNaAdmissao()
     {
         await using var app = await ApiApp.StartAsync(database);

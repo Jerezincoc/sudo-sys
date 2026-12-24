@@ -179,9 +179,9 @@ namespace SudoSys.Registry.Infrastructure.Migrations
                 FROM (
                     SELECT DISTINCT ON (employment_id) employment_id, base_salary, job_title
                     FROM registry.salary_records
-                    ORDER BY employment_id, effective_from > current_date,
-                        CASE WHEN effective_from <= current_date THEN current_date - effective_from
-                             ELSE effective_from - current_date END
+                    ORDER BY employment_id, effective_from > (now() AT TIME ZONE 'America/Sao_Paulo')::date,
+                        CASE WHEN effective_from <= (now() AT TIME ZONE 'America/Sao_Paulo')::date THEN (now() AT TIME ZONE 'America/Sao_Paulo')::date - effective_from
+                             ELSE effective_from - (now() AT TIME ZONE 'America/Sao_Paulo')::date END
                 ) r
                 WHERE r.employment_id = e.id;
                 """);

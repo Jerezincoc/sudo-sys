@@ -20,7 +20,7 @@
 | `PUT /employees/{id}` | `registry.employees.edit` | contrato anterior, mais `effectiveFrom?` |
 | `GET /employees`, `POST /payslips/preview` | como antes | a listagem mostra o valor de hoje; o holerite usa o da competência pedida |
 
-- O PUT só registra mudança se salário ou cargo diferirem do valor de hoje; a vigência é `effectiveFrom` ou, sem ele, o mês corrente (a admissão, se for futura). Sem mudança, `effectiveFrom` é ignorado (mas precisa ser válido).
+- No PUT com `effectiveFrom`, há mudança se salário ou cargo diferirem dos vigentes **nessa vigência** (assim se cancela um aumento agendado). Sem ele, há mudança se diferirem do valor de hoje, e a vigência é o mês corrente (a admissão, se for futura).
 - `version` continua opaca. Ela muda a cada alteração do histórico e quando o mês vira para outro registro.
 - Códigos novos: `salary.effective_before_admission` (400), `salary.reason.invalid` (400), `salary.admission_conflicts_with_history` (409). Fora do escopo por empresa, `employee.not_found`.
 
