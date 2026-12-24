@@ -27,8 +27,22 @@ public interface IAuthenticationStore : IAsyncDisposable
 
     Task<IReadOnlyList<Role>> ListRolesAsync(CancellationToken cancellationToken);
 
-    /// <summary>A versão lida de um usuário ou perfil desta unidade de trabalho.</summary>
-    string VersionOf(object aggregate);
+    /// <summary>
+    /// Abre a transação das alterações de usuários e perfis, uma por vez no escritório. Sem
+    /// <see cref="CommitAsync"/>, nada do que for gravado depois fica.
+    /// </summary>
+    Task BeginAdministrationAsync(CancellationToken cancellationToken);
+
+    /// <summary>Segura a linha do usuário até o fim da transação: um login simultâneo espera.</summary>
+    Task LockUserAsync(UserId id, CancellationToken cancellationToken);
+
+    Task CommitAsync(CancellationToken cancellationToken);
+
+    /// <summary>A versão lida de um perfil desta unidade de trabalho.</summary>
+    string VersionOf(Role role);
+
+    /// <summary>Falso quando o nome do perfil já existe, e então nada é gravado.</summary>
+    Task<bool> TrySaveRoleAsync(CancellationToken cancellationToken);
 
     /// <summary>Falso quando o nome de usuário já existe, e então nada é gravado.</summary>
     Task<bool> TrySaveNewUserAsync(CancellationToken cancellationToken);

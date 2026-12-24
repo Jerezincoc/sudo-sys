@@ -28,6 +28,7 @@ internal sealed class ApiApp : WebApplicationFactory<Program>, ILoggerProvider
     public const string RemoteIpHeader = "X-Test-Remote-Ip";
     public const string Password = "senha-do-master-1";
     public const string LogSql = "Tests:LogSql";
+    public const string LogAuthorization = "Tests:LogAuthorization";
 
     private readonly Dictionary<string, string> _settings;
 
@@ -104,6 +105,12 @@ internal sealed class ApiApp : WebApplicationFactory<Program>, ILoggerProvider
         {
             builder.ConfigureLogging(logging => logging.AddFilter<ApiApp>(
                 "Microsoft.EntityFrameworkCore.Database.Command", LogLevel.Information));
+        }
+
+        if (_settings.ContainsKey(LogAuthorization))
+        {
+            builder.ConfigureLogging(logging => logging.AddFilter<ApiApp>(
+                "Microsoft.AspNetCore.Authorization", LogLevel.Debug));
         }
 
         builder.ConfigureTestServices(services =>

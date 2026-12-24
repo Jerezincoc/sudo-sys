@@ -1,6 +1,13 @@
 using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using SudoSys.Identity.Application;
+using SudoSys.Identity.Domain;
+using SudoSys.SharedKernel;
 
 namespace SudoSys.Api.IntegrationTests;
 
@@ -19,6 +26,8 @@ public sealed class UserAdministrationApiTests(PostgreSql database)
     ];
 
     private static readonly string[] PayrollEdit = ["payroll.runs.edit"];
+
+    private static readonly string[] InvisibleNames = ["Cai\u0000xa", "Cai\u200Bxa", "Cai\u00A0xa"];
 
     private static readonly object AllCompanies = new { all = true };
 
@@ -196,6 +205,205 @@ public sealed class UserAdministrationApiTests(PostgreSql database)
 
         Assert.Equal(1, await CountAsync(
             app, "type = 'RoleCreated' AND role_id IS NOT NULL AND details LIKE '%registry.companies.view%'"));
+    }
+
+    [Theory]
+    [InlineData("/users", true, HttpStatusCode.Unauthorized)]
+    [InlineData("/users", false, HttpStatusCode.Forbidden)]
+    [InlineData("/companies", true, HttpStatusCode.Unauthorized)]
+    public async Task AccessLostWhileTheBodyIsStillArrivingRefusesTheRequest(
+        string path, bool deactivate, HttpStatusCode expected)
+    {
+        await using var app = await ApiApp.StartAsync(
+            database, (ApiApp.LogAuthorization, "1"));
+        var master = await app.SignedInAsync();
+        var masterRole = (await Browser.JsonAsync(await master.GetAsync("/users")))
+            .GetProperty("items")[0].GetProperty("roleId").GetGuid();
+        var operatorRole = await CreateRoleAsync(master, "Operador", Operator);
+        var second = await SignInNewUserAsync(app, master, "segundo", masterRole, AllCompanies);
+        var secondUser = await FindUserAsync(master, "segundo");
+
+        // Sem os tratadores de redirecionamento e cookie, que guardariam o corpo inteiro antes de enviar.
+        using var client = app.CreateClient(
+            new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
+        using var request = new HttpRequestMessage(HttpMethod.Post, path);
+        var body = new HeldContent(JsonSerializer.Serialize(path == "/users"
+            ? NewUser("intruso", deactivate ? masterRole : operatorRole, AllCompanies)
+            : new { legalName = "Intrusa", cnpj = "12ABC34501DE35" }));
+        request.Content = body;
+        request.Headers.Add("X-SudoSys-Csrf", "1");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", second.AccessToken);
+        var authorized = Authorizations(app);
+        var sending = client.SendAsync(request);
+        await UntilAsync(() => Task.FromResult(Authorizations(app) > authorized));
+
+        using var lost = deactivate
+            ? await master.PostAsync($"/users/{Id(secondUser)}/deactivate")
+            : await master.PutAsync($"/users/{Id(secondUser)}", Edit(secondUser, operatorRole, AllCompanies));
+        Assert.Equal(HttpStatusCode.OK, lost.StatusCode);
+        body.Release();
+        using var response = await sending;
+
+        Assert.Equal(expected, response.StatusCode);
+        Assert.Equal(2, (await Browser.JsonAsync(await master.GetAsync("/users"))).GetProperty("total").GetInt32());
+        Assert.Equal(0, (await Browser.JsonAsync(await master.GetAsync("/companies"))).GetProperty("total").GetInt32());
+    }
+
+    [Fact]
+    public async Task TheActorIsCheckedAgainInsideTheWrite()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        var master = await app.SignedInAsync();
+        var adminRole = await CreateRoleAsync(master, "Administrador", Admin);
+        var operatorRole = await CreateRoleAsync(master, "Operador", Operator);
+        await SignInNewUserAsync(app, master, "admin", adminRole, AllCompanies);
+        var admin = await FindUserAsync(master, "admin");
+        AccessContext stale;
+        await using (var scope = app.Services.CreateAsyncScope())
+        {
+            var officeId = (await scope.ServiceProvider.GetRequiredService<IOfficeDirectory>()
+                .FindOfficeIdAsync(default))!.Value;
+            var session = await SessionOfAsync(app, Id(admin));
+            stale = (await scope.ServiceProvider.GetRequiredService<AccessService>().ResolveAsync(
+                officeId, UserId.From(Id(admin)).Value, SessionId.From(session).Value, default))!;
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await master.PostAsync($"/users/{Id(admin)}/deactivate")).StatusCode);
+        await using var later = app.Services.CreateAsyncScope();
+        var result = await later.ServiceProvider.GetRequiredService<UserAdministrationService>().CreateUserAsync(
+            stale, "intruso", "Intruso", Temporary, operatorRole, CompanyScope.All(), default);
+
+        Assert.Equal("auth.access_lost", result.Error.Code);
+    }
+
+    [Fact]
+    public async Task ALoginBetweenReadingAndSavingDoesNotCauseAConflict()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        var master = await app.SignedInAsync();
+        var operatorRole = await CreateRoleAsync(master, "Operador", Operator);
+        var other = await CreateRoleAsync(master, "Outro", Operator);
+        var browser = await SignInNewUserAsync(app, master, "ana", operatorRole, AllCompanies);
+        var read = await FindUserAsync(master, "ana");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await browser.LoginAsync("ana", "senha-errada-000")).StatusCode);
+        var edit = await master.PutAsync($"/users/{Id(read)}", Edit(read, other, AllCompanies));
+        Assert.Equal(HttpStatusCode.OK, edit.StatusCode);
+
+        // A linha muda enquanto a desativação está em curso, como num login simultâneo.
+        await using var connection = new NpgsqlConnection(app.ConnectionString);
+        await connection.OpenAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        await using (var touch = new NpgsqlCommand(
+            "UPDATE identity.users SET failed_login_count = failed_login_count WHERE user_name = 'ana'", connection))
+        {
+            await touch.ExecuteNonQueryAsync();
+        }
+
+        var deactivating = master.PostAsync($"/users/{Id(read)}/deactivate");
+        await UntilAsync(async () => await ScalarAsync(
+            app, "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'") > 0);
+
+        await transaction.CommitAsync();
+        using var deactivated = await deactivating;
+        Assert.Equal(HttpStatusCode.OK, deactivated.StatusCode);
+    }
+
+    [Fact]
+    public async Task RoleNamesStayUniqueAndVisible()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        var master = await app.SignedInAsync();
+
+        var parallel = await Task.WhenAll(Enumerable.Range(0, 6).Select(index => master.PostAsync(
+            "/roles", new { name = index % 2 == 0 ? "Caixa" : "CAIXA", permissions = Operator })));
+
+        Assert.Equal(1, parallel.Count(response => response.StatusCode == HttpStatusCode.Created));
+        Assert.Equal(5, parallel.Count(response => response.StatusCode == HttpStatusCode.Conflict));
+        var direct = await Assert.ThrowsAsync<PostgresException>(() => PostgreSql.ExecuteAsync(
+            app.ConnectionString,
+            "INSERT INTO identity.roles (id, office_id, name, is_system, permissions) "
+            + "SELECT gen_random_uuid(), office_id, 'caixa', false, permissions FROM identity.roles WHERE name ILIKE 'caixa'"));
+        Assert.Equal(PostgresErrorCodes.UniqueViolation, direct.SqlState);
+        foreach (var name in new[] { "Cai\u0000xa 2", "Cai\u200Bxa", "Cai\u00A0xa" })
+        {
+            var response = await master.PostAsync("/roles", new { name, permissions = Operator });
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task EveryUserNameThatCanBeCreatedCanSignIn()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        var master = await app.SignedInAsync();
+        var operatorRole = await CreateRoleAsync(master, "Operador", Operator);
+
+        await SignInNewUserAsync(app, master, "ana\U0001F600", operatorRole, AllCompanies);
+    }
+
+    // Com limite: se a condição nunca chegar, o teste falha em vez de travar.
+    private static async Task UntilAsync(Func<Task<bool>> condition)
+    {
+        var limit = DateTime.UtcNow.AddSeconds(20);
+        while (!await condition())
+        {
+            Assert.True(DateTime.UtcNow < limit, "A condição esperada não chegou.");
+            await Task.Delay(20);
+        }
+    }
+
+    private static int Authorizations(ApiApp app) =>
+        app.Logs.Count(line => line.StartsWith("Authorization was successful", StringComparison.Ordinal));
+
+    private static async Task<JsonElement> FindUserAsync(Browser browser, string userName) =>
+        (await Browser.JsonAsync(await browser.GetAsync("/users?pageSize=100"))).GetProperty("items")
+            .EnumerateArray().Single(item => item.GetProperty("userName").GetString() == userName);
+
+    private static async Task<Guid> SessionOfAsync(ApiApp app, Guid userId)
+    {
+        await using var connection = new NpgsqlConnection(app.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(
+            $"SELECT id FROM identity.sessions WHERE user_id = '{userId}' AND revoked_at IS NULL", connection);
+        return (Guid)(await command.ExecuteScalarAsync())!;
+    }
+
+    private static async Task<long> ScalarAsync(ApiApp app, string sql)
+    {
+        await using var connection = new NpgsqlConnection(app.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(sql, connection);
+        return (long)(await command.ExecuteScalarAsync())!;
+    }
+
+    /// <summary>Corpo JSON cuja segunda metade só sai quando o teste libera.</summary>
+    private sealed class HeldContent : HttpContent
+    {
+        private readonly byte[] _json;
+        private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public HeldContent(string json)
+        {
+            _json = Encoding.UTF8.GetBytes(json);
+            Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        }
+
+        public void Release() => _release.SetResult();
+
+        protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context)
+        {
+            await stream.WriteAsync(_json.AsMemory(0, _json.Length / 2));
+            await stream.FlushAsync();
+            await _release.Task;
+            await stream.WriteAsync(_json.AsMemory(_json.Length / 2));
+        }
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
     }
 
     private static async Task<long> CountAsync(ApiApp app, string where)

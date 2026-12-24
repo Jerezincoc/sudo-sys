@@ -77,4 +77,5 @@ Object.assign(t.errors.codes, {
   'role.scope_forbidden': 'Perfis valem para todas as empresas: é preciso ter acesso a todas.',
   'role.master.immutable': 'O perfil MASTER não pode ser alterado.',
   'role.version_conflict': 'O perfil foi alterado em outro lugar. Feche, confira a lista e edite de novo.',
+  'auth.access_lost': 'Seu acesso mudou e nada foi gravado. Entre novamente.',
 } satisfies Record<string, string>);

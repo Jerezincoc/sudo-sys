@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using SudoSys.Identity.Domain;
 using SudoSys.SharedKernel;
@@ -65,6 +67,9 @@ public static class AdministrationErrors
 
     public static Error RoleConflict { get; } =
         new("role.version_conflict", "The role was changed by another operation.");
+
+    public static Error AccessLost { get; } =
+        new("auth.access_lost", "Your access changed; nothing was saved.");
 }
 
 /// <summary>
@@ -111,7 +116,13 @@ public sealed class UserAdministrationService(
             return Result.Failure<UserView>(invalid);
         }
 
-        await using var scope = await OpenAsync(actor, cancellationToken);
+        await using var scope = await OpenForWriteAsync(actor, PermissionCatalog.IdentityUsersCreate, cancellationToken);
+        if (scope is null)
+        {
+            return Result.Failure<UserView>(AdministrationErrors.AccessLost);
+        }
+
+        actor = scope.Actor;
         var role = await FindRoleAsync(scope.Store, roleId, cancellationToken);
         if (role is null)
         {
@@ -143,9 +154,13 @@ public sealed class UserAdministrationService(
 
         scope.Store.Add(user);
         scope.Store.Add(Event(actor, AccessEventType.UserCreated, user.Id, details: Json(Access(user))));
-        return await scope.Store.TrySaveNewUserAsync(cancellationToken)
-            ? Result.Success(scope.View(user, role))
-            : Result.Failure<UserView>(AdministrationErrors.UserNameInUse);
+        if (!await scope.Store.TrySaveNewUserAsync(cancellationToken))
+        {
+            return Result.Failure<UserView>(AdministrationErrors.UserNameInUse);
+        }
+
+        await scope.Store.CommitAsync(cancellationToken);
+        return Result.Success(scope.View(user, role));
     }
 
     public Task<Result<UserView>> ChangeAccessAsync(
@@ -157,9 +172,9 @@ public sealed class UserAdministrationService(
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(companyScope);
-        return ManageAsync(actor, userId, async (scope, user, _) =>
+        return ManageAsync(actor, userId, PermissionCatalog.IdentityUsersEdit, async (scope, user, _) =>
         {
-            if (scope.Store.VersionOf(user) != version)
+            if (AccessVersion(user) != version)
             {
                 return Result.Failure<UserView>(AdministrationErrors.UserConflict);
             }
@@ -175,6 +190,7 @@ public sealed class UserAdministrationService(
                 return Result.Failure<UserView>(refused);
             }
 
+            actor = scope.Actor;
             var before = Access(user);
             var changed = user.AssignRole(role);
             changed = changed.IsFailure ? changed : user.ChangeScope(companyScope);
@@ -187,6 +203,7 @@ public sealed class UserAdministrationService(
                 actor, AccessEventType.UserAccessChanged, user.Id,
                 details: Json(new { before, after = Access(user) })));
             await scope.Store.SaveChangesAsync(cancellationToken);
+            await scope.Store.CommitAsync(cancellationToken);
             return Result.Success(scope.View(user, role));
         }, cancellationToken);
     }
@@ -194,14 +211,16 @@ public sealed class UserAdministrationService(
     public Task<Result<UserView>> DeactivateAsync(
         AccessContext actor, Guid userId, CancellationToken cancellationToken) =>
         ChangeSessionsAsync(
-            actor, userId, user => user.Deactivate(), AccessEventType.UserDeactivated,
+            actor, userId, PermissionCatalog.IdentityUsersDeactivate, user => user.Deactivate(),
+            AccessEventType.UserDeactivated,
             SessionRevocationReason.UserDeactivated, cancellationToken);
 
     // Também revoga: nenhuma sessão de antes pode reviver com o usuário.
     public Task<Result<UserView>> ReactivateAsync(
         AccessContext actor, Guid userId, CancellationToken cancellationToken) =>
         ChangeSessionsAsync(
-            actor, userId, user => user.Reactivate(), AccessEventType.UserReactivated,
+            actor, userId, PermissionCatalog.IdentityUsersDeactivate, user => user.Reactivate(),
+            AccessEventType.UserReactivated,
             SessionRevocationReason.UserReactivated, cancellationToken);
 
     public async Task<Result<UserView>> ResetPasswordAsync(
@@ -212,15 +231,23 @@ public sealed class UserAdministrationService(
             return Result.Failure<UserView>(invalid);
         }
 
+        var hash = hasher.Hash(password);
         return await ChangeSessionsAsync(
-            actor, userId, user => user.ResetPassword(hasher.Hash(password)), AccessEventType.PasswordReset,
+            actor, userId, PermissionCatalog.IdentityUsersEdit, user => user.ResetPassword(hash),
+            AccessEventType.PasswordReset,
             SessionRevocationReason.PasswordReset, cancellationToken);
     }
 
     public async Task<Result<RoleView>> CreateRoleAsync(
         AccessContext actor, string name, IReadOnlyList<string> permissions, CancellationToken cancellationToken)
     {
-        await using var scope = await OpenAsync(actor, cancellationToken);
+        await using var scope = await OpenForWriteAsync(actor, PermissionCatalog.IdentityRolesManage, cancellationToken);
+        if (scope is null)
+        {
+            return Result.Failure<RoleView>(AdministrationErrors.AccessLost);
+        }
+
+        actor = scope.Actor;
         if (!actor.CompanyScope.IncludesAll)
         {
             return Result.Failure<RoleView>(AdministrationErrors.RolesNeedFullScope);
@@ -246,7 +273,12 @@ public sealed class UserAdministrationService(
 
         scope.Store.Add(role);
         scope.Store.Add(Event(actor, AccessEventType.RoleCreated, roleId: role.Id, details: Json(Describe(role))));
-        await scope.Store.SaveChangesAsync(cancellationToken);
+        if (!await scope.Store.TrySaveRoleAsync(cancellationToken))
+        {
+            return Result.Failure<RoleView>(AdministrationErrors.RoleNameInUse);
+        }
+
+        await scope.Store.CommitAsync(cancellationToken);
         return Result.Success(scope.View(role));
     }
 
@@ -258,7 +290,13 @@ public sealed class UserAdministrationService(
         string? version,
         CancellationToken cancellationToken)
     {
-        await using var scope = await OpenAsync(actor, cancellationToken);
+        await using var scope = await OpenForWriteAsync(actor, PermissionCatalog.IdentityRolesManage, cancellationToken);
+        if (scope is null)
+        {
+            return Result.Failure<RoleView>(AdministrationErrors.AccessLost);
+        }
+
+        actor = scope.Actor;
         var role = await FindRoleAsync(scope.Store, roleId, cancellationToken);
         if (role is null)
         {
@@ -309,24 +347,29 @@ public sealed class UserAdministrationService(
             details: Json(new { before, after = Describe(role) })));
         try
         {
-            await scope.Store.SaveChangesAsync(cancellationToken);
+            if (!await scope.Store.TrySaveRoleAsync(cancellationToken))
+            {
+                return Result.Failure<RoleView>(AdministrationErrors.RoleNameInUse);
+            }
         }
         catch (ConcurrencyConflictException)
         {
             return Result.Failure<RoleView>(AdministrationErrors.RoleConflict);
         }
 
+        await scope.Store.CommitAsync(cancellationToken);
         return Result.Success(scope.View(role));
     }
 
     private Task<Result<UserView>> ChangeSessionsAsync(
         AccessContext actor,
         Guid userId,
+        Permission required,
         Func<User, Result> change,
         AccessEventType type,
         SessionRevocationReason reason,
         CancellationToken cancellationToken) =>
-        ManageAsync(actor, userId, async (scope, user, role) =>
+        ManageAsync(actor, userId, required, async (scope, user, role) =>
         {
             var changed = change(user);
             if (changed.IsFailure)
@@ -334,8 +377,9 @@ public sealed class UserAdministrationService(
                 return Result.Failure<UserView>(changed.Error);
             }
 
-            scope.Store.Add(Event(actor, type, user.Id));
+            scope.Store.Add(Event(scope.Actor, type, user.Id));
             await scope.Store.SaveRevokingSessionsAsync(user.Id, reason, time.GetUtcNow(), cancellationToken);
+            await scope.Store.CommitAsync(cancellationToken);
             return Result.Success(scope.View(user, role));
         }, cancellationToken);
 
@@ -343,12 +387,24 @@ public sealed class UserAdministrationService(
     private async Task<Result<UserView>> ManageAsync(
         AccessContext actor,
         Guid userId,
+        Permission required,
         Func<Administration, User, Role, Task<Result<UserView>>> operation,
         CancellationToken cancellationToken)
     {
-        await using var scope = await OpenAsync(actor, cancellationToken);
+        await using var scope = await OpenForWriteAsync(actor, required, cancellationToken);
+        if (scope is null)
+        {
+            return Result.Failure<UserView>(AdministrationErrors.AccessLost);
+        }
+
+        actor = scope.Actor;
         var id = UserId.From(userId);
-        var user = id.IsSuccess ? await scope.Store.FindUserAsync(id.Value, cancellationToken) : null;
+        User? user = null;
+        if (id.IsSuccess)
+        {
+            await scope.Store.LockUserAsync(id.Value, cancellationToken);
+            user = await scope.Store.FindUserAsync(id.Value, cancellationToken);
+        }
         // Quem está fora do escopo de quem pede não existe para ele.
         if (user is null || !actor.CompanyScope.Covers(user.CompanyScope))
         {
@@ -398,6 +454,31 @@ public sealed class UserAdministrationService(
         return new Administration(store, office, actor, self.RoleId);
     }
 
+    /// <summary>
+    /// Na transação da gravação, relê quem pede: o acesso recebido pode já não valer. Nulo recusa.
+    /// </summary>
+    private async Task<Administration?> OpenForWriteAsync(
+        AccessContext actor, Permission required, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        var store = stores.Open(actor.OfficeId);
+        await store.BeginAdministrationAsync(cancellationToken);
+        var session = await store.FindSessionAsync(actor.SessionId, cancellationToken);
+        var self = await store.FindUserAsync(actor.UserId, cancellationToken);
+        var office = await store.FindOfficeAsync(cancellationToken);
+        var role = self is null ? null : await store.FindRoleAsync(self.RoleId, cancellationToken);
+        if (session is null || session.UserId != actor.UserId || !session.IsActive(time.GetUtcNow())
+            || self is null || self.Status == UserStatus.Deactivated || self.MustChangePassword
+            || office is null || role is null || !office.PermissionsOf(role).Contains(required))
+        {
+            await store.DisposeAsync();
+            return null;
+        }
+
+        var current = actor with { Permissions = office.PermissionsOf(role), CompanyScope = self.CompanyScope };
+        return new Administration(store, office, current, self.RoleId);
+    }
+
     private static Result<IReadOnlyList<Permission>> Parse(AccessContext actor, IReadOnlyList<string> values)
     {
         var permissions = new List<Permission>();
@@ -436,6 +517,11 @@ public sealed class UserAdministrationService(
             actor.OfficeId, time.GetUtcNow(), type, Guid.CreateVersion7(), userId, actor.UserId,
             actor.SessionId, roleId, details);
 
+    // Só o que a edição grava: o xmin mudaria a cada login, até nos recusados.
+    private static string AccessVersion(User user) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+        $"{user.RoleId.Value:N}|{user.CompanyScope.IncludesAll}|"
+        + string.Join(',', user.CompanyScope.CompanyIds.Select(id => id.Value).Order()))), 0, 8);
+
     private static object Access(User user) => new
     {
         roleId = user.RoleId.Value,
@@ -458,16 +544,18 @@ public sealed class UserAdministrationService(
 
         public Office Office { get; } = office;
 
+        public AccessContext Actor { get; } = actor;
+
         /// <summary>
         /// O perfil MASTER ganha toda permissão nova: ter hoje o mesmo conjunto não basta para lidar com ele.
         /// </summary>
         public bool Reaches(Role role) => role.Id == Office.MasterRoleId
             ? actorRole == Office.MasterRoleId
-            : role.Permissions.All(actor.Permissions.Contains);
+            : role.Permissions.All(Actor.Permissions.Contains);
 
         public Error? CheckGrant(Role role, CompanyScope scope) =>
             !Reaches(role) ? AdministrationErrors.RoleBeyondAccess
-            : !actor.CompanyScope.Covers(scope) ? AdministrationErrors.ScopeBeyondAccess
+            : !Actor.CompanyScope.Covers(scope) ? AdministrationErrors.ScopeBeyondAccess
             : null;
 
         public UserView View(User user, Role role) => new(
@@ -480,9 +568,9 @@ public sealed class UserAdministrationService(
             user.MustChangePassword,
             user.CompanyScope.IncludesAll,
             [.. user.CompanyScope.CompanyIds.Select(id => id.Value).Order()],
-            Store.VersionOf(user),
-            user.Id != actor.UserId && user.Id != Office.MasterUserId
-                && actor.CompanyScope.Covers(user.CompanyScope) && Reaches(role));
+            AccessVersion(user),
+            user.Id != Actor.UserId && user.Id != Office.MasterUserId
+                && Actor.CompanyScope.Covers(user.CompanyScope) && Reaches(role));
 
         public RoleView View(Role role) => new(
             role.Id.Value,
@@ -490,7 +578,7 @@ public sealed class UserAdministrationService(
             [.. Office.PermissionsOf(role).Select(permission => permission.Value).Order(StringComparer.Ordinal)],
             role.Id == Office.MasterRoleId,
             Reaches(role),
-            !role.IsSystem && role.Id != Office.MasterRoleId && actor.CompanyScope.IncludesAll && Reaches(role),
+            !role.IsSystem && role.Id != Office.MasterRoleId && Actor.CompanyScope.IncludesAll && Reaches(role),
             Store.VersionOf(role));
 
         public ValueTask DisposeAsync() => Store.DisposeAsync();
