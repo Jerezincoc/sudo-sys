@@ -255,6 +255,10 @@ public class PayrollRunServiceTests
                 .GroupBy(x => x.movement.EmploymentId)
                 .ToDictionary(g => g.Key, g => g.MaxBy(x => x.earlier.Competence).movement.Dependents));
 
+        public Task<(IReadOnlyList<MovementChangeView> Items, int Total)> ListChangesAsync(
+            RunScope scope, CompanyId? companyId, Guid? employmentId, int skip, int take,
+            CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public void Add(PayrollRun run) => _newRun = run;
 
         public void Add(Movement movement) => _newMovement = movement;

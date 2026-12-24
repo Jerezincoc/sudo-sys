@@ -95,7 +95,7 @@ public sealed class SetupAndAuthTests(PostgreSql database)
         Assert.Contains("path=/auth", cookie);
         Assert.DoesNotContain("secure", cookie);
         Assert.Equal("master", me.GetProperty("userName").GetString());
-        Assert.Equal(18, me.GetProperty("permissions").GetArrayLength());
+        Assert.Equal(19, me.GetProperty("permissions").GetArrayLength());
         Assert.True(me.GetProperty("companyScope").GetProperty("all").GetBoolean());
 
         var claims = new JsonWebToken(browser.AccessToken).Claims.Select(claim => claim.Type).Order(StringComparer.Ordinal);

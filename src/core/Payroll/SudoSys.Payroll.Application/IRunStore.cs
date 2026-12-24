@@ -34,6 +34,11 @@ public interface IRunStore
     Task<IReadOnlyDictionary<Guid, int>> EarlierDependentsAsync(
         PayrollRun run, IReadOnlyCollection<Guid> employmentIds, CancellationToken cancellationToken);
 
+    /// <summary>Só de folhas ao alcance de <paramref name="scope"/>.</summary>
+    Task<(IReadOnlyList<MovementChangeView> Items, int Total)> ListChangesAsync(
+        RunScope scope, CompanyId? companyId, Guid? employmentId, int skip, int take,
+        CancellationToken cancellationToken);
+
     void Add(PayrollRun run);
 
     void Add(Movement movement);
