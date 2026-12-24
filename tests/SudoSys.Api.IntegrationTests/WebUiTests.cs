@@ -6,6 +6,17 @@ namespace SudoSys.Api.IntegrationTests;
 public sealed class WebUiTests(PostgreSql database)
 {
     [Fact]
+    public async Task SemAllowedHostsSoAceitaLocalhost()
+    {
+        await using var app = await ApiApp.StartAsync(database, ("AllowedHosts", ""));
+        var local = app.CreateClient();
+        var other = app.CreateClient(new() { BaseAddress = new Uri("http://evil.example") });
+
+        Assert.Equal(System.Net.HttpStatusCode.OK, (await local.GetAsync("/health")).StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, (await other.GetAsync("/health")).StatusCode);
+    }
+
+    [Fact]
     public async Task ServesTheScreenWithoutSwallowingApiRoutes()
     {
         var root = Directory.CreateTempSubdirectory("sudosys-ui-").FullName;

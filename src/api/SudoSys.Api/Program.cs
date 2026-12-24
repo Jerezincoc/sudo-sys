@@ -17,6 +17,12 @@ var builder = WebApplication.CreateBuilder(command is null ? args : args[1..]);
 var connectionString = builder.Configuration.GetConnectionString("SudoSys")
     ?? throw new InvalidOperationException("Set the ConnectionStrings__SudoSys environment variable.");
 
+// O appsettings é lido da pasta corrente: rodando de outra, o filtro de Host não pode sumir (DNS rebinding).
+if (string.IsNullOrWhiteSpace(builder.Configuration["AllowedHosts"]))
+{
+    builder.Configuration["AllowedHosts"] = "localhost;127.0.0.1;[::1]";
+}
+
 // Só localhost por padrão (OD-007).
 if (string.IsNullOrWhiteSpace(builder.Configuration["urls"]))
 {

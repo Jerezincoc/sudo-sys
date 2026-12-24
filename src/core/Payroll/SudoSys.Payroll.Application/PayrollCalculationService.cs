@@ -75,7 +75,7 @@ public sealed class PayrollCalculationService(
         }
 
         var key = idempotencyKey?.Trim();
-        if (string.IsNullOrEmpty(key) || key.Length > MaxKeyLength)
+        if (string.IsNullOrEmpty(key) || key.Length > MaxKeyLength || key.Any(char.IsControl))
         {
             return Result.Failure<CalculationSummary>(CalculationErrors.KeyInvalid);
         }
