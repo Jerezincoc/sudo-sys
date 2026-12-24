@@ -1,6 +1,6 @@
 /*
  * Confecção da folha, contra a API real: abrir a folha → calcular → conferir pelo teclado → editar o
- * movimento (a conferência cai) → mudança no cadastro (desatualizada) → recalcular → filtros e memória.
+ * movimento (a conferência cai) → mudança no cadastro (desatualizada) → recalcular → filtros e memória → comparação com o mês anterior.
  * Todos os nomes, CPFs e valores são fictícios. Requisitos em `harness.mjs`.
  */
 import assert from 'node:assert/strict';
@@ -341,6 +341,50 @@ async function run(browser, url, setupCode, shots) {
   await page.getByRole('tab', { name: /Folha — Padaria/ }).click();
   await situation('Bruno Cardoso', 'outdated');
   await progress(2, 11);
+
+  // Comparação com o mês anterior: sem folha em novembro, a tela diz isso.
+  await sheet.getByRole('button', { name: 'Calcular a folha' }).click();
+  await situation('Bruno Cardoso', 'current');
+  await line('Bruno Cardoso').focus();
+  await page.keyboard.press('a');
+  const comparison = sheet.locator('.comparison');
+  await comparison.getByText('Não há folha de 11/2026 para esta empresa').waitFor();
+  assert.equal(await comparison.getByRole('table').count(), 0);
+  await shot('20-comparacao-sem-mes-anterior');
+  await page.keyboard.press('Escape');
+  assert(await line('Bruno Cardoso').evaluate((row) => row === document.activeElement), 'Esc volta à linha');
+
+  const november = await api('POST', '/payroll/runs', { companyId: company.id, competence: '11/2026', paymentMonth: '11/2026' });
+  await page.keyboard.press('a');
+  await comparison.getByText('A folha de 11/2026 não foi calculada').waitFor();
+  await page.keyboard.press('Escape');
+
+  await api('PUT', `/payroll/runs/${november.id}/movements/${ids['Bruno Cardoso']}`, {
+    dependents: 2, offPayroll: false,
+    entries: [{ description: 'Hora extra', type: 'earning', amount: 120, inss: true, irrf: true, fgts: true }],
+  });
+  await api('POST', `/payroll/runs/${november.id}/calculate`, { idempotencyKey: 'novembro' });
+  await sheet.getByRole('button', { name: 'Comparar com o mês anterior' }).click();
+  await comparison.locator('.subtitle', { hasText: '12/2026 comparada com 11/2026' }).waitFor();
+  const compared = (name) => comparison.getByRole('row', { name: new RegExp(name) });
+  await compared('Larissa Monteiro').getByText('Saiu').waitFor();
+  await compared('Marcos Nunes').getByText('Entrou').waitFor();
+  await compared('Marcos Nunes').getByText('Não admitido').first().waitFor();
+  await compared('Bruno Cardoso').getByText('Hora extra').waitFor();
+  await compared('Ana Beatriz Nogueira').getByText('2.080,50').waitFor();
+  await shot('21-comparacao');
+
+  await comparison.getByRole('button', { name: 'Mudou ou sem comparação' }).click();
+  await compared('Heitor Iglesias').waitFor({ state: 'detached' });
+  await compared('Larissa Monteiro').waitFor();
+  await shot('22-comparacao-quem-mudou');
+  await field('Diferença mínima no líquido (%)').fill('5');
+  await comparison.getByText('2 linhas sem percentual não aparecem neste filtro.').waitFor();
+  await compared('Larissa Monteiro').waitFor({ state: 'detached' });
+  await compared('Bruno Cardoso').waitFor();
+  await shot('23-comparacao-percentual');
+  await page.keyboard.press('Escape');
+  await comparison.waitFor({ state: 'detached' });
   assert.deepEqual(problems, []);
 }
 

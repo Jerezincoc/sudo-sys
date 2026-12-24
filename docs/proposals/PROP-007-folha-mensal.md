@@ -22,6 +22,7 @@ Permissões `payroll.runs.view` e `payroll.runs.edit`, com alcance por empresa. 
 | `PUT /payroll/runs/{id}/movements/{employmentId}` | Grava o movimento inteiro (`edit`); `version` nula na primeira vez, depois a lida; divergente: 409 `payroll.movement.version_conflict` |
 | `POST /payroll/runs/{id}/calculate` `{idempotencyKey, employmentIds?}` | Calcula todos os vínculos ou os listados (`payroll.runs.calculate`) |
 | `GET /payroll/runs/{id}/payslips?employmentId=` | Holerites e resumo a partir do resultado gravado, da folha ou de um vínculo (`view` e `payroll.payslips.view`) |
+| `GET /payroll/runs/{id}/comparison` | Compara a folha com a da competência anterior da mesma empresa (`view`) |
 | `GET /payroll/calculations/{id}` | Memória de um resultado, vigente ou substituído (`view`) |
 | `PUT` e `DELETE /payroll/calculations/{id}/check` | Marca e desmarca a conferência (`payroll.runs.check`) |
 
@@ -66,6 +67,14 @@ Cada linha traz `situation`, `calculationId`, `checked` e `totals` (`earnings`, 
 - Os totais do resumo vêm da API e somam só as linhas `current`; havendo linha sem valores, o resumo se diz parcial.
 - Um holerite por página, sem a memória (opcional na tela). Sem conferência ou não, imprime: o papel diz "não conferido" e que tabelas e arredondamento não estão validados.
 - O resultado não guarda razão social, CNPJ, nome, CPF nem cargo: o holerite mostra os do Cadastro no momento da leitura.
+
+### Comparação com o mês anterior
+
+- Só leitura, pelos resultados gravados; nada é recalculado nem alterado. A tela mostra fatos: quem entrou ou saiu, salário usado, dependentes, lançamentos, líquido e a diferença em R$ e %.
+- **Entrou/saiu:** estar na folha é ter sido admitido até o fim da competência e não estar fora dela. Quem não está em nenhuma das duas não aparece.
+- Sem folha no mês anterior (`missing`), não há linhas. Sem nenhum resultado nela (`not_calculated`), ou numa linha sem cálculo, os valores são nulos, nunca zero. Resultado desatualizado aparece marcado.
+- "Sem mudança" só é afirmado com os dois resultados atuais; do contrário, se nada difere, a linha fica "sem como comparar" e continua no filtro "mudou".
+- Lançamentos são comparados por tipo e descrição; repetidos são somados. O percentual é sobre o líquido anterior (nulo se for zero). O filtro de percentual é digitado, sem limite padrão.
 
 ## 4. Escolhas revisáveis
 
