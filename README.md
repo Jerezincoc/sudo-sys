@@ -117,11 +117,33 @@ O código de recuperação devolvido **não é mostrado de novo**. Publicar a AP
 
 **Senha esquecida:** `dotnet run --project src/api/SudoSys.Api -- recover-password` pede o código de recuperação e a nova senha, encerra as sessões e mostra um código novo.
 
+### Backup e restauração
+
+Os comandos usam o `pg_dump` e o `pg_restore` do PostgreSQL, que não podem ser mais antigos que o servidor (o ideal é a mesma versão maior). Fora do `PATH`, informe a pasta em `SUDOSYS_PG_BIN` (no Windows, algo como `C:\Program Files\PostgreSQL\18\bin`). O arquivo é cifrado com a senha de `SUDOSYS_BACKUP_PASSWORD` (12 caracteres ou mais). **Sem essa senha o backup não abre**: guarde-a fora da máquina do banco.
+
+```bash
+# bash (com ConnectionStrings__SudoSys definida)
+read -rsp "Senha do backup: " SUDOSYS_BACKUP_PASSWORD && export SUDOSYS_BACKUP_PASSWORD
+dotnet run --project src/api/SudoSys.Api -- backup "$PWD/sudosys-2026-12-24.sudobkp"
+```
+
+```powershell
+# PowerShell
+$env:SUDOSYS_BACKUP_PASSWORD = [Net.NetworkCredential]::new("", (Read-Host "Senha do backup" -AsSecureString)).Password
+dotnet run --project src/api/SudoSys.Api -- backup "$PWD\sudosys-2026-12-24.sudobkp"
+```
+
+O `dotnet run` executa na pasta do projeto, então passe o **caminho completo**. O backup não sobrescreve arquivo e é relido e verificado antes de terminar.
+
+Para restaurar, aponte `ConnectionStrings__SudoSys` para um banco **que não existe (é criado) ou vazio** e rode `restore` com o arquivo. O arquivo inteiro é verificado antes de o banco ser tocado, e a gravação é uma transação só. Se a versão do sistema for mais nova que a do backup, rode `migrate` depois. Teste a restauração periodicamente em um banco descartável.
+
+O backup cobre **só o banco**. A chave `jwt.key` não vai junto (sem ela, basta entrar de novo), e ainda não há storage de arquivos. Detalhes e formato em [PROP-008](docs/proposals/PROP-008-backup-restauracao.md).
+
 A chave do access token vem de `SUDOSYS_JWT_KEY` (32 bytes ou mais); sem ela, é gerada em `SudoSys/jwt.key` no diretório de dados do usuário.
 
 ### Testes
 
-Os testes de integração leem a conexão da variável `SUDOSYS_TEST_PG`, com `Host`, `Port`, `Username` e `Password` e **sem** `Database`: cada execução cria um banco temporário e o remove ao final. Sem a variável, esses testes falham.
+Os testes de integração leem a conexão da variável `SUDOSYS_TEST_PG`, com `Host`, `Port`, `Username` e `Password` e **sem** `Database`: cada execução cria um banco temporário e o remove ao final. Sem a variável, esses testes falham. Os de backup também precisam do `pg_dump` e do `pg_restore` na versão do servidor (`SUDOSYS_PG_BIN`).
 
 ```bash
 # bash
