@@ -49,7 +49,7 @@ Para hospedar em rede (servidor próprio) é preciso configurar HTTPS, `urls` e 
 2. ~~Salário e cargo não têm vigência.~~ Resolvido em [PROP-006](PROP-006-historico-salarial.md).
 3. **Sem trilha de quem criou, editou ou consultou dados pessoais** (OD-015). A trilha atual é só de acesso.
 4. Sem exclusão, desligamento, endereço e demais dados cadastrais.
-5. Sem gestão de usuários e perfis pela API.
+5. ~~Sem gestão de usuários e perfis pela API.~~ Resolvido: `/users`, `/roles` e `/permissions`, com a tela de usuários. Escolhas técnicas, revisáveis: ninguém concede permissão ou empresa que não tem, nem altera quem tem mais; o perfil MASTER só é atribuído por quem o tem e não é editável; o usuário MASTER da instalação (o do código de recuperação) não pode ser desativado nem alterado pela API; gerir perfis exige acesso a todas as empresas; a senha definida por outra pessoa é provisória. As alterações ficam em `access_events`, com antes e depois. Falta tela ou rota para consultar essa trilha e para excluir perfis.
 6. Os limites conhecidos da PROP-003 §2 continuam (inclusive: quem conhece o nome de usuário pode bloquear a conta, agora com o limite por origem).
 7. Sem assinatura com rotação de chave; trocar a chave invalida os access tokens (o refresh continua).
 
