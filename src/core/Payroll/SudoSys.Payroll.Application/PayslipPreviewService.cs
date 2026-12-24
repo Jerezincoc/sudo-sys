@@ -5,7 +5,8 @@ namespace SudoSys.Payroll.Application;
 
 /// <summary>Competência e mês de pagamento em "MM/AAAA", como foram digitados.</summary>
 public sealed record PayslipPreviewRequest(
-    DateOnly AdmissionDate, Money Salary, string? Competence, string? PaymentMonth, int? Dependents);
+    DateOnly AdmissionDate, Money Salary, string? Competence, string? PaymentMonth, int? Dependents,
+    DateOnly? TerminationDate = null);
 
 public sealed record UsedTable(string Tax, Competencia EffectiveFrom, string Source, bool OfficiallyVerified);
 
@@ -51,6 +52,20 @@ public sealed class PayslipPreviewService(ILegalTableStore store)
         if (competence.Value == admission && request.AdmissionDate.Day > 1)
         {
             return Result.Failure<PayslipPreview>(PayslipErrors.ProrationNotImplemented);
+        }
+
+        if (request.TerminationDate is { } termination)
+        {
+            var exit = Competencia.Create(termination.Year, termination.Month).Value;
+            if (competence.Value > exit)
+            {
+                return Result.Failure<PayslipPreview>(PayslipErrors.CompetenceAfterTermination);
+            }
+
+            if (competence.Value == exit && termination.Day < DateTime.DaysInMonth(termination.Year, termination.Month))
+            {
+                return Result.Failure<PayslipPreview>(PayslipErrors.TerminationProrationNotImplemented);
+            }
         }
 
         var legal = await store.LoadAsync(cancellationToken);

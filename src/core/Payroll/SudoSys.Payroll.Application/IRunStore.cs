@@ -23,6 +23,10 @@ public interface IRunStore
     Task<IReadOnlyList<Movement>> ListMovementsAsync(
         Guid runId, IReadOnlyCollection<Guid> employmentIds, CancellationToken cancellationToken);
 
+    /// <summary>Dos vínculos informados, os que já têm movimento ou cálculo gravado na folha.</summary>
+    Task<IReadOnlySet<Guid>> ListRecordedAsync(
+        Guid runId, IReadOnlyCollection<Guid> employmentIds, CancellationToken cancellationToken);
+
     /// <summary>
     /// Dependentes do movimento gravado mais recente antes da competência de <paramref name="run"/>, na mesma
     /// empresa e tipo. Vínculo sem movimento anterior não aparece.

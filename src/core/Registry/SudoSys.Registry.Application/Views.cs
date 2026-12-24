@@ -23,7 +23,9 @@ public sealed record EmployeeView(
     DateOnly AdmissionDate,
     decimal BaseSalary,
     string JobTitle,
-    string Version);
+    string Version,
+    DateOnly? TerminationDate,
+    string? TerminationReason);
 
 public sealed record EmploymentDetails(EmployeeView Employee, CompanyView Company);
 
@@ -33,6 +35,9 @@ public sealed record CompanyData(string? LegalName, string? Cnpj);
 public sealed record EmployeeData(
     string? Name, string? Cpf, DateOnly AdmissionDate, decimal BaseSalary, string? JobTitle,
     string? EffectiveFrom = null);
+
+/// <summary>Data nula remove o desligamento.</summary>
+public sealed record TerminationData(DateOnly? Date, string? Reason);
 
 public sealed record SalaryChangeData(string? EffectiveFrom, decimal BaseSalary, string? JobTitle, string? Reason);
 

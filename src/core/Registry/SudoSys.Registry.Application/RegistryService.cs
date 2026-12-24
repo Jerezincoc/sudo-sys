@@ -255,6 +255,28 @@ public sealed class RegistryService(IRegistryStore store, TimeProvider time)
                 cancellationToken);
     }
 
+    /// <summary>Registra, corrige ou remove o desligamento; o vínculo e a pessoa continuam no cadastro (PD-003).</summary>
+    public async Task<Result<EmployeeView>> ChangeTerminationAsync(
+        CompanyAccess access, Guid userId, Guid id, TerminationData data, string? version,
+        CancellationToken cancellationToken)
+    {
+        if (await FindEmploymentAsync(access, id, cancellationToken) is not { } item)
+        {
+            return Result.Failure<EmployeeView>(RegistryErrors.EmployeeNotFound);
+        }
+
+        var (employment, person) = item;
+        if (version != View(employment, person).Version)
+        {
+            return Result.Failure<EmployeeView>(RegistryErrors.Conflict);
+        }
+
+        var changed = employment.ChangeTermination(data.Date, data.Reason, Author(userId));
+        return changed.IsFailure
+            ? Result.Failure<EmployeeView>(changed.Error)
+            : await SaveAsync(() => View(employment, person), cancellationToken);
+    }
+
     public async Task<Result<SalaryHistory>> GetSalaryHistoryAsync(
         CompanyAccess access, Guid id, CancellationToken cancellationToken) =>
         await FindEmploymentAsync(access, id, cancellationToken) is { } item
@@ -431,6 +453,8 @@ public sealed class RegistryService(IRegistryStore store, TimeProvider time)
             salary.JobTitle,
             string.Create(
                 CultureInfo.InvariantCulture,
-                $"{store.VersionOf(employment)}-{store.VersionOf(person)}-{today.EffectiveFrom.Year:0000}{today.EffectiveFrom.Month:00}"));
+                $"{store.VersionOf(employment)}-{store.VersionOf(person)}-{today.EffectiveFrom.Year:0000}{today.EffectiveFrom.Month:00}"),
+            employment.TerminationDate,
+            employment.TerminationReason);
     }
 }

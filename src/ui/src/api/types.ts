@@ -28,6 +28,9 @@ export interface Employee {
   baseSalary: number;
   jobTitle: string;
   version: string;
+  /** Último dia do vínculo ("AAAA-MM-DD"); nulo enquanto não há desligamento. */
+  terminationDate?: string | null;
+  terminationReason?: string | null;
 }
 
 export interface PayslipPreview {
