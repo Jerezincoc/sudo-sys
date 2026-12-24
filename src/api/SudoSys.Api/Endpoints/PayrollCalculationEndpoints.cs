@@ -117,21 +117,9 @@ public static class PayrollCalculationEndpoints
             rounding = new { decimals = data.RoundingDecimals, mode = data.RoundingMode.ToString() },
             data.UsedSimplifiedDiscount,
             totals = PayrollRunEndpoints.Totals(data.Totals),
-            bases = new { inss = data.InssBase.Amount, irrf = data.IrrfBase.Amount, fgts = data.FgtsBase.Amount },
-            lines = data.Lines.Select(line => new
-            {
-                line.Kind,
-                line.Description,
-                amount = line.Amount.Amount,
-                line.Inss,
-                line.Irrf,
-                line.Fgts
-            }),
-            memory = data.Steps.GroupBy(step => step.Tax).Select(tax => new
-            {
-                tax = tax.Key,
-                steps = tax.Select(step => new { step.Kind, step.Base, step.Rate, step.Value, step.Quantity })
-            }),
+            bases = Bases(data),
+            lines = Lines(data),
+            memory = Steps(data),
             tables = data.Tables.Select(table => new
             {
                 table.Tax,
@@ -140,4 +128,24 @@ public static class PayrollCalculationEndpoints
             })
         };
     }
+
+    internal static object Bases(CalculationData data) =>
+        new { inss = data.InssBase.Amount, irrf = data.IrrfBase.Amount, fgts = data.FgtsBase.Amount };
+
+    internal static IEnumerable<object> Lines(CalculationData data) => data.Lines.Select(line => new
+    {
+        line.Kind,
+        line.Description,
+        amount = line.Amount.Amount,
+        line.Inss,
+        line.Irrf,
+        line.Fgts
+    });
+
+    internal static IEnumerable<object> Steps(CalculationData data) =>
+        data.Steps.GroupBy(step => step.Tax).Select(tax => new
+        {
+            tax = tax.Key,
+            steps = tax.Select(step => new { step.Kind, step.Base, step.Rate, step.Value, step.Quantity })
+        });
 }

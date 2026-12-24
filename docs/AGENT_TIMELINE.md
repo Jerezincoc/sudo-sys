@@ -372,6 +372,16 @@ Regras:
 - Testes/validações: `dotnet test -c Release` com PostgreSQL 16 (589 testes), SIGTERM testado em processo real
 - Commit: HEAD desta entrada
 
+## 2026-12-24 — Claude — holerites e resumo a partir da folha calculada
+
+- Branch: `claude/project-thread-77gk7j-recibos`
+- Ação/tarefa: leitura em lote `GET /payroll/runs/{id}/payslips` (só resultados gravados); na tela, holerite de uma linha e de todas (uma por página) e resumo imprimível; desatualizada e impedida não vão para o papel. Nenhum item [ABERTO] fechado
+- Arquivos afetados: `src/api`, `src/core/Payroll`, `src/ui`, `tests`, `README.md`, PROP-007
+- Testes/validações: `dotnet test` completo com PostgreSQL 16, vitest, typecheck, build e os e2e da fase 2 e da folha. SDK 10.0.116 (`global.json` ajustado só temporariamente)
+- Commit: HEAD desta entrada
+- Decisões/pendências: imprimir holerite não conferido (hoje permitido, com aviso); guardar no resultado os dados de identificação (empresa, empregado, cargo)
+- Próximo passo: revisão
+
 ## 2026-12-24T02:45:00+00:00 — Claude — desligamento no vínculo
 
 - Branch: `claude/project-thread-77gk7j-desligamento`

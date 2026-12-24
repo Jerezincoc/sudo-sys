@@ -116,6 +116,10 @@ public class PayrollCalculationServiceTests
         public Task<CalculationDetail?> FindAsync(Guid id, CancellationToken cancellationToken) =>
             Task.FromResult<CalculationDetail?>(null);
 
+        public Task<IReadOnlyDictionary<Guid, CalculationDetail>> FindManyAsync(
+            IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyDictionary<Guid, CalculationDetail>>(new Dictionary<Guid, CalculationDetail>());
+
         public Task AddCheckAsync(Guid calculationId, CheckMark mark, CancellationToken cancellationToken) =>
             Task.CompletedTask;
     }

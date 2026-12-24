@@ -10,8 +10,10 @@ import { errorMessage } from '../lib/errors';
 import { formatCnpj, formatCpf, formatMoney } from '../lib/format';
 import { latestOnly } from '../lib/latest';
 import { calculationKeys, canCheck, loadAllLines, markChecked, matchesFilter, MAX_PAGE_SIZE, type Filter } from '../lib/payroll';
+import { calculationNotice, lineTotals } from '../lib/sheet';
 import { MemoryPanel } from './MemoryPanel';
 import { MovementWindow } from './MovementWindow';
+import { PayrollPrint, type PrintTarget } from './PayrollPrint';
 
 const p = t.payroll;
 
@@ -41,6 +43,9 @@ export function PayrollSheet({
   const canEdit = permissions.has('payroll.runs.edit');
   const canCalculate = permissions.has('payroll.runs.calculate');
   const canConfirm = permissions.has('payroll.runs.check');
+  const canPrint = permissions.has('payroll.payslips.view');
+  const [printing, setPrinting] = useState<PrintTarget | null>(null);
+  const returnTo = useRef<string | null>(null);
   const [page, setPage] = useState(1);
   const [filter, setFilter] = useState<Filter>('all');
   const [sheet, setSheet] = useState<SheetPage | null>(null);
@@ -71,12 +76,20 @@ export function PayrollSheet({
     }
   }, [session, runId, page, filtered, latest]);
 
-  // Ao voltar para a aba, o cadastro pode ter mudado: a situação é recalculada na leitura.
+  // Ao voltar para a aba (ou da impressão), o cadastro pode ter mudado: a situação é recalculada na leitura.
+  const shownSheet = active && !printing;
   useEffect(() => {
-    if (active) {
+    if (shownSheet) {
       void load();
     }
-  }, [active, load]);
+  }, [shownSheet, load]);
+
+  useEffect(() => {
+    if (!printing && returnTo.current) {
+      document.querySelector<HTMLElement>(`tr[data-line="${returnTo.current}"]`)?.focus();
+      returnTo.current = null;
+    }
+  }, [printing]);
 
   const calculate = useCallback(
     async (employmentIds: string[] | null) => {
@@ -99,8 +112,7 @@ export function PayrollSheet({
     [session, runId, keys],
   );
 
-  const report = (summary: CalculationSummary) =>
-    setNotice(p.calculated(summary.calculated, summary.unchanged, summary.blocked, summary.offPayroll));
+  const report = (summary: CalculationSummary) => setNotice(calculationNotice(summary));
 
   async function run(employmentIds: string[] | null) {
     if (busyRef.current) {
@@ -163,6 +175,20 @@ export function PayrollSheet({
       keyHint: t.common.spaceKey,
       disabled: (line) => !line.checked && !canCheck(line),
       run: (line) => setCheck(line, !line.checked),
+    });
+  }
+
+  if (canPrint) {
+    actions.push({
+      label: t.holerite.action,
+      icon: 'payslip',
+      shortcut: 'h',
+      // Impedida, não calculada ou fora da folha: não há holerite.
+      disabled: (line) => line.situation !== 'current' && line.situation !== 'outdated',
+      run: (line) => {
+        returnTo.current = line.id;
+        setPrinting({ kind: 'payslips', employmentId: line.id });
+      },
     });
   }
 
@@ -235,12 +261,12 @@ export function PayrollSheet({
       ),
     },
     amount(p.salary, (line) => line.movement.monthSalary ?? line.employment.baseSalary),
-    amount(p.earnings, (line) => line.totals?.earnings),
-    amount(p.deductions, (line) => line.totals?.deductions),
-    amount(p.inss, (line) => line.totals?.inss),
-    amount(p.irrf, (line) => line.totals?.irrf),
-    amount(p.net, (line) => line.totals?.net, true),
-    amount(p.fgts, (line) => line.totals?.fgts),
+    amount(p.earnings, (line) => lineTotals(line)?.earnings),
+    amount(p.deductions, (line) => lineTotals(line)?.deductions),
+    amount(p.inss, (line) => lineTotals(line)?.inss),
+    amount(p.irrf, (line) => lineTotals(line)?.irrf),
+    amount(p.net, (line) => lineTotals(line)?.net, true),
+    amount(p.fgts, (line) => lineTotals(line)?.fgts),
     {
       header: p.alerts,
       cell: (line) => {
@@ -259,7 +285,11 @@ export function PayrollSheet({
   };
 
   return (
-    <div className="payroll" onKeyDown={onKeyDown}>
+    <>
+    {printing && (
+      <PayrollPrint session={session} runId={runId} target={printing} active={active} onBack={() => setPrinting(null)} />
+    )}
+    <div className="payroll" hidden={!!printing} onKeyDown={onKeyDown}>
       <div className="toolbar">
         <h1>
           {p.title}
@@ -284,6 +314,12 @@ export function PayrollSheet({
             </span>
           ))}
         </div>
+        {canPrint && (
+          <>
+            <IconButton label={t.holerite.all} icon="payslip" onClick={() => setPrinting({ kind: 'payslips' })} />
+            <IconButton label={t.holerite.summary} icon="summary" onClick={() => setPrinting({ kind: 'summary' })} />
+          </>
+        )}
         <IconButton label={p.otherRun} icon="back" onClick={onBack} />
         <IconButton label={p.reload} icon="reload" onClick={() => void load()} />
         {canCalculate && (
@@ -320,7 +356,7 @@ export function PayrollSheet({
           }
           footer={
             <tr>
-              <th scope="row" colSpan={3}>{p.totals(counts.current + counts.outdated)}</th>
+              <th scope="row" colSpan={3}>{p.totals(counts.current, counts.outdated)}</th>
               {(['earnings', 'deductions', 'inss', 'irrf', 'net', 'fgts'] as const).map((key) => (
                 <td key={key} className={key === 'net' ? 'number money' : 'number'}>{formatMoney(totals[key])}</td>
               ))}
@@ -361,6 +397,7 @@ export function PayrollSheet({
         />
       )}
     </div>
+    </>
   );
 }
 

@@ -185,6 +185,47 @@ export const t = {
     table: (tax: string, from: string, source: string) => `${tax}: vigência desde ${from}. ${source}.`,
     unverified: 'Tabela não conferida no texto oficial.',
   },
+  holerite: {
+    action: 'Holerite',
+    all: 'Holerites da folha',
+    summary: 'Resumo da folha',
+    back: 'Voltar à folha',
+    print: 'Imprimir',
+    printCount: (count: number) => (count === 1 ? '1 holerite para imprimir' : `${count} holerites para imprimir`),
+    memory: 'Incluir a memória de cálculo',
+    mark: 'Holerite',
+    markUnchecked: 'Holerite não conferido',
+    document: 'Demonstrativo de pagamento',
+    monthSalary: 'Salário (informado no movimento)',
+    salaryUsed: 'Salário usado no cálculo',
+    inssBase: 'Base do INSS',
+    irrfBase: 'Base do IRRF',
+    check: 'Conferência',
+    checked: 'Conferido',
+    unchecked: 'Não conferido',
+    calculatedAt: 'Calculado em',
+    notChecked: 'Holerite não conferido. Confira antes de entregar.',
+    notValidated:
+      'Não validado: tabelas ainda não conferidas no texto oficial e arredondamento (2 casas) ainda não validado. Sem proporcionais.',
+    doNotPrint: 'NÃO IMPRIMIR',
+    reasons: {
+      outdated: 'Desatualizado: os dados mudaram depois do cálculo. Calcule de novo.',
+      blocked: 'Impedido de calcular.',
+      notCalculated: 'Não calculado.',
+      offPayroll: 'Fora da folha nesta competência.',
+    },
+    left: (count: number) =>
+      count === 1 ? '1 linha não será impressa com valores:' : `${count} linhas não serão impressas com valores:`,
+    confirm: (list: string) => `Ficam de fora:\n${list}\n\nImprimir assim mesmo?`,
+    nothing: 'Nenhum holerite atualizado para imprimir.',
+    useButton: 'Nada foi impresso: use o botão Imprimir (ou Ctrl+P) nesta tela, que relê a folha antes.',
+    changed: 'A folha mudou desde que esta tela foi aberta. Confira e imprima de novo.',
+    partial: (count: number) =>
+      `Resumo parcial: ${count === 1 ? '1 linha está' : `${count} linhas estão`} sem valores. Os totais não incluem essas linhas.`,
+    situationName: 'Situação',
+    cpf: 'CPF',
+    totals: (count: number) => `Totais (${count} ${count === 1 ? 'empregado' : 'empregados'})`,
+  },
   payroll: {
     action: 'Folha',
     tab: (company: string, competence?: string) => `Folha — ${company}${competence ? ` — ${competence}` : ''}`,
@@ -228,7 +269,12 @@ export const t = {
     net: 'Líquido',
     fgts: 'FGTS',
     alerts: 'Alertas',
-    totals: (lines: number) => `Totais da folha (${lines} ${lines === 1 ? 'calculada' : 'calculadas'})`,
+    totals: (current: number, outdated: number) =>
+      `Totais da folha (${current} ${current === 1 ? 'calculada' : 'calculadas'}${
+        outdated ? `, ${outdated} ${outdated === 1 ? 'desatualizada' : 'desatualizadas'}` : ''
+      })`,
+    replayed: 'Este pedido de cálculo já tinha sido atendido: nada foi calculado agora. Confira a situação das linhas.',
+    discountIncidence: 'No desconto, “Incide: Sim” reduz a base daquele tributo (o valor é subtraído dela).',
     situations: {
       current: 'Calculada, a conferir',
       checked: 'Conferida',

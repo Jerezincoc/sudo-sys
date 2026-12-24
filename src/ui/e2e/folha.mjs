@@ -148,6 +148,7 @@ async function run(browser, url, setupCode, shots) {
     await field(`Incide no ${tax} do lançamento 2`).selectOption('no');
   }
 
+  await window_.getByText('“Incide: Sim” reduz a base').waitFor();
   await shot('02-movimento');
   await window_.getByRole('button', { name: 'Salvar e calcular' }).click();
   await window_.waitFor({ state: 'detached' });
@@ -180,6 +181,7 @@ async function run(browser, url, setupCode, shots) {
   await page.keyboard.press(' ');
   await sheet.getByText('só dá para conferir uma linha calculada e atualizada').waitFor();
   assert(await line('Ana Beatriz Nogueira').evaluate((row) => row === document.activeElement), 'não desce sem conferir');
+  await sheet.getByRole('rowheader', { name: 'Totais da folha (9 calculadas, 1 desatualizada)' }).waitFor();
   await shot('03-folha-conferencia-desatualizada-impedida');
 
   await sheet.getByRole('button', { name: 'Desatualizadas (1)' }).click();
@@ -236,6 +238,89 @@ async function run(browser, url, setupCode, shots) {
   await sheet.getByText('Cálculo concluído: 0 calculadas, 11 sem mudança, 0 impedidas, 1 fora da folha.').waitFor();
   await progress(3, 11);
   await shot('06-folha-calculada');
+
+  // Holerites e resumo a partir do resultado gravado.
+  await page.evaluate(() => {
+    window.__printed = 0;
+    window.print = () => window.__printed++;
+  });
+  const asked = [];
+  page.on('dialog', (dialog) => {
+    asked.push(dialog.message());
+    void dialog.accept();
+  });
+  const view = sheet.locator('.payroll-print');
+  // Gerar o PDF dispara `afterprint`: cada medida precisa vir depois de um "Imprimir".
+  const pages = async (path) => {
+    const pdf = await page.pdf({ path, format: 'A4', margin: { top: '12mm', bottom: '12mm', left: '12mm', right: '12mm' } });
+    return pdf.toString('latin1').match(/\/Type\s*\/Page\b/g).length;
+  };
+
+  await line('Bruno Cardoso').focus();
+  await page.keyboard.press('h');
+  await view.getByText('1 holerite para imprimir').waitFor();
+  assert(await view.getByRole('cell', { name: 'Hora extra' }).isVisible(), 'lançamento avulso');
+  assert(await view.getByText('Vale-transporte').isVisible());
+  // 2.645,00 de salário + 312,40 de hora extra.
+  await view.getByText('FGTS (8% sobre 2.957,40').waitFor();
+  assert(await view.getByText('arredondamento (2 casas) ainda não validado').isVisible(), 'aviso de não validado');
+  assert.equal(await view.locator('.memory').count(), 0);
+  await shot('09-holerite-da-linha');
+  await view.getByLabel('Incluir a memória de cálculo').check();
+  await view.getByText('Faixa do INSS').first().waitFor();
+  await view.getByRole('button', { name: 'Voltar à folha' }).click();
+  assert(await line('Bruno Cardoso').evaluate((row) => row === document.activeElement), 'o foco volta à linha');
+  assert(await line('Larissa Monteiro').getByRole('button', { name: 'Holerite' }).isDisabled(), 'fora da folha');
+
+  await sheet.getByRole('button', { name: 'Holerites da folha' }).click();
+  await view.getByText('11 holerites para imprimir').waitFor();
+  assert.equal(await view.locator('.payslip').count(), 11);
+  // Imprimir pelo menu do navegador, sem reler a folha, não leva valores ao papel.
+  await page.emulateMedia({ media: 'print' });
+  assert(await view.locator('.payslip').first().isHidden(), 'sem reler não sai holerite');
+  assert(await view.getByText('Nada foi impresso').isVisible());
+  await page.emulateMedia({ media: 'screen' });
+  await page.keyboard.press('Control+p');
+  await page.waitForFunction(() => window.__printed === 1);
+  await page.emulateMedia({ media: 'print' });
+  assert.equal(await pages(), 11, 'um holerite por página');
+  await page.emulateMedia({ media: 'screen' });
+  assert.deepEqual(asked, [], 'fora da folha não pede confirmação');
+
+  // O cadastro muda com a tela aberta: imprimir relê, avisa e não imprime o que ficou velho.
+  await api('POST', `/employees/${ids['Diego Esteves']}/salary-changes`, {
+    effectiveFrom: '12/2026', baseSalary: 1800, jobTitle: 'Auxiliar de produção', reason: 'Reajuste',
+    version: (await api('GET', `/employees/${ids['Diego Esteves']}/salary-history`)).version,
+  });
+  await view.getByRole('button', { name: 'Imprimir' }).click();
+  await view.getByText('A folha mudou desde que esta tela foi aberta.').waitFor();
+  await view.getByText('10 holerites para imprimir').waitFor();
+  assert.equal(await page.evaluate(() => window.__printed), 1);
+  assert(await view.locator('.payslip.stale').getByText('NÃO IMPRIMIR').isVisible());
+  await view.getByText('Diego Esteves: Desatualizado').waitFor();
+  await shot('10-holerites-com-desatualizado');
+  await view.getByRole('button', { name: 'Imprimir' }).click();
+  await page.waitForFunction(() => window.__printed === 2);
+  assert.equal(asked.length, 1);
+  assert(asked[0].includes('Diego Esteves'), 'avisa antes de imprimir');
+  await page.emulateMedia({ media: 'print' });
+  assert(await view.locator('.payslip.stale').isHidden(), 'o desatualizado não vai para o papel');
+  await shot('12-holerite-impressao');
+  assert.equal(await pages(join(shots, '11-holerites.pdf')), 10);
+  await page.emulateMedia({ media: 'screen' });
+  await view.getByRole('button', { name: 'Voltar à folha' }).click();
+
+  await sheet.getByRole('button', { name: 'Resumo da folha' }).click();
+  await view.getByText('Resumo parcial: 1 linha está sem valores.').waitFor();
+  await view.getByRole('rowheader', { name: 'Totais (10 empregados)' }).waitFor();
+  await shot('13-resumo-da-folha');
+  await view.getByRole('button', { name: 'Imprimir' }).click();
+  await page.waitForFunction(() => window.__printed === 3);
+  await page.emulateMedia({ media: 'print' });
+  assert(await view.locator('.toolbar').isHidden(), 'no papel, só o resumo');
+  assert.equal(await pages(join(shots, '14-resumo-da-folha.pdf')), 1);
+  await page.emulateMedia({ media: 'screen' });
+  await view.getByRole('button', { name: 'Voltar à folha' }).click();
 
   // Cadastro: vigência ao mudar o salário e histórico.
   await page.getByRole('tab', { name: 'Empresas' }).click();

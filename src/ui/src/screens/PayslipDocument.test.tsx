@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { PayslipPreview } from '../api/types';
+import { previewView } from '../lib/holerite';
 import { PayslipDocument } from './PayslipDocument';
 
 const payslip: PayslipPreview = {
@@ -26,7 +27,7 @@ const payslip: PayslipPreview = {
 };
 
 describe('demonstrativo', () => {
-  const text = renderToStaticMarkup(<PayslipDocument payslip={payslip} />).replace(/<[^>]+>/g, '|');
+  const text = renderToStaticMarkup(<PayslipDocument payslip={previewView(payslip)} />).replace(/<[^>]+>/g, '|');
 
   it('identifica empresa, empregado e meses', () => {
     for (const expected of ['Empresa Fictícia', '12.ABC.345/01DE-35', 'Pessoa de Teste', '123.456.789-09', '01/03/2025', '01/2026', '02/2026']) {
@@ -49,13 +50,13 @@ describe('demonstrativo', () => {
   it('destaca os avisos da simulação', () => {
     const html = renderToStaticMarkup(
       <PayslipDocument
-        payslip={{
+        payslip={previewView({
           ...payslip,
           warnings: [
             { code: 'payroll.table_from_previous_year', tax: 'inss', tableEffectiveFrom: '01/2026' },
             { code: 'payroll.payment_before_competence', tax: null, tableEffectiveFrom: null },
           ],
-        }}
+        })}
       />,
     );
 
@@ -65,7 +66,7 @@ describe('demonstrativo', () => {
   });
 
   it('repete a identificação no cabeçalho de cada página impressa', () => {
-    const header = /<thead class="page-header">(.*?)<\/thead>/.exec(renderToStaticMarkup(<PayslipDocument payslip={payslip} />))?.[1];
+    const header = /<thead class="page-header">(.*?)<\/thead>/.exec(renderToStaticMarkup(<PayslipDocument payslip={previewView(payslip)} />))?.[1];
 
     for (const expected of ['Simulação', 'Empresa Fictícia', 'Pessoa de Teste', '123.456.789-09', '01/2026']) {
       expect(header).toContain(expected);

@@ -65,6 +65,19 @@ internal sealed class CalculationStore(
             row.ReplacedAtUtc, mark is null ? null : new CheckMark(mark.Checked, mark.AuthorId, mark.AtUtc));
     }
 
+    public async Task<IReadOnlyDictionary<Guid, CalculationDetail>> FindManyAsync(
+        IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
+    {
+        var rows = await context.Set<CalculationRow>().AsNoTracking()
+            .Include(calculation => calculation.Lines).Include(calculation => calculation.Steps)
+            .AsSplitQuery()
+            .Where(calculation => ids.Contains(calculation.Id))
+            .ToListAsync(cancellationToken);
+        return rows.ToDictionary(row => row.Id, row => new CalculationDetail(
+            row.Id, row.RunId, row.EmploymentId, CalculationRowFactory.Data(row), row.CreatedBy, row.CreatedAtUtc,
+            row.ReplacedAtUtc, null));
+    }
+
     public async Task AddCheckAsync(Guid calculationId, CheckMark mark, CancellationToken cancellationToken)
     {
         context.Add(new CalculationCheckRow

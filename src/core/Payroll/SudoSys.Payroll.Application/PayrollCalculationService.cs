@@ -45,6 +45,14 @@ public sealed record SheetCounts(
 public sealed record SheetStatus(
     IReadOnlyDictionary<Guid, LineStatus> Lines, CalculationTotals Totals, SheetCounts Counts);
 
+/// <summary>
+/// A situação da folha com os resultados gravados das linhas atuais e desatualizadas, e as tabelas já
+/// conferidas no texto oficial.
+/// </summary>
+public sealed record SheetResults(
+    SheetStatus Sheet, IReadOnlyDictionary<Guid, CalculationDetail> Calculations,
+    IReadOnlyCollection<(string Tax, Competencia EffectiveFrom)> VerifiedTables);
+
 /// <summary>Um resultado com a folha a que pertence.</summary>
 public sealed record FoundCalculation(RunView Run, CalculationDetail Calculation);
 
@@ -171,6 +179,20 @@ public sealed class PayrollCalculationService(
                 lines.Count, Count(LineSituation.Current), Count(LineSituation.Outdated),
                 Count(LineSituation.Blocked), Count(LineSituation.NotCalculated) - offPayroll, offPayroll,
                 lines.Values.Count(line => line.Checked)));
+    }
+
+    /// <summary>Os resultados como foram gravados, para o holerite. Nada é recalculado nem alterado.</summary>
+    public async Task<SheetResults> ResultsAsync(
+        Guid runId, IReadOnlyList<CalculationSubject> subjects, CancellationToken cancellationToken)
+    {
+        var sheet = await SheetAsync(runId, subjects, cancellationToken);
+        // Pelo id que a situação viu: um recálculo concorrente não mistura resultado novo com situação velha.
+        var ids = sheet.Lines.Values
+            .Where(line => line.Situation is LineSituation.Current or LineSituation.Outdated)
+            .Select(line => line.CalculationId!.Value).ToList();
+        var calculations = await store.FindManyAsync(ids, cancellationToken);
+        var legal = await legalTables.LoadAsync(cancellationToken);
+        return new SheetResults(sheet, calculations, legal.Verified);
     }
 
     private static LineStatus Status(LineEvaluation line, StoredCalculation? stored, bool repeatedCpf)
