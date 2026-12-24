@@ -352,3 +352,13 @@ Regras:
 - Decisões/pendências: PROP-007 §4 e §5 (rescisão)
 - Próximo passo: revisão
 
+
+## 2026-12-24T03:05:00+00:00 — Claude — importação de empregados por CSV
+
+- Branch: `claude/project-thread-77gk7j-importar`
+- Ação/tarefa: modelo, prévia por linha e gravação tudo-ou-nada, só criação, pelas regras e trilha do cadastro. Nenhum item [ABERTO] fechado
+- Arquivos afetados: `src/core/Registry`, `src/api`, `src/ui`, `tests`, PROP-010
+- Testes/validações: `dotnet test` completo com PostgreSQL 16, build, vitest, typecheck, `e2e/importacao.mjs`. SDK 10.0.116 (`global.json` ajustado só temporariamente)
+- Commit: HEAD desta entrada
+- Decisões/pendências: PROP-010 §3
+- Próximo passo: revisão
