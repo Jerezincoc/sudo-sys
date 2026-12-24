@@ -149,8 +149,10 @@ export class Session {
       headers['X-SudoSys-Csrf'] = '1';
     }
 
+    // Arquivo vai como está; o resto, como JSON.
+    const file = body instanceof Blob;
     if (body !== undefined) {
-      headers['Content-Type'] = 'application/json';
+      headers['Content-Type'] = file ? body.type : 'application/json';
     }
 
     if (token !== null) {
@@ -162,7 +164,7 @@ export class Session {
       response = await this.fetch(path, {
         method,
         headers,
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: body === undefined ? undefined : file ? body : JSON.stringify(body),
         credentials: 'same-origin',
       });
     } catch {

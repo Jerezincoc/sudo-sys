@@ -35,6 +35,13 @@ public interface IRegistryStore
 
     Task<Person?> FindPersonByCpfAsync(Cpf cpf, CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<Person>> ListPeopleByCpfAsync(
+        IReadOnlyCollection<Cpf> cpfs, CancellationToken cancellationToken);
+
+    /// <summary>Quais das pessoas já têm algum vínculo, ativo ou não, na empresa.</summary>
+    Task<IReadOnlySet<PersonId>> ListEmployedAtAsync(
+        CompanyId companyId, IReadOnlyCollection<PersonId> ids, CancellationToken cancellationToken);
+
     Task<CompanyId?> FindCompanyIdByCnpjAsync(Cnpj cnpj, CancellationToken cancellationToken);
 
     Task<bool> IsEmployedWithinAsync(PersonId id, CompanyAccess access, CancellationToken cancellationToken);

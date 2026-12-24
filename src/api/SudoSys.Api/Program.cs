@@ -105,6 +105,7 @@ app.MapHealthChecks("/health").AllowAnonymous();
 app.MapSetup();
 app.MapAuth();
 app.MapRegistry();
+app.MapEmployeeImport();
 app.MapUserAdministration();
 app.MapPayroll();
 app.MapPayrollRuns();

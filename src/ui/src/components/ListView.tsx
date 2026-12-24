@@ -10,6 +10,7 @@ export function ListView({
   summary,
   createLabel,
   onCreate,
+  tools,
   error,
   onRetry,
   active,
@@ -20,6 +21,8 @@ export function ListView({
   summary: string;
   createLabel: string;
   onCreate?: () => void;
+  /** Ações da lista além de criar. */
+  tools?: ReactNode;
   error: string | null;
   onRetry: () => void;
   active: boolean;
@@ -57,6 +60,7 @@ export function ListView({
         <span className="count" aria-live="polite">
           {summary}
         </span>
+        {tools}
         {onCreate && (
           <IconButton label={createLabel} icon="add" shortcut="N" className="primary" aria-keyshortcuts="n" onClick={onCreate} />
         )}

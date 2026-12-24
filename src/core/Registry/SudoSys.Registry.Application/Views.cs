@@ -36,6 +36,12 @@ public sealed record EmployeeData(
     string? Name, string? Cpf, DateOnly AdmissionDate, decimal BaseSalary, string? JobTitle,
     string? EffectiveFrom = null);
 
+/// <summary>Um empregado vindo de fora, identificado pela linha de origem.</summary>
+public sealed record ImportedEmployee(int Line, EmployeeData Data);
+
+/// <summary>Com algum erro, <see cref="Imported"/> é zero.</summary>
+public sealed record EmployeeImport(IReadOnlyList<(int Line, Error Error)> Errors, int Imported);
+
 /// <summary>Data nula remove o desligamento.</summary>
 public sealed record TerminationData(DateOnly? Date, string? Reason);
 
@@ -88,6 +94,16 @@ public static class RegistryErrors
 
     public static Error EmployeeExists { get; } =
         new("employee.already_exists", "This person already has this admission at this company.");
+
+    public static Error AlreadyEmployed { get; } = new(
+        "employee_import.already_employed",
+        "This CPF already has an employment at this company; import only creates.");
+
+    public static Error RepeatedCpf { get; } =
+        new("employee_import.duplicate_cpf", "This CPF appears on an earlier line.");
+
+    public static Error ImportConflict { get; } = new(
+        "employee_import.conflict", "Records changed during the import; nothing was saved.");
 
     public static Error Conflict { get; } =
         new("registry.version_conflict", "The record was changed by another operation; reload and try again.");

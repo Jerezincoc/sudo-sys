@@ -12,6 +12,7 @@ import { t } from '../i18n/pt-BR';
 import { errorMessage } from '../lib/errors';
 import { formatCpf, formatDate, formatMoney, parseMoney } from '../lib/format';
 import { isMonth } from '../lib/payslip';
+import { EmployeeImportWindow } from './EmployeeImport';
 
 export function Employees({
   session,
@@ -35,6 +36,7 @@ export function Employees({
   const [history, setHistory] = useState<Employee | null>(null);
   const [leaving, setLeaving] = useState<Employee | null>(null);
   const create = useCallback(() => setEditing('new'), []);
+  const [importing, setImporting] = useState(false);
   const actions: Action<Employee>[] = canEdit ? [{ label: t.common.edit, icon: 'edit', keyHint: 'F2', run: setEditing }] : [];
   if (canEdit) {
     const label = (employee: Employee) => (employee.terminationDate ? t.employees.terminationEdit : t.employees.terminate);
@@ -53,6 +55,9 @@ export function Employees({
       summary={list.data ? t.employees.total(list.data.total) : t.app.loading}
       createLabel={t.employees.create}
       onCreate={canCreate ? create : undefined}
+      tools={
+        canCreate && <IconButton label={t.employeeImport.title} icon="upload" onClick={() => setImporting(true)} />
+      }
       error={list.error}
       onRetry={list.reload}
       active={active}
@@ -95,6 +100,14 @@ export function Employees({
             list.reload();
             onSaved(saved);
           }}
+        />
+      )}
+      {importing && (
+        <EmployeeImportWindow
+          session={session}
+          companyId={company.id}
+          onClose={() => setImporting(false)}
+          onImported={list.reload}
         />
       )}
       {history && <SalaryHistoryWindow session={session} employee={history} onClose={() => setHistory(null)} />}
