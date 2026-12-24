@@ -67,7 +67,8 @@ public enum PreviousStatus
 /// <summary>A folha comparada com a da competência anterior; sem ela, não há linhas.</summary>
 public sealed record RunComparison(
     string PreviousCompetence, Guid? PreviousRunId, PreviousStatus PreviousStatus,
-    IReadOnlyList<ComparisonLine> Lines);
+    IReadOnlyList<ComparisonLine> Lines,
+    int LeftOut = 0);
 
 /// <summary>Um resultado com a folha a que pertence.</summary>
 public sealed record FoundCalculation(RunView Run, CalculationDetail Calculation);
@@ -267,12 +268,17 @@ public sealed class PayrollCalculationService(
                     id, Input(sheet, departedNow, id), Input(before, departedBefore, id)))
                 .OfType<ComparisonLine>()
         ];
+        // Desligados que ainda constam numa das folhas (pelo que já tinham gravado) e não têm linha aqui.
+        var leftOut = departedNow.Union(departedBefore)
+            .Where(id => sheet.Lines.ContainsKey(id) || before.Lines.ContainsKey(id))
+            .Except(lines.Select(line => line.EmploymentId))
+            .Count();
         return new RunComparison(
             competence.ToString(), earlier.Id,
             before.Lines.Values.Any(line => line.CalculationId is not null)
                 ? PreviousStatus.Available
                 : PreviousStatus.NotCalculated,
-            lines);
+            lines, leftOut);
     }
 
     private static HashSet<Guid> Departed(PayrollRun run, IReadOnlyList<CalculationSubject> subjects) =>

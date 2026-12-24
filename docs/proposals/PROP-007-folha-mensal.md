@@ -84,9 +84,9 @@ Cada linha traz `situation`, `calculationId`, `checked` e `totals` (`earnings`, 
 
 - Só leitura, pelos resultados gravados; nada é recalculado nem alterado. A tela mostra fatos: quem entrou ou saiu, salário usado, dependentes, lançamentos, líquido e a diferença em R$ e %.
 - **Entrou/saiu:** estar na folha é ter sido admitido até o fim da competência, não ter sido desligado antes dela e não estar fora dela. Os vínculos são os mesmos que cada folha mostra. Quem não está em nenhuma das duas não aparece.
-- Sem folha no mês anterior (`missing`), não há linhas. Sem nenhum resultado nela (`not_calculated`), ou numa linha sem cálculo, os valores são nulos, nunca zero. Resultado desatualizado aparece marcado.
+- Sem folha no mês anterior (`missing`), não há linhas. Sem nenhum resultado nela (`not_calculated`), ou numa linha sem cálculo, os valores são nulos, nunca zero. Resultado desatualizado aparece marcado; linha impedida aparece como impedida, sem valores, como na folha. Desligados que ainda constam numa das folhas ficam fora e são contados. 01/0001 não tem anterior (400).
 - "Sem mudança" só é afirmado com os dois resultados atuais; do contrário, se nada difere, a linha fica "sem como comparar" e continua no filtro "mudou".
-- Lançamentos são comparados por tipo e descrição; repetidos são somados. O percentual é sobre o líquido anterior (nulo se for zero). O filtro de percentual é digitado, sem limite padrão.
+- Lançamentos são comparados por tipo e descrição; repetidos são somados por combinação de incidências. O percentual é sobre o líquido anterior (nulo se for zero). O filtro de percentual é digitado, sem limite padrão.
 
 ### Cópia dos lançamentos do mês anterior
 

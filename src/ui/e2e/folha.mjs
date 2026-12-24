@@ -407,8 +407,13 @@ async function run(browser, url, setupCode, shots) {
   await sheet.getByRole('button', { name: 'Escolher outra folha' }).click();
   await sheet.getByRole('row', { name: /01\/2027/ }).getByRole('button', { name: 'Abrir' }).click();
   await line('Bruno Cardoso').focus();
+  // Uma falha na prévia some ao atualizar.
+  await page.route('**/previous-entries', (route) => route.fulfill({ status: 500 }), { times: 1 });
   await page.keyboard.press('l');
   const copy = sheet.locator('.comparison');
+  await copy.locator('.alert').waitFor();
+  await copy.getByRole('button', { name: 'Atualizar' }).click();
+  await copy.locator('.alert').waitFor({ state: 'detached' });
   await copy.locator('.subtitle', { hasText: 'Lançamentos da folha de 12/2026' }).waitFor();
   assert(await copy.getByRole('checkbox', { name: 'Copiar os lançamentos de Ana Beatriz Nogueira' }).isDisabled(), 'já tem movimento');
   assert(await copy.getByRole('button', { name: 'Copiar de 0 empregados' }).isDisabled(), 'nada vem marcado');

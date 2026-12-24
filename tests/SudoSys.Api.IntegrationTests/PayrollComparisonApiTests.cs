@@ -204,6 +204,9 @@ public sealed class PayrollComparisonApiTests(PostgreSql database)
         Assert.Equal("entered", Text(items.Single(item => Id(item) == back), "membership"));
         Assert.Equal("stayed", Text(items.Single(item => Id(item) == ana), "membership"));
 
+        // Caio some da comparação, mas segue nas folhas: a tela precisa dizer.
+        Assert.Equal(1, (await GetAsync(browser, january)).GetProperty("leftOut").GetInt32());
+
         // Não se copia para quem saiu antes da competência, mesmo que ainda conste na folha.
         var path = $"{Runs}/{january}/previous-entries";
         var preview = await Browser.JsonAsync(await browser.GetAsync(path));
@@ -211,6 +214,22 @@ public sealed class PayrollComparisonApiTests(PostgreSql database)
         var forced = await browser.PostAsync(path, new { items = new[] { new { employmentId = bia, sourceVersion = "1" } } });
         Assert.Equal((HttpStatusCode.NotFound, "payroll.employment_not_in_run"),
             (forced.StatusCode, Text(await Browser.JsonAsync(forced), "code")));
+    }
+
+    [Fact]
+    public async Task APrimeiraCompetenciaPossivelNaoTemMesAnteriorENaoDaErroInterno()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        var browser = await app.SignedInAsync();
+        var company = await CompanyAsync(browser, "12ABC34501DE35");
+        var run = await OpenAsync(browser, company, "01/0001");
+
+        foreach (var path in new[] { "comparison", "previous-entries" })
+        {
+            var response = await browser.GetAsync($"{Runs}/{run}/{path}");
+            Assert.Equal((HttpStatusCode.BadRequest, "payroll.run.no_previous_competence"),
+                (response.StatusCode, Text(await Browser.JsonAsync(response), "code")));
+        }
     }
 
     private static async Task TerminateAsync(Browser browser, Guid employee, string date)

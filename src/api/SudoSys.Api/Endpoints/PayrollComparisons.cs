@@ -14,6 +14,7 @@ internal static class PayrollComparisons
         {
             runId = run.Id,
             run.Competence,
+            comparison.LeftOut,
             previous = new
             {
                 competence = comparison.PreviousCompetence,
@@ -65,6 +66,7 @@ internal static class PayrollComparisons
             SideState.Current => "current",
             SideState.Outdated => "outdated",
             SideState.NotCalculated => "not_calculated",
+            SideState.Blocked => "blocked",
             SideState.OffPayroll => "off_payroll",
             SideState.Terminated => "terminated",
             SideState.Absent => "absent",

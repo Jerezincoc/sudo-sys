@@ -199,7 +199,7 @@ export interface RunPayslips {
   items: RunPayslipItem[];
 }
 
-export type ComparisonState = 'current' | 'outdated' | 'not_calculated' | 'off_payroll' | 'terminated' | 'absent';
+export type ComparisonState = 'current' | 'outdated' | 'not_calculated' | 'blocked' | 'off_payroll' | 'terminated' | 'absent';
 
 /** Os valores são nulos quando não há resultado gravado. */
 export interface ComparisonSide {
@@ -238,6 +238,8 @@ export interface ComparisonLine {
 export interface RunComparison {
   runId: string;
   competence: string;
+  /** Desligados que ainda constam numa das folhas e não têm linha aqui. */
+  leftOut: number;
   previous: { competence: string; runId: string | null; status: 'missing' | 'not_calculated' | 'available' };
   items: ComparisonLine[];
 }

@@ -91,7 +91,43 @@ public class PayrollComparisonTests
         var blocked = Compare(Side(LineSituation.Blocked, data), Side(LineSituation.Current, data))!;
 
         Assert.Equal((SideState.Outdated, (bool?)null), (stale.Previous.State, stale.Changed));
-        Assert.Equal((SideState.Outdated, (bool?)null), (blocked.Current.State, blocked.Changed));
+        Assert.Equal((SideState.Blocked, (bool?)null), (blocked.Current.State, blocked.Changed));
+    }
+
+    [Fact]
+    public void LinhaImpedidaNaoMostraOResultadoGravadoNemDiferenca()
+    {
+        var line = Compare(
+            Side(LineSituation.Blocked, Data(3000m, 2500m, 1, Entry("earning", "Vale", 10m))),
+            Side(LineSituation.Current, Data(2000m, 1500m, 0)))!;
+        var never = Compare(Side(LineSituation.Blocked, null), Side(LineSituation.Blocked, null))!;
+
+        Assert.Equal(
+            new ComparisonSide(SideState.Blocked, null, false, null, null), line.Current);
+        Assert.Equal((Membership.Stayed, (bool?)null), (line.Membership, line.Changed));
+        Assert.Null(line.Net);
+        Assert.Null(line.Salary);
+        Assert.Null(line.DependentsChanged);
+        Assert.Empty(line.Entries);
+        Assert.Equal((SideState.Blocked, SideState.Blocked), (never.Current.State, never.Previous.State));
+    }
+
+    [Fact]
+    public void LancamentosRepetidosSaoComparadosPelaSomaDeCadaIncidencia()
+    {
+        var split = Data(3000m, 2500m, 0, Entry("earning", "Hora extra", 100m), Entry("earning", "Hora extra", 100m));
+        var joined = Data(3000m, 2500m, 0, Entry("earning", "Hora extra", 200m));
+        var moved = Data(3000m, 2500m, 0,
+            Entry("earning", "Hora extra", 100m), Entry("earning", "Hora extra", 100m, fgts: false));
+
+        var same = Compare(Side(LineSituation.Current, joined), Side(LineSituation.Current, split))!;
+        var other = Compare(Side(LineSituation.Current, moved), Side(LineSituation.Current, split))!;
+
+        Assert.False(same.Changed);
+        Assert.Empty(same.Entries);
+        Assert.Equal(
+            new EntryChange("earning", "Hora extra", new Money(200m), new Money(200m), true),
+            Assert.Single(other.Entries));
     }
 
     [Fact]

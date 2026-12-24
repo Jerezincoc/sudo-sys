@@ -263,6 +263,11 @@ public sealed class PayrollRunService(IRunStore store, TimeProvider time)
             return Result.Failure<PreviousEntries>(RunErrors.RunNotFound);
         }
 
+        if (!run.Competence.HasPrevious)
+        {
+            return Result.Failure<PreviousEntries>(RunErrors.NoPreviousCompetence);
+        }
+
         var competence = run.Competence.Previous();
         var earlier = await store.FindRunAsync(run.CompanyId, competence, run.Kind, cancellationToken);
         if (earlier is null)
