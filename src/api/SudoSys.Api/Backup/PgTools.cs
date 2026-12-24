@@ -13,6 +13,15 @@ public sealed partial class PgTools(string? binDirectory)
 
     public static PgTools FromEnvironment() => new(Environment.GetEnvironmentVariable(BinVariable));
 
+    /// <summary>Sem banco na conexão, a libpq usaria um com o nome do usuário.</summary>
+    public static void RequireDatabase(string connectionString)
+    {
+        if (string.IsNullOrWhiteSpace(new NpgsqlConnectionStringBuilder(connectionString).Database))
+        {
+            throw new BackupException("A conexão não informa o banco. Inclua Database=... em ConnectionStrings__SudoSys.");
+        }
+    }
+
     public ProcessStartInfo StartInfo(string tool, string connectionString, IEnumerable<string> arguments)
     {
         var start = Bare(tool, arguments);
@@ -33,6 +42,7 @@ public sealed partial class PgTools(string? binDirectory)
         Set("PGSSLROOTCERT", connection.RootCertificate);
         Set("PGSSLCERT", connection.SslCertificate);
         Set("PGSSLKEY", connection.SslKey);
+        TrustWithoutRootCertificate(start, connection);
         return start;
 
         void Set(string name, string? value)
@@ -42,6 +52,28 @@ public sealed partial class PgTools(string? binDirectory)
                 start.Environment[name] = value;
             }
         }
+    }
+
+    /// <summary>
+    /// Sem certificado raiz informado, o Npgsql confia no repositório do sistema e a libpq não: ela procura o
+    /// arquivo padrão e falha. <c>system</c> (libpq 16+) faz o mesmo que o Npgsql, mas só vale com verify-full.
+    /// </summary>
+    private static void TrustWithoutRootCertificate(ProcessStartInfo start, NpgsqlConnectionStringBuilder connection)
+    {
+        var defaultFile = OperatingSystem.IsWindows()
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "postgresql", "root.crt")
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".postgresql", "root.crt");
+        if (connection.SslMode is not (SslMode.VerifyCA or SslMode.VerifyFull)
+            || start.Environment.ContainsKey("PGSSLROOTCERT") || File.Exists(defaultFile))
+        {
+            return;
+        }
+
+        start.Environment["PGSSLROOTCERT"] = connection.SslMode == SslMode.VerifyFull
+            ? "system"
+            : throw new BackupException(
+                "SSL Mode=VerifyCA precisa do certificado da autoridade: informe Root Certificate=<arquivo> na " +
+                "conexão, ou use SSL Mode=VerifyFull com um certificado reconhecido pelo sistema.");
     }
 
     public async Task<int> MajorVersionAsync(string tool, CancellationToken token = default)
@@ -91,6 +123,10 @@ public sealed partial class PgTools(string? binDirectory)
         {
             start.Environment.Remove(name);
         }
+
+        // Ferramentas traduzidas escrevem "erro:", que Errors não reconheceria.
+        start.Environment["LC_ALL"] = "C";
+        start.Environment.Remove("LANGUAGE");
 
         return start;
     }

@@ -7,6 +7,8 @@
 - `backup <arquivo>`: `pg_dump` em formato custom, sem dono nem privilégios, cifrado direto para o arquivo (o dump não passa em claro pelo disco). Só ganha o nome final depois de relido e verificado; não sobrescreve arquivo; no Linux e no macOS nasce com permissão `0600`.
 - `restore <arquivo>`: verifica o arquivo inteiro (autenticação, tamanho e SHA-256 do dump), recusa migrations que a versão não conhece e só então cria o banco (se não existir) ou confere que está vazio. `pg_restore` em uma transação (`--single-transaction --exit-on-error`) e, ao final, conferência das migrations.
 - Senha do arquivo em `SUDOSYS_BACKUP_PASSWORD`. Senha do banco só no ambiente do processo filho (`PGPASSWORD`), ou no `pgpass` quando a conexão não a traz; nunca em argumento nem em log. Das mensagens de erro do PostgreSQL saem `DETAIL` e `CONTEXT`, que podem trazer dados de pessoas.
+- TLS: com `SSL Mode=VerifyFull` sem `Root Certificate` (nem `PGSSLROOTCERT` ou `root.crt` padrão), o filho recebe `PGSSLROOTCERT=system` (libpq 16 ou mais nova); `VerifyCA` nesse caso é recusado com a explicação.
+- A conexão precisa informar `Database`.
 - Versões: `pg_dump` mais antigo que o servidor é recusado; `pg_restore` mais antigo que o `pg_dump` do backup e servidor de destino mais antigo que o de origem também. Ferramenta de versão maior que a do servidor de destino pode ser recusada pelo próprio servidor; use a mesma versão maior.
 
 ## 2. Manifesto (versão 1)

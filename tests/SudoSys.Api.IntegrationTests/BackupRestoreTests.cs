@@ -137,6 +137,89 @@ public sealed class BackupRestoreTests(PostgreSql database)
             || key.StartsWith("ConnectionStrings", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task AReadFailureOfTheBackupIsNotMistakenForPgRestoreLeaving()
+    {
+        var (file, manifest) = await SmallBackupAsync();
+        using var broken = new FailingStream(file.ToArray()[..BackupCipher.HeaderSize], failWrites: false);
+
+        await Assert.ThrowsAsync<IOException>(
+            () => DatabaseRestore.FeedAsync(broken, Password, manifest, new MemoryStream()));
+    }
+
+    [Fact]
+    public async Task PgRestoreLeavingBeforeReadingEverythingIsLeftToItsExitCode()
+    {
+        var (file, manifest) = await SmallBackupAsync();
+        using var closed = new FailingStream([], failWrites: true);
+
+        await DatabaseRestore.FeedAsync(file, Password, manifest, closed);
+    }
+
+    [Fact]
+    public void VerifyFullWithoutARootCertificateTrustsTheSystemStore()
+    {
+        var start = new PgTools(null).StartInfo("pg_dump", "Host=db;Database=d;SSL Mode=VerifyFull", []);
+
+        Assert.Equal("system", start.Environment["PGSSLROOTCERT"]);
+    }
+
+    [Fact]
+    public void VerifyCaWithoutARootCertificateIsRefusedClearly()
+    {
+        var error = Assert.Throws<BackupException>(
+            () => new PgTools(null).StartInfo("pg_dump", "Host=db;Database=d;SSL Mode=VerifyCA", []));
+
+        Assert.Contains("Root Certificate", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheToolsSpeakEnglishSoTheirErrorsAreFound()
+    {
+        var start = new PgTools(null).StartInfo("pg_dump", "Host=db;Database=d", []);
+
+        Assert.Equal("C", start.Environment["LC_ALL"]);
+        Assert.False(start.Environment.ContainsKey("LANGUAGE"));
+    }
+
+    [Fact]
+    public async Task AConnectionWithoutADatabaseIsRefusedBeforeAnything()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        using var folder = new TempFolder();
+        var nameless = new NpgsqlConnectionStringBuilder(app.ConnectionString) { Database = null }.ConnectionString;
+
+        var backup = await Assert.ThrowsAsync<BackupException>(
+            () => DatabaseBackup.CreateAsync(app.Services, nameless, folder.File, Password, Tools));
+        var restore = await Assert.ThrowsAsync<BackupException>(
+            () => RestoreAsync(app, folder.File, nameless));
+
+        Assert.Contains("Database", backup.Message, StringComparison.Ordinal);
+        Assert.Contains("Database", restore.Message, StringComparison.Ordinal);
+        Assert.Empty(Directory.GetFiles(folder.Path));
+    }
+
+    private static async Task<(MemoryStream File, BackupManifest Manifest)> SmallBackupAsync()
+    {
+        var file = new MemoryStream();
+        var manifest = await BackupArchive.WriteAsync(
+            file, Password, new MemoryStream(new byte[100]), BackupArchiveTests.Manifest());
+        file.Position = 0;
+        return (file, manifest);
+    }
+
+    /// <summary>Lê o que recebeu e depois falha como um disco; ou falha na escrita como um pipe fechado.</summary>
+    private sealed class FailingStream(byte[] readable, bool failWrites) : MemoryStream(readable)
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            Position < Length
+                ? base.ReadAsync(buffer, cancellationToken)
+                : throw new IOException("leitura");
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) =>
+            failWrites ? throw new IOException("pipe") : ValueTask.CompletedTask;
+    }
+
     private static async Task SeedAsync(ApiApp app)
     {
         var browser = await app.SignedInAsync();

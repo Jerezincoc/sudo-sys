@@ -13,6 +13,7 @@ public static class DatabaseRestore
         IServiceProvider services, string connectionString, string path, string password, PgTools tools,
         CancellationToken token = default)
     {
+        PgTools.RequireDatabase(connectionString);
         await using var file = File.Exists(path)
             ? File.OpenRead(path)
             : throw new BackupException($"Arquivo {path} não encontrado.");
@@ -62,6 +63,63 @@ public static class DatabaseRestore
                 "O backup tem migrations que esta versão não conhece. Restaure com uma versão igual ou mais nova " +
                 "que a que o fez.");
         }
+    }
+
+    public static async Task FeedAsync(
+        Stream backup, string password, BackupManifest verified, Stream pipe, CancellationToken token = default)
+    {
+        var target = new PipeWriter(pipe);
+        try
+        {
+            await BackupArchive.CopyDumpAsync(backup, password, verified, target, token);
+        }
+        catch (IOException) when (target.Broken)
+        {
+            // O pg_restore saiu antes de ler tudo; o motivo está no código de saída e no stderr.
+        }
+    }
+
+    /// <summary>Marca a falha de escrita no pipe, para não confundi-la com falha ao ler o backup.</summary>
+    private sealed class PipeWriter(Stream pipe) : Stream
+    {
+        public bool Broken { get; private set; }
+
+        public override bool CanRead => false;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => true;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                await pipe.WriteAsync(buffer, cancellationToken);
+            }
+            catch (IOException)
+            {
+                Broken = true;
+                throw;
+            }
+        }
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override void Flush() => throw new NotSupportedException();
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
     }
 
     private static async Task CreateIfMissingAsync(NpgsqlConnectionStringBuilder target, CancellationToken token)
@@ -118,15 +176,14 @@ public static class DatabaseRestore
         {
             var output = process.StandardOutput.ReadToEndAsync(token);
             var errors = process.StandardError.ReadToEndAsync(token);
+            await FeedAsync(file, password, manifest, process.StandardInput.BaseStream, token);
             try
             {
-                await BackupArchive.CopyDumpAsync(
-                    file, password, manifest, process.StandardInput.BaseStream, token);
                 process.StandardInput.Close();
             }
             catch (IOException)
             {
-                // O pg_restore saiu antes de ler tudo; o motivo está no código de saída e no stderr.
+                // Pipe já fechado do outro lado.
             }
 
             await process.WaitForExitAsync(token);

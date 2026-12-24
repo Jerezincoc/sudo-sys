@@ -14,6 +14,7 @@ public static class DatabaseBackup
         IServiceProvider services, string connectionString, string path, string password, PgTools tools,
         CancellationToken token = default)
     {
+        PgTools.RequireDatabase(connectionString);
         if (File.Exists(path))
         {
             throw new BackupException($"O arquivo {path} já existe. Informe outro nome.");

@@ -357,3 +357,10 @@ Regras:
 - Commit: HEAD desta entrada
 - Decisões/pendências: PROP-008 §4 (agendamento e retenção, restauração periódica dos backups reais, gestão da senha, storage, `jwt.key`, backup exigido antes de migration destrutiva)
 - Próximo passo: revisão
+
+## 2026-12-24T02:39:38+00:00 — Claude — correções da revisão do backup
+
+- Branch: `claude/project-thread-77gk7j-backup` (PR 16)
+- Ação/tarefa: falha ao ler o backup não trava mais o `restore`; `SSL Mode=VerifyFull` sem certificado raiz funciona e `VerifyCA` explica o que falta; ferramentas em `LC_ALL=C`; conexão sem `Database` é recusada no início
+- Testes/validações: `dotnet test -c Release` com PostgreSQL 16 (585 testes). Sem servidor com TLS local: o caso TLS é testado só no ambiente passado ao processo filho
+- Commit: HEAD desta entrada
