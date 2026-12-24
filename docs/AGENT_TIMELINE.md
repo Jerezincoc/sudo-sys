@@ -412,3 +412,11 @@ Regras:
 - Commit: HEAD desta entrada
 - Decisões/pendências: PROP-010 §3
 - Próximo passo: revisão
+
+## 2026-12-24T05:02:48+00:00 — Claude — integração das branches abertas
+
+- Branch: `claude/project-thread-77gk7j-tudo`
+- Ação/tarefa: junta backup, desligamento, holerites, comparação, trilha, usuários, importação e o PR 19. Correções da combinação: a importação confere o acesso de novo depois de o arquivo chegar; as permissões de trilha têm nome na tela de perfis; a barra de atalhos da folha mostra H
+- Testes/validações: build Release, `dotnet test` com PostgreSQL 16 (716 testes), vitest (103), typecheck, build da tela, os quatro e2e, migrate do zero e a partir da main com dados fictícios. Local com SDK 10.0.116 (`global.json` ajustado só temporariamente)
+- Commit: HEAD desta entrada
+- Próximo passo: revisão

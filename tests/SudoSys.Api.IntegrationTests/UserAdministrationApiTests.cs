@@ -211,6 +211,9 @@ public sealed class UserAdministrationApiTests(PostgreSql database)
     [InlineData("/users", true, HttpStatusCode.Unauthorized)]
     [InlineData("/users", false, HttpStatusCode.Forbidden)]
     [InlineData("/companies", true, HttpStatusCode.Unauthorized)]
+    [InlineData("/companies/6f1b1d0e-0000-4000-8000-000000000001/employee-imports", true, HttpStatusCode.Unauthorized)]
+    [InlineData("/payroll/runs/6f1b1d0e-0000-4000-8000-000000000001/previous-entries", true, HttpStatusCode.Unauthorized)]
+    [InlineData("/employees/6f1b1d0e-0000-4000-8000-000000000001/termination", true, HttpStatusCode.Unauthorized)]
     public async Task AccessLostWhileTheBodyIsStillArrivingRefusesTheRequest(
         string path, bool deactivate, HttpStatusCode expected)
     {
@@ -226,10 +229,13 @@ public sealed class UserAdministrationApiTests(PostgreSql database)
         // Sem os tratadores de redirecionamento e cookie, que guardariam o corpo inteiro antes de enviar.
         using var client = app.CreateClient(
             new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
-        using var request = new HttpRequestMessage(HttpMethod.Post, path);
-        var body = new HeldContent(JsonSerializer.Serialize(path == "/users"
-            ? NewUser("intruso", deactivate ? masterRole : operatorRole, AllCompanies)
-            : new { legalName = "Intrusa", cnpj = "12ABC34501DE35" }));
+        using var request = new HttpRequestMessage(
+            path.EndsWith("/termination", StringComparison.Ordinal) ? HttpMethod.Put : HttpMethod.Post, path);
+        var body = new HeldContent(path.EndsWith("/employee-imports", StringComparison.Ordinal)
+            ? "nome;cpf;admissao;salario;cargo\nIntruso;12345678909;05/03/2026;1000;Auxiliar\n"
+            : JsonSerializer.Serialize(path == "/users"
+                ? NewUser("intruso", deactivate ? masterRole : operatorRole, AllCompanies)
+                : new { legalName = "Intrusa", cnpj = "12ABC34501DE35", terminationDate = "2026-03-31" }));
         request.Content = body;
         request.Headers.Add("X-SudoSys-Csrf", "1");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", second.AccessToken);
@@ -377,7 +383,7 @@ public sealed class UserAdministrationApiTests(PostgreSql database)
         return (long)(await command.ExecuteScalarAsync())!;
     }
 
-    /// <summary>Corpo JSON cuja segunda metade só sai quando o teste libera.</summary>
+    /// <summary>Corpo cuja segunda metade só sai quando o teste libera.</summary>
     private sealed class HeldContent : HttpContent
     {
         private readonly byte[] _json;

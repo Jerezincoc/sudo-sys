@@ -176,8 +176,10 @@ public sealed class RegistryPersistenceTests(PostgreSql database)
         Assert.Equal(RegistryErrors.Conflict, stale.Error);
     }
 
-    [Fact]
-    public async Task RenamingAPersonConflictsWithAnEmploymentCreatedOutOfReachMeanwhile()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RenamingAPersonConflictsWithAnEmploymentCreatedOutOfReachMeanwhile(bool imported)
     {
         var registry = await NewDatabaseAsync();
         var office = new Tenant(OfficeId.New());
@@ -188,20 +190,27 @@ public sealed class RegistryPersistenceTests(PostgreSql database)
         var employee = (await registry.RunAsync(office, service => service.CreateEmployeeAsync(
             CompanyAccess.All, Actor, mine.Id, Employee, default))).Value;
         var limited = new CompanyAccess(new HashSet<CompanyId> { CompanyId.From(mine.Id).Value });
-        Result<EmployeeView>? hired = null;
+        var hired = false;
+        async Task HireAsync() => hired = imported
+            ? (await registry.RunAsync(office, service => service.ImportEmployeesAsync(
+                CompanyAccess.All, Actor, other.Id, [new ImportedEmployee(2, Employee)], commit: true, default)))
+                .Value.Imported == 1
+            : (await registry.RunAsync(office, service => service.CreateEmployeeAsync(
+                CompanyAccess.All, Actor, other.Id, Employee, default))).IsSuccess;
 
         // O outro usuário cria o vínculo depois de a edição ter conferido o alcance e antes de gravar.
         var rename = await registry.RunInterleavedAsync(
             office,
             nameof(IRegistryStore.IsEmployedOutsideAsync),
-            async () => hired = await registry.RunAsync(office, service => service.CreateEmployeeAsync(
-                CompanyAccess.All, Actor, other.Id, Employee, default)),
+            HireAsync,
             service => service.EditEmployeeAsync(
                 limited, Actor, employee.Id, Employee with { Name = "Renomeada" }, employee.Version, default));
 
-        Assert.True(hired!.IsSuccess);
+        Assert.True(hired);
         Assert.Equal(RegistryErrors.Conflict, rename.Error);
-        Assert.Equal(Employee.Name, hired.Value.Name);
+        var listed = await registry.RunAsync(
+            office, service => service.ListEmployeesAsync(CompanyAccess.All, other.Id, 1, 50, default));
+        Assert.Equal(Employee.Name, Assert.Single(listed.Value.Items).Name);
     }
 
     private async Task<Registry> NewDatabaseAsync()

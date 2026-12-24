@@ -49,11 +49,13 @@ export const u = {
     'registry.employees.view': 'Ver empregados',
     'registry.employees.create': 'Cadastrar empregados',
     'registry.employees.edit': 'Editar empregados',
-    'payroll.payslips.view': 'Simular holerite',
+    'registry.history.view': 'Ver a trilha do cadastro',
+    'payroll.payslips.view': 'Simular e imprimir holerites',
     'payroll.runs.view': 'Ver folhas',
     'payroll.runs.edit': 'Abrir folha e lançar movimento',
     'payroll.runs.calculate': 'Calcular folha',
     'payroll.runs.check': 'Conferir folha',
+    'payroll.history.view': 'Ver a trilha do movimento da folha',
   } as Record<string, string>,
 };
 

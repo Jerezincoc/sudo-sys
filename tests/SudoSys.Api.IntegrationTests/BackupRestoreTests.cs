@@ -15,6 +15,8 @@ public sealed class BackupRestoreTests(PostgreSql database)
 {
     private const string Password = "senha-do-backup-1";
 
+    private static readonly string[] HistoryOnly = ["registry.history.view"];
+
     private static readonly PgTools Tools = PgTools.FromEnvironment();
 
     [Fact]
@@ -32,6 +34,13 @@ public sealed class BackupRestoreTests(PostgreSql database)
         Assert.Equal(await FingerprintAsync(app.ConnectionString), await FingerprintAsync(target));
         Assert.All(["identity", "registry", "payroll"], context => Assert.NotEmpty(written.Migrations[context]));
         Assert.Equal([folder.File], Directory.GetFiles(folder.Path));
+        // A visão das trilhas e a regra de só inserção também voltam.
+        const string trail = "SELECT string_agg(h::text, E'\\n' ORDER BY h::text) FROM registry.history_entries h";
+        Assert.Contains("termination", await TextAsync(target, trail), StringComparison.Ordinal);
+        Assert.Equal(await TextAsync(app.ConnectionString, trail), await TextAsync(target, trail));
+        var refused = await Assert.ThrowsAsync<PostgresException>(
+            () => PostgreSql.ExecuteAsync(target, "DELETE FROM registry.record_changes"));
+        Assert.Equal(PostgresErrorCodes.RestrictViolation, refused.SqlState);
         if (!OperatingSystem.IsWindows())
         {
             Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(folder.File));
@@ -333,6 +342,25 @@ public sealed class BackupRestoreTests(PostgreSql database)
             jobTitle = "Auxiliar"
         });
         employee.EnsureSuccessStatusCode();
+        var hired = await Browser.JsonAsync(employee);
+        var companyId = hired.GetProperty("companyId").GetGuid();
+        using var termination = await browser.PutAsync($"/employees/{hired.GetProperty("id").GetGuid()}/termination", new
+        {
+            terminationDate = "2026-08-14",
+            reason = "Pedido",
+            version = hired.GetProperty("version").GetString()
+        });
+        termination.EnsureSuccessStatusCode();
+        using var import = await browser.PostCsvAsync(
+            $"/companies/{companyId}/employee-imports",
+            "nome;cpf;admissao;salario;cargo\nAna Fictícia;01234567890;05/03/2026;1000;Auxiliar\n");
+        import.EnsureSuccessStatusCode();
+        using var role = await browser.PostAsync(
+            "/roles", new { name = "Consulta", permissions = HistoryOnly });
+        role.EnsureSuccessStatusCode();
+        using var run = await browser.PostAsync(
+            "/payroll/runs", new { companyId, competence = "03/2026", paymentMonth = "03/2026" });
+        run.EnsureSuccessStatusCode();
     }
 
     private static async Task<BackupManifest> BackupAsync(
@@ -342,6 +370,15 @@ public sealed class BackupRestoreTests(PostgreSql database)
     private static Task<BackupManifest> RestoreAsync(
         ApiApp app, string file, string target, string password = Password) =>
         DatabaseRestore.RunAsync(app.Services, target, file, password, Tools);
+
+    private static async Task<string> TextAsync(string connectionString, string sql)
+    {
+        await using var connection = new NpgsqlConnection(
+            new NpgsqlConnectionStringBuilder(connectionString) { Pooling = false }.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(sql, connection);
+        return (string)(await command.ExecuteScalarAsync())!;
+    }
 
     /// <summary>Uma linha por tabela com a contagem e o resumo das linhas.</summary>
     private static async Task<string> FingerprintAsync(string connectionString)

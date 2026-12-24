@@ -21,9 +21,9 @@ public static partial class EmployeeImportEndpoints
         foreach (var (path, commit) in new[] { ("employee-imports/preview", false), ("employee-imports", true) })
         {
             routes.MapPost($"/companies/{{id:guid}}/{path}", (
-                    Guid id, RegistryService registry, HttpContext http, ILogger<ImportedEmployee> logger,
-                    CancellationToken cancellationToken) =>
-                    ImportAsync(id, commit, registry, http, logger, cancellationToken))
+                    Guid id, Upload upload, RegistryService registry, HttpContext http,
+                    ILogger<ImportedEmployee> logger, CancellationToken cancellationToken) =>
+                    ImportAsync(id, commit, upload, registry, http, logger, cancellationToken))
                 .RequirePermission(PermissionCatalog.RegistryEmployeesCreate)
                 .RequireRateLimiting(RateLimits.Import)
                 // Acima do limite do arquivo, para a recusa ter o código certo.
@@ -32,10 +32,10 @@ public static partial class EmployeeImportEndpoints
     }
 
     private static async Task<IResult> ImportAsync(
-        Guid companyId, bool commit, RegistryService registry, HttpContext http, ILogger logger,
+        Guid companyId, bool commit, Upload upload, RegistryService registry, HttpContext http, ILogger logger,
         CancellationToken cancellationToken)
     {
-        var file = EmployeeCsv.Read(await ReadBodyAsync(http.Request, cancellationToken));
+        var file = EmployeeCsv.Read(upload.Bytes);
         if (file.Error is { } refusal)
         {
             return Problems.Result(StatusCodes.Status400BadRequest, refusal.Code);
@@ -80,20 +80,28 @@ public static partial class EmployeeImportEndpoints
     private static partial void LogImport(
         ILogger logger, bool commit, Guid userId, Guid companyId, int rows, int invalid, int imported);
 
-    // Lê no máximo um byte além do limite: o resto não interessa para recusar.
-    private static async Task<byte[]> ReadBodyAsync(HttpRequest request, CancellationToken cancellationToken)
+    /// <summary>
+    /// O arquivo, lido como parâmetro: assim o acesso é conferido de novo só depois de o corpo chegar, como
+    /// nas rotas com JSON.
+    /// </summary>
+    internal sealed record Upload(byte[] Bytes)
     {
-        var buffer = new byte[EmployeeCsv.MaxBytes + 1];
-        try
+        // Lê no máximo um byte além do limite: o resto não interessa para recusar.
+        public static async ValueTask<Upload?> BindAsync(HttpContext http)
         {
-            var length = await request.Body.ReadAtLeastAsync(
-                buffer, buffer.Length, throwOnEndOfStream: false, cancellationToken);
-            return buffer[..length];
-        }
-        // Acima do limite do servidor, ele recusa a leitura: vale o mesmo aviso de arquivo grande.
-        catch (BadHttpRequestException exception) when (exception.StatusCode == StatusCodes.Status413PayloadTooLarge)
-        {
-            return buffer;
+            var buffer = new byte[EmployeeCsv.MaxBytes + 1];
+            try
+            {
+                var length = await http.Request.Body.ReadAtLeastAsync(
+                    buffer, buffer.Length, throwOnEndOfStream: false, http.RequestAborted);
+                return new Upload(buffer[..length]);
+            }
+            // Acima do limite do servidor, ele recusa a leitura: vale o mesmo aviso de arquivo grande.
+            catch (BadHttpRequestException exception)
+                when (exception.StatusCode == StatusCodes.Status413PayloadTooLarge)
+            {
+                return new Upload(buffer);
+            }
         }
     }
 }
