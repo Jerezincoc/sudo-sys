@@ -268,6 +268,23 @@ public sealed class User
     /// <summary>Quem chama deve revogar as sessões do usuário na mesma gravação.</summary>
     public Result ChangePassword(string passwordHash) => StorePassword(passwordHash, mustChange: false);
 
+    /// <summary>
+    /// Senha provisória definida por um administrador: exige troca e desfaz o bloqueio. Quem chama deve
+    /// revogar as sessões do usuário na mesma gravação.
+    /// </summary>
+    public Result ResetPassword(string passwordHash)
+    {
+        var stored = StorePassword(passwordHash, mustChange: true);
+        if (stored.IsSuccess)
+        {
+            Status = UserStatus.Active;
+            FailedLoginCount = 0;
+            LockedUntil = null;
+        }
+
+        return stored;
+    }
+
     private Result StorePassword(string passwordHash, bool mustChange)
     {
         if (Status == UserStatus.Deactivated)

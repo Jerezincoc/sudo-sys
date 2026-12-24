@@ -212,6 +212,11 @@ public sealed class RegistryService(IRegistryStore store, TimeProvider time)
             store.Add(person);
             Track(null, person.Snapshot(), Author(userId));
         }
+        else
+        {
+            // Um vínculo novo muda quem pode alterar a pessoa: uma edição em curso precisa conflitar.
+            store.Touch(person);
+        }
 
         store.Add(employment.Value);
         Track(null, employment.Value.Snapshot(), Author(userId));

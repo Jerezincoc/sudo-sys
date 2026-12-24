@@ -62,6 +62,8 @@ internal sealed class AccessEventConfiguration : IEntityTypeConfiguration<Access
         builder.Property(access => access.ActorUserId).HasColumnName("actor_user_id");
         builder.Property(access => access.SessionId).HasColumnName("session_id");
         builder.Property(access => access.CorrelationId).HasColumnName("correlation_id");
+        builder.Property(access => access.RoleId).HasColumnName("role_id");
+        builder.Property(access => access.Details).HasColumnName("details");
         builder.HasOne<User>().WithMany()
             .HasForeignKey(access => new { access.OfficeId, access.UserId })
             .HasPrincipalKey(user => new { user.OfficeId, user.Id })

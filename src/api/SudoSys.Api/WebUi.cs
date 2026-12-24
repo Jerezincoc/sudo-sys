@@ -46,7 +46,7 @@ public static class WebUi
     {
         if (app.Environment.WebRootFileProvider.GetFileInfo("index.html").Exists)
         {
-            app.MapFallbackToFile("{*path:regex(^(?!(auth|companies|employees|health|me|payroll|payslips|setup)(/|$)).*$):nonfile}", "index.html")
+            app.MapFallbackToFile("{*path:regex(^(?!(auth|companies|employees|health|me|payroll|payslips|permissions|roles|setup|users)(/|$)).*$):nonfile}", "index.html")
                 .AllowAnonymous();
         }
     }
