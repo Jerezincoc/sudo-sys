@@ -347,3 +347,13 @@ Regras:
 - Branch: `claude/project-thread-77gk7j-backup`
 - Ação/tarefa: comandos `backup` e `restore` no host da API (OD-005/OD-006), com manifesto versionado, criptografia e verificação
 - Arquivos esperados: `src/api`, `tests/SudoSys.Api.IntegrationTests`, CI, README, PROP nova
+
+## 2026-12-24T02:35:02+00:00 — Claude — backup e restauração do banco
+
+- Branch: `claude/project-thread-77gk7j-backup`
+- Ação/tarefa: comandos `backup` e `restore` no host da API, com `pg_dump`/`pg_restore`, arquivo cifrado (AES-256-GCM, PBKDF2), manifesto versionado, verificação antes de restaurar e restauração só em banco novo ou vazio. CI passa a instalar o cliente do PostgreSQL 18. Nenhum item [ABERTO] fechado
+- Arquivos afetados: `src/api`, `tests/SudoSys.Api.IntegrationTests`, `.github/workflows/ci.yml`, `.gitignore`, README, PROP-008
+- Testes/validações: `dotnet test -c Release` com PostgreSQL 16 (579 testes), ida e volta real incluída. O passo novo do CI ainda não rodou. Local com SDK 10.0.116 (`global.json` ajustado só temporariamente)
+- Commit: HEAD desta entrada
+- Decisões/pendências: PROP-008 §4 (agendamento e retenção, restauração periódica dos backups reais, gestão da senha, storage, `jwt.key`, backup exigido antes de migration destrutiva)
+- Próximo passo: revisão
