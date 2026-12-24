@@ -331,3 +331,13 @@ Regras:
 - Commit: HEAD desta entrada
 - Decisões/pendências: PROP-004, "Lançamentos avulsos": INSS acima do rendimento de IRRF, dedutibilidade do INSS de verba sem IRRF, tratamento do líquido negativo
 - Próximo passo: revisão; levar os lançamentos à API e à tela
+
+## 2026-12-24T00:28:37+00:00 — Claude — folha mensal: cálculo e conferência (backend)
+
+- Branch: `claude/project-thread-77gk7j-folha`
+- Ação/tarefa: estados Calculando e Calculada; job persistido na requisição com lock do escopo, recuperação de órfão e idempotência; resultados, linhas, memória e conferências só de inclusão (migration `PayrollCalculation`); `calculate`, memória e `check`; situação, totais e alertas no GET da folha; permissões `payroll.runs.calculate` e `payroll.runs.check`. Sem tela. Nenhum item [ABERTO] fechado
+- Arquivos afetados: `src/core/Payroll`, `src/core/Identity` (catálogo), `src/api`, `tests`, PROP-007
+- Testes/validações: `dotnet test` completo com PostgreSQL 16 (552 testes). A primeira execução com os testes novos esgotou as conexões do PostgreSQL local; os testes da API passaram a liberar o pool de cada banco. Local com SDK 10.0.116 (`global.json` ajustado só temporariamente)
+- Commit: HEAD desta entrada
+- Decisões/pendências: PROP-007 §4 e §5
+- Próximo passo: revisão; tela do cálculo e da conferência
