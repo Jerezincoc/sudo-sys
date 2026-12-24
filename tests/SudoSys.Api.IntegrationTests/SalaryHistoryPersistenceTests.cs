@@ -61,7 +61,7 @@ public sealed class SalaryHistoryPersistenceTests(PostgreSql database)
         }
 
         var company = (await RunAsync(connectionString, office, service => service.CreateCompanyAsync(
-            CompanyAccess.All, new CompanyData("Empresa Um", "12ABC34501DE35"), default))).Value;
+            CompanyAccess.All, Actor, new CompanyData("Empresa Um", "12ABC34501DE35"), default))).Value;
         var employee = (await RunAsync(connectionString, office, service => service.CreateEmployeeAsync(
             CompanyAccess.All, Actor, company.Id, Employee, default))).Value;
 
@@ -105,7 +105,7 @@ public sealed class SalaryHistoryPersistenceTests(PostgreSql database)
         // 01h UTC de 1º de maio ainda é 30 de abril no Brasil.
         var time = new FixedTime(new DateTimeOffset(2026, 5, 1, 1, 0, 0, TimeSpan.Zero));
         var company = (await RunAsync(connectionString, office, service => service.CreateCompanyAsync(
-            CompanyAccess.All, new CompanyData("Empresa Um", "12ABC34501DE35"), default), time)).Value;
+            CompanyAccess.All, Actor, new CompanyData("Empresa Um", "12ABC34501DE35"), default), time)).Value;
         var employee = (await RunAsync(connectionString, office, service => service.CreateEmployeeAsync(
             CompanyAccess.All, Actor, company.Id, Employee, default), time)).Value;
         await RunAsync(connectionString, office, service => service.EditEmployeeAsync(

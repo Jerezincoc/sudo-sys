@@ -37,7 +37,7 @@ public sealed class RegistryService(IRegistryStore store, TimeProvider time)
     }
 
     public async Task<Result<CompanyView>> CreateCompanyAsync(
-        CompanyAccess access, CompanyData data, CancellationToken cancellationToken)
+        CompanyAccess access, Guid userId, CompanyData data, CancellationToken cancellationToken)
     {
         // Quem só alcança empresas listadas não alcançaria a que criasse.
         if (access.Only is not null)
@@ -58,11 +58,13 @@ public sealed class RegistryService(IRegistryStore store, TimeProvider time)
         }
 
         store.Add(company.Value);
+        Track(null, company.Value.Snapshot(), Author(userId));
         return await SaveAsync(() => View(company.Value), cancellationToken);
     }
 
     public async Task<Result<CompanyView>> EditCompanyAsync(
-        CompanyAccess access, Guid id, CompanyData data, string? version, CancellationToken cancellationToken)
+        CompanyAccess access, Guid userId, Guid id, CompanyData data, string? version,
+        CancellationToken cancellationToken)
     {
         var company = await FindCompanyAsync(access, id, cancellationToken);
         if (company is null)
@@ -81,11 +83,16 @@ public sealed class RegistryService(IRegistryStore store, TimeProvider time)
             return Result.Failure<CompanyView>(cnpj.Error);
         }
 
+        var before = company.Snapshot();
         var changed = company.Change(data.LegalName, cnpj.Value);
-        return changed.IsFailure
-            ? Result.Failure<CompanyView>(changed.Error)
-            : await RevealCnpjAsync(
-                access, cnpj.Value, await SaveAsync(() => View(company), cancellationToken), cancellationToken);
+        if (changed.IsFailure)
+        {
+            return Result.Failure<CompanyView>(changed.Error);
+        }
+
+        Track(before, company.Snapshot(), Author(userId));
+        return await RevealCnpjAsync(
+            access, cnpj.Value, await SaveAsync(() => View(company), cancellationToken), cancellationToken);
     }
 
     /// <summary>
@@ -203,9 +210,11 @@ public sealed class RegistryService(IRegistryStore store, TimeProvider time)
         if (isNew)
         {
             store.Add(person);
+            Track(null, person.Snapshot(), Author(userId));
         }
 
         store.Add(employment.Value);
+        Track(null, employment.Value.Snapshot(), Author(userId));
         return await RevealCpfAsync(
             access, cpf.Value, await SaveAsync(() => View(employment.Value, person), cancellationToken),
             cancellationToken);
@@ -240,6 +249,7 @@ public sealed class RegistryService(IRegistryStore store, TimeProvider time)
             return Result.Failure<EmployeeView>(RegistryErrors.ScopeForbidden);
         }
 
+        var (personBefore, employmentBefore) = (person.Snapshot(), employment.Snapshot());
         var personChanged = person.Change(data.Name, cpf.Value);
         if (personChanged.IsFailure)
         {
@@ -248,11 +258,16 @@ public sealed class RegistryService(IRegistryStore store, TimeProvider time)
 
         // Numa recusa daqui em diante nada é gravado: não há SaveAsync.
         var changed = ChangeContract(employment, data, Author(userId));
-        return changed.IsFailure
-            ? Result.Failure<EmployeeView>(changed.Error)
-            : await RevealCpfAsync(
-                access, cpf.Value, await SaveAsync(() => View(employment, person), cancellationToken),
-                cancellationToken);
+        if (changed.IsFailure)
+        {
+            return Result.Failure<EmployeeView>(changed.Error);
+        }
+
+        Track(personBefore, person.Snapshot(), Author(userId));
+        Track(employmentBefore, employment.Snapshot(), Author(userId));
+        return await RevealCpfAsync(
+            access, cpf.Value, await SaveAsync(() => View(employment, person), cancellationToken),
+            cancellationToken);
     }
 
     /// <summary>Registra, corrige ou remove o desligamento; o vínculo e a pessoa continuam no cadastro (PD-003).</summary>
@@ -360,6 +375,10 @@ public sealed class RegistryService(IRegistryStore store, TimeProvider time)
             : null;
         return found is { } item && access.Allows(item.Employment.CompanyId) ? item : null;
     }
+
+    // Gravada na mesma transação da mudança: sem uma, não há a outra.
+    private void Track(RecordSnapshot? before, RecordSnapshot after, Authorship author) =>
+        store.Add(FieldChange.Between(before, after, author));
 
     private Competencia CurrentMonth()
     {

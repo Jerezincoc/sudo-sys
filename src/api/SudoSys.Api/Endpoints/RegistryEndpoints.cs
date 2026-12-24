@@ -85,7 +85,7 @@ public static class RegistryEndpoints
                 CompanyRequest request, RegistryService registry, HttpContext http,
                 CancellationToken cancellationToken) =>
             Respond(
-                await registry.CreateCompanyAsync(http.CompanyAccess(), request.Data(), cancellationToken),
+                await registry.CreateCompanyAsync(http.CompanyAccess(), http.UserId(), request.Data(), cancellationToken),
                 view => Results.Json(view, statusCode: StatusCodes.Status201Created)))
             .RequirePermission(PermissionCatalog.RegistryCompaniesCreate);
 
@@ -94,7 +94,7 @@ public static class RegistryEndpoints
                 CancellationToken cancellationToken) =>
             Respond(
                 await registry.EditCompanyAsync(
-                    http.CompanyAccess(), id, request.Data(), request.Version, cancellationToken),
+                    http.CompanyAccess(), http.UserId(), id, request.Data(), request.Version, cancellationToken),
                 Results.Ok))
             .RequirePermission(PermissionCatalog.RegistryCompaniesEdit);
 

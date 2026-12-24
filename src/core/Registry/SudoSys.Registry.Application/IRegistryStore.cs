@@ -47,6 +47,8 @@ public interface IRegistryStore
 
     void Add(Employment employment);
 
+    void Add(IReadOnlyList<FieldChange> changes);
+
     /// <summary>Versão da linha, para recusar edição sobre leitura velha.</summary>
     uint VersionOf(object entity);
 
