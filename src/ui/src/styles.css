@@ -210,6 +210,7 @@ select { font: inherit; color: inherit; background: var(--surface); border: 1px 
 .payroll-print .payslip { max-width: 56rem; border-top: 2px solid var(--chrome); margin-top: 1rem; }
 .payroll-print .check { display: inline-flex; align-items: center; gap: 0.4rem; margin-bottom: var(--space); }
 .payroll-summary h2 { display: none; }
+.print-only { display: none; }
 .payroll-summary th small { font-weight: 400; color: var(--ink-muted); display: block; }
 .payroll-summary th, .payroll-summary td { padding-inline: 0.4rem; }
 .payroll-summary tfoot th, .payroll-summary tfoot td { border-top: 2px solid var(--chrome); font-weight: 700; color: var(--ink); }
@@ -240,6 +241,8 @@ select { font: inherit; color: inherit; background: var(--surface); border: 1px 
   .payroll-print .payslip:not(.stale) ~ .payslip:not(.stale) { break-before: page; }
   .payroll-summary { font-size: 0.7rem; }
   .payroll-summary h2 { display: block; }
+  .payroll-print:not([data-verified]) :is(.payslip, .payroll-summary) { display: none !important; }
+  .payroll-print:not([data-verified]) .unverified-notice { display: block; }
   .payroll-summary thead { display: table-header-group; }
 }
 

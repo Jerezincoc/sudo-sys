@@ -199,8 +199,12 @@ public static class PayrollRunEndpoints
                     return Problems.Result(StatusCodes.Status404NotFound, everyone.Error);
                 }
 
+                // Os mesmos vínculos e alertas da folha: quem saiu antes e não tem nada gravado não entra.
+                var members = await payroll.MembersAsync(
+                    run.Id, [.. everyone.Value.Select(Facts)], cancellationToken);
+                List<EmployeeView> included = [.. everyone.Value.Where(employee => members.Contains(employee.Id))];
                 List<EmployeeView> shown =
-                    [.. everyone.Value.Where(employee => employmentId is null || employee.Id == employmentId)];
+                    [.. included.Where(employee => employmentId is null || employee.Id == employmentId)];
                 if (employmentId is not null && shown.Count == 0)
                 {
                     return Failure(RunErrors.EmploymentNotInRun);
@@ -208,8 +212,9 @@ public static class PayrollRunEndpoints
 
                 // A folha inteira mesmo para um só: o CPF repetido depende de todos.
                 var results = await calculation.ResultsAsync(
-                    run.Id, [.. everyone.Value.Select(Subject)], cancellationToken);
-                return Results.Ok(PayrollPayslips.Response(run, company.Value, shown, results));
+                    run.Id, [.. included.Select(Subject)], cancellationToken);
+                var lines = await payroll.LinesAsync(run, [.. shown.Select(Facts)], cancellationToken);
+                return Results.Ok(PayrollPayslips.Response(run, company.Value, shown, lines, results));
             })
             .RequirePermission(PermissionCatalog.PayrollRunsView)
             .RequirePermission(PermissionCatalog.PayrollPayslipsView);

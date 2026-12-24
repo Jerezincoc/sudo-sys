@@ -72,7 +72,8 @@ Cada linha traz `situation`, `calculationId`, `checked` e `totals` (`earnings`, 
 ### Holerites e resumo impressos
 
 - A tela usa só o resultado gravado; nada é recalculado nela. Linha `current` e `outdated` vêm com o holerite; impedida, não calculada ou fora da folha, sem.
-- Só `current` vai para o papel. A desatualizada aparece marcada "NÃO IMPRIMIR"; antes de imprimir, a folha é relida (se mudou, não imprime) e quem fica de fora é listado e confirmado.
+- Só `current` vai para o papel. A desatualizada aparece marcada "NÃO IMPRIMIR"; antes de imprimir, a folha é relida (se mudou, não imprime) e quem fica de fora é listado e confirmado. Vale para o botão e para Ctrl+P; imprimir pelo menu do navegador sai sem valores, com a orientação de usar o botão.
+- Vínculos e alertas são os mesmos da folha (quem saiu antes e não tem nada gravado não entra).
 - Os totais do resumo vêm da API e somam só as linhas `current`; havendo linha sem valores, o resumo se diz parcial.
 - Um holerite por página, sem a memória (opcional na tela). Sem conferência ou não, imprime: o papel diz "não conferido" e que tabelas e arredondamento não estão validados.
 - O resultado não guarda razão social, CNPJ, nome, CPF nem cargo: o holerite mostra os do Cadastro no momento da leitura.

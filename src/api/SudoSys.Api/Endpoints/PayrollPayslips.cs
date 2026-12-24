@@ -8,7 +8,8 @@ namespace SudoSys.Api.Endpoints;
 internal static class PayrollPayslips
 {
     public static object Response(
-        RunView run, CompanyView company, IReadOnlyList<EmployeeView> employees, SheetResults results)
+        RunView run, CompanyView company, IReadOnlyList<EmployeeView> employees,
+        IReadOnlyList<MovementLine> lines, SheetResults results)
     {
         var (sheet, calculations, verified) = results;
         // Só o resultado atual pode ser impresso, então só ele entra nos totais do resumo.
@@ -26,7 +27,7 @@ internal static class PayrollPayslips
             totals = PayrollRunEndpoints.Totals(new CalculationTotals(
                 Sum(totals => totals.Earnings), Sum(totals => totals.Deductions), Sum(totals => totals.Inss),
                 Sum(totals => totals.Irrf), Sum(totals => totals.Net), Sum(totals => totals.Fgts))),
-            items = employees.Select(employee =>
+            items = employees.Zip(lines, (employee, line) =>
             {
                 var status = sheet.Lines[employee.Id];
                 var stored = status.Situation is LineSituation.Current or LineSituation.Outdated
@@ -45,8 +46,9 @@ internal static class PayrollPayslips
                     situation = PayrollRunEndpoints.SituationName(status.Situation),
                     status.OffPayroll,
                     @checked = status.Checked,
-                    warnings = PayrollRunEndpoints.Coded(status.Warnings),
-                    impediments = PayrollRunEndpoints.Coded(status.Impediment is { } code ? [code] : []),
+                    warnings = PayrollRunEndpoints.Coded([.. line.Warnings.Union(status.Warnings)]),
+                    impediments = PayrollRunEndpoints.Coded(
+                        [.. line.Impediments.Union(status.Impediment is { } code ? [code] : [])]),
                     payslip = stored is null ? null : Payslip(stored, verified)
                 };
             })

@@ -218,6 +218,7 @@ export const t = {
       count === 1 ? '1 linha não será impressa com valores:' : `${count} linhas não serão impressas com valores:`,
     confirm: (list: string) => `Ficam de fora:\n${list}\n\nImprimir assim mesmo?`,
     nothing: 'Nenhum holerite atualizado para imprimir.',
+    useButton: 'Nada foi impresso: use o botão Imprimir (ou Ctrl+P) nesta tela, que relê a folha antes.',
     changed: 'A folha mudou desde que esta tela foi aberta. Confira e imprima de novo.',
     partial: (count: number) =>
       `Resumo parcial: ${count === 1 ? '1 linha está' : `${count} linhas estão`} sem valores. Os totais não incluem essas linhas.`,

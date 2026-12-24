@@ -630,6 +630,36 @@ public sealed class PayrollCalculationApiTests(PostgreSql database)
     }
 
     [Fact]
+    public async Task HoleritesDaFolhaTrazemOsMesmosAlertasEVinculosDaFolha()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        // Readmissão: o vínculo antigo, desligado antes da competência e sem nada gravado, não é da folha.
+        var sheet = await SheetAsync(app,
+            ("Ana", "12345678909", "2024-03-10"), ("Ana", "12345678909", "2025-06-01"));
+        var (old, current) = (sheet.Employees[0], sheet.Employees[1]);
+        var listed = await Browser.JsonAsync(await sheet.Browser.GetAsync($"/employees?companyId={sheet.Company}"));
+        var version = listed.GetProperty("items").EnumerateArray()
+            .Single(item => item.GetProperty("id").GetGuid() == old).GetProperty("version").GetString();
+        (await sheet.Browser.PutAsync(
+            $"/employees/{old}/termination", new { terminationDate = "2025-05-31", reason = "Pedido", version }))
+            .EnsureSuccessStatusCode();
+        await CalculateAsync(sheet);
+        var path = $"{Runs}/{sheet.Run}/payslips";
+
+        var item = Assert.Single((await Browser.JsonAsync(await sheet.Browser.GetAsync(path)))
+            .GetProperty("items").EnumerateArray());
+
+        Assert.Equal(current, item.GetProperty("employment").GetProperty("id").GetGuid());
+        Assert.Equal("current", Text(item, "situation"));
+        Assert.Equal(
+            ["payroll.movement.dependents_not_informed"],
+            item.GetProperty("warnings").EnumerateArray().Select(warning => Text(warning, "code")));
+        await Refused(
+            await sheet.Browser.GetAsync($"{path}?employmentId={old}"),
+            HttpStatusCode.NotFound, "payroll.employment_not_in_run");
+    }
+
+    [Fact]
     public async Task HoleritesDaFolhaExigemAsDuasPermissoesEOAlcance()
     {
         await using var app = await ApiApp.StartAsync(database);

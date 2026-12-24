@@ -250,8 +250,9 @@ async function run(browser, url, setupCode, shots) {
     void dialog.accept();
   });
   const view = sheet.locator('.payroll-print');
-  const pages = async () => {
-    const pdf = await page.pdf({ format: 'A4', margin: { top: '12mm', bottom: '12mm', left: '12mm', right: '12mm' } });
+  // Gerar o PDF dispara `afterprint`: cada medida precisa vir depois de um "Imprimir".
+  const pages = async (path) => {
+    const pdf = await page.pdf({ path, format: 'A4', margin: { top: '12mm', bottom: '12mm', left: '12mm', right: '12mm' } });
     return pdf.toString('latin1').match(/\/Type\s*\/Page\b/g).length;
   };
 
@@ -274,11 +275,16 @@ async function run(browser, url, setupCode, shots) {
   await sheet.getByRole('button', { name: 'Holerites da folha' }).click();
   await view.getByText('11 holerites para imprimir').waitFor();
   assert.equal(await view.locator('.payslip').count(), 11);
+  // Imprimir pelo menu do navegador, sem reler a folha, não leva valores ao papel.
+  await page.emulateMedia({ media: 'print' });
+  assert(await view.locator('.payslip').first().isHidden(), 'sem reler não sai holerite');
+  assert(await view.getByText('Nada foi impresso').isVisible());
+  await page.emulateMedia({ media: 'screen' });
+  await page.keyboard.press('Control+p');
+  await page.waitForFunction(() => window.__printed === 1);
   await page.emulateMedia({ media: 'print' });
   assert.equal(await pages(), 11, 'um holerite por página');
   await page.emulateMedia({ media: 'screen' });
-  await view.getByRole('button', { name: 'Imprimir' }).click();
-  await page.waitForFunction(() => window.__printed === 1);
   assert.deepEqual(asked, [], 'fora da folha não pede confirmação');
 
   // O cadastro muda com a tela aberta: imprimir relê, avisa e não imprime o que ficou velho.
@@ -299,9 +305,8 @@ async function run(browser, url, setupCode, shots) {
   assert(asked[0].includes('Diego Esteves'), 'avisa antes de imprimir');
   await page.emulateMedia({ media: 'print' });
   assert(await view.locator('.payslip.stale').isHidden(), 'o desatualizado não vai para o papel');
-  assert.equal(await pages(), 10);
-  await page.pdf({ path: join(shots, '11-holerites.pdf'), format: 'A4' });
   await shot('12-holerite-impressao');
+  assert.equal(await pages(join(shots, '11-holerites.pdf')), 10);
   await page.emulateMedia({ media: 'screen' });
   await view.getByRole('button', { name: 'Voltar à folha' }).click();
 
@@ -309,10 +314,11 @@ async function run(browser, url, setupCode, shots) {
   await view.getByText('Resumo parcial: 1 linha está sem valores.').waitFor();
   await view.getByRole('rowheader', { name: 'Totais (10 empregados)' }).waitFor();
   await shot('13-resumo-da-folha');
+  await view.getByRole('button', { name: 'Imprimir' }).click();
+  await page.waitForFunction(() => window.__printed === 3);
   await page.emulateMedia({ media: 'print' });
   assert(await view.locator('.toolbar').isHidden(), 'no papel, só o resumo');
-  assert.equal(await pages(), 1);
-  await page.pdf({ path: join(shots, '14-resumo-da-folha.pdf'), format: 'A4' });
+  assert.equal(await pages(join(shots, '14-resumo-da-folha.pdf')), 1);
   await page.emulateMedia({ media: 'screen' });
   await view.getByRole('button', { name: 'Voltar à folha' }).click();
 
