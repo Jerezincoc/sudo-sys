@@ -341,3 +341,14 @@ Regras:
 - Commit: HEAD desta entrada
 - Decisões/pendências: PROP-007 §4 e §5
 - Próximo passo: revisão; tela do cálculo e da conferência
+
+## 2026-12-24T02:45:00+00:00 — Claude — desligamento no vínculo
+
+- Branch: `claude/project-thread-77gk7j-desligamento`
+- Ação/tarefa: data e motivo do desligamento com trilha só de inserção (migration `Termination`); `PUT /employees/{id}/termination`; efeitos na folha, na impressão digital e no holerite; tela no cadastro de empregado. Nenhum item [ABERTO] fechado
+- Arquivos afetados: `src/core/Registry`, `src/core/Payroll`, `src/api`, `src/ui` (cadastro de empregado, `types.ts`, `pt-BR.ts`), `tests`, PROP-005, PROP-007
+- Testes/validações: `dotnet test` completo com PostgreSQL 16, build Release sem avisos, vitest, typecheck, `pnpm e2e` e roteiro de navegador do desligamento. Local com SDK 10.0.116 (`global.json` ajustado só temporariamente)
+- Commit: HEAD desta entrada
+- Decisões/pendências: PROP-007 §4 e §5 (rescisão)
+- Próximo passo: revisão
+

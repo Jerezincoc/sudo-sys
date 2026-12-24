@@ -18,13 +18,13 @@ Permissões `payroll.runs.view` e `payroll.runs.edit`, com alcance por empresa. 
 |---|---|
 | `POST /payroll/runs` `{companyId, competence, paymentMonth}` | Abre a folha (`edit`); repetida: 409 `payroll.run.already_exists` |
 | `GET /payroll/runs?companyId=&page=&pageSize=` | Folhas da empresa, competência mais recente primeiro (`view`) |
-| `GET /payroll/runs/{id}?page=&pageSize=` | Folha e uma linha por vínculo admitido até o fim da competência, por nome (`view`) |
+| `GET /payroll/runs/{id}?page=&pageSize=` | Folha e uma linha por vínculo admitido até o fim da competência, por nome (`view`); desligados, na seção 3 |
 | `PUT /payroll/runs/{id}/movements/{employmentId}` | Grava o movimento inteiro (`edit`); `version` nula na primeira vez, depois a lida; divergente: 409 `payroll.movement.version_conflict` |
 | `POST /payroll/runs/{id}/calculate` `{idempotencyKey, employmentIds?}` | Calcula todos os vínculos ou os listados (`payroll.runs.calculate`) |
 | `GET /payroll/calculations/{id}` | Memória de um resultado, vigente ou substituído (`view`) |
 | `PUT` e `DELETE /payroll/calculations/{id}/check` | Marca e desmarca a conferência (`payroll.runs.check`) |
 
-Avisos (não bloqueiam, sempre `[{code}]`): `payroll.movement.dependents_not_informed` e `payroll.payment_before_competence`. Impedimento (o cálculo não poderá rodar para a linha): `payroll.movement.month_salary_required`.
+Avisos (não bloqueiam, sempre `[{code}]`): `payroll.movement.dependents_not_informed` e `payroll.payment_before_competence`. Impedimentos (o cálculo não roda para a linha): `payroll.movement.month_salary_required` e `payroll.employment_terminated`.
 
 ## 3. Cálculo e conferência
 
@@ -54,6 +54,16 @@ Avisos (não bloqueiam, sempre `[{code}]`): `payroll.movement.dependents_not_inf
 - Conferir não bloqueia a edição.
 - A versão do motor (`PayslipCalculator.EngineVersion`) **precisa subir** quando uma mudança de código puder alterar um resultado.
 
+### Desligados
+
+O desligamento é do Cadastro ([PROP-005 §7](PROP-005-backend-fase2.md)). Sem proporcional nem rescisão.
+
+- **Competências posteriores ao mês da saída:** o vínculo não entra na folha, e gravar movimento ou calcular responde `payroll.employment_not_in_run`.
+- **Se já havia movimento ou cálculo** numa dessas folhas, a linha continua: impedida por `payroll.employment_terminated`, ou só com esse alerta se estiver fora da folha. O movimento ainda pode ser gravado. O resultado anterior fica visível na memória, como desatualizado, e não entra nos totais.
+- **No mês da saída**, se ela não for o último dia do mês, a linha fica impedida por `payroll.movement.month_salary_required` até informar o salário do mês.
+- **Impressão digital:** a data entra quando é anterior ou igual ao fim da competência. Um desligamento posterior não muda folhas passadas, e resultados de quem não foi desligado continuam iguais aos gravados antes.
+- **Holerite simulado:** recusa com `payroll.competence_after_termination` a competência posterior e com `payroll.termination_proration_not_implemented` o mês da saída incompleto, mesmo que na folha se possa informar o salário do mês.
+
 ### O GET da folha
 
 Cada linha traz `situation`, `calculationId`, `checked` e `totals` (`earnings`, `deductions`, `inss`, `irrf`, `net`, `fgts`); `deductions` inclui INSS e IRRF, então proventos − descontos = líquido. Os totais da linha são os do resultado vigente, mesmo desatualizado ou impedido. A folha traz `totals` (soma das linhas `current` e `outdated`) e `counts` (`lines`, `current`, `outdated`, `blocked`, `notCalculated`, `offPayroll`, `checked`), sempre da folha inteira, não da página. Alertas novos em `warnings`: `payroll.net_negative`, `payroll.duplicate_cpf`, `payroll.table_from_previous_year`.
@@ -62,6 +72,7 @@ Cada linha traz `situation`, `calculationId`, `checked` e `totals` (`earnings`, 
 
 - O movimento só é gravado quando alguém o salva; antes disso a linha é montada na leitura, com `version` nula.
 - Os dependentes vêm do movimento **gravado** mais recente de competência anterior (o do mês anterior, quando existe). Assim um mês sem gravação não zera o número. Só os dependentes são copiados.
+- A linha de desligado com registro anterior é impedida, não calculada: pagar algo depois da saída depende da rescisão, que não existe.
 - A justificativa é obrigatória quando há salário do mês informado, e o motivo quando a pessoa está fora da folha.
 - Marcar fora da folha não apaga lançamentos; o cálculo os ignora. O resultado anterior fica guardado, mas não aparece na folha.
 - O movimento continua aceito com a folha Calculando: um processo morto não trava a edição, e o que mudar durante o cálculo aparece como desatualizado.
@@ -73,7 +84,7 @@ Cada linha traz `situation`, `calculationId`, `checked` e `totals` (`earnings`, 
 1. **[ABERTO] Proporcional.** Não há cálculo proporcional (admissão, faltas, afastamento): quem entrou depois do dia 1 precisa do salário do mês informado à mão. Falta decidir a regra (30 dias, dias corridos ou úteis) e se o sistema passa a sugerir o valor.
 2. **[ABERTO] Mês de pagamento.** É informado ao abrir a folha e não muda (não há edição). Falta decidir o padrão (mês seguinte?), se pode ser alterado e como tratar adiantamento ou vários pagamentos no mês, que afetam o IRRF (PROP-004).
 3. **[ABERTO] Dependentes.** Hoje são um número no movimento. Falta decidir se vão para o Cadastro (com nome, parentesco e vigência) e se IRRF e salário-família usam contagens diferentes.
-4. **[ABERTO] Desligados.** O Cadastro não tem desligamento: quem saiu aparece e deve ser marcado **fora da folha** com o motivo, todo mês. Falta o desligamento no Cadastro e a rescisão.
+4. **[ABERTO] Rescisão.** Há desligamento no Cadastro (seção 3), mas não rescisão: nada de saldo de salário, aviso prévio, férias, 13º ou multa do FGTS. O salário do mês da saída é informado à mão.
 5. **[ABERTO] Mesmo CPF em dois vínculos.** São duas linhas independentes, cada uma com os seus dependentes. Falta decidir a apuração conjunta de INSS e IRRF e como evitar contar o dependente duas vezes.
 6. A linha mostra o salário e o cargo com vigência na competência, lidos na hora: uma correção no histórico muda o que folhas passadas mostram. O resultado guarda o salário usado e passa a `outdated`; o cargo não é guardado no resultado.
 7. Não há consulta da trilha pela API, exclusão de folha ou de movimento, fechamento nem reabertura (PD-010 segue [ABERTO]). Sem fechamento, uma folha antiga fica `outdated` se o histórico, as tabelas ou o motor mudarem.
