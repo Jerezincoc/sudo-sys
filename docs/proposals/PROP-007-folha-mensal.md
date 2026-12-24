@@ -21,6 +21,7 @@ Permissões `payroll.runs.view` e `payroll.runs.edit`, com alcance por empresa. 
 | `GET /payroll/runs/{id}?page=&pageSize=` | Folha e uma linha por vínculo admitido até o fim da competência, por nome (`view`) |
 | `PUT /payroll/runs/{id}/movements/{employmentId}` | Grava o movimento inteiro (`edit`); `version` nula na primeira vez, depois a lida; divergente: 409 `payroll.movement.version_conflict` |
 | `POST /payroll/runs/{id}/calculate` `{idempotencyKey, employmentIds?}` | Calcula todos os vínculos ou os listados (`payroll.runs.calculate`) |
+| `GET /payroll/runs/{id}/payslips?employmentId=` | Holerites e resumo a partir do resultado gravado, da folha ou de um vínculo (`view` e `payroll.payslips.view`) |
 | `GET /payroll/calculations/{id}` | Memória de um resultado, vigente ou substituído (`view`) |
 | `PUT` e `DELETE /payroll/calculations/{id}/check` | Marca e desmarca a conferência (`payroll.runs.check`) |
 
@@ -57,6 +58,14 @@ Avisos (não bloqueiam, sempre `[{code}]`): `payroll.movement.dependents_not_inf
 ### O GET da folha
 
 Cada linha traz `situation`, `calculationId`, `checked` e `totals` (`earnings`, `deductions`, `inss`, `irrf`, `net`, `fgts`); `deductions` inclui INSS e IRRF, então proventos − descontos = líquido. Os totais da linha são os do resultado vigente, mesmo desatualizado ou impedido. A folha traz `totals` (soma das linhas `current` e `outdated`) e `counts` (`lines`, `current`, `outdated`, `blocked`, `notCalculated`, `offPayroll`, `checked`), sempre da folha inteira, não da página. Alertas novos em `warnings`: `payroll.net_negative`, `payroll.duplicate_cpf`, `payroll.table_from_previous_year`.
+
+### Holerites e resumo impressos
+
+- A tela usa só o resultado gravado; nada é recalculado nela. Linha `current` e `outdated` vêm com o holerite; impedida, não calculada ou fora da folha, sem.
+- Só `current` vai para o papel. A desatualizada aparece marcada "NÃO IMPRIMIR"; antes de imprimir, a folha é relida (se mudou, não imprime) e quem fica de fora é listado e confirmado.
+- Os totais do resumo vêm da API e somam só as linhas `current`; havendo linha sem valores, o resumo se diz parcial.
+- Um holerite por página, sem a memória (opcional na tela). Sem conferência ou não, imprime: o papel diz "não conferido" e que tabelas e arredondamento não estão validados.
+- O resultado não guarda razão social, CNPJ, nome, CPF nem cargo: o holerite mostra os do Cadastro no momento da leitura.
 
 ## 4. Escolhas revisáveis
 
