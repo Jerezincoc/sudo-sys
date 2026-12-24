@@ -31,7 +31,7 @@
 ## 4. Pendências
 
 1. **Tela:** a edição pede "vale a partir de (MM/AAAA)" e mostra o histórico, mas não registra motivo: o `PUT` não o aceita.
-2. ~~A trilha de correções não tem consulta na API.~~ Resolvido em [PROP-008](PROP-008-trilha-de-alteracoes.md).
+2. ~~A trilha de correções não tem consulta na API.~~ Resolvido em [PROP-009](PROP-009-trilha-de-alteracoes.md).
 3. `createdBy` é só o id: não há nome sem gestão de usuários na API.
 4. Não há como excluir um registro lançado na vigência errada; só corrigir os valores dele.
 5. Erro de digitação corrigido pelo PUT em mês posterior vira mudança no mês corrente; para consertar o passado, usar `salary-changes` com a vigência do registro errado.

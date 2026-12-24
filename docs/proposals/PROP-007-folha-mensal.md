@@ -87,5 +87,5 @@ Cada linha traz `situation`, `calculationId`, `checked` e `totals` (`earnings`, 
 4. **[ABERTO] Rescisão.** Há desligamento no Cadastro (seção 3), mas não rescisão: nada de saldo de salário, aviso prévio, férias, 13º ou multa do FGTS. O salário do mês da saída é informado à mão.
 5. **[ABERTO] Mesmo CPF em dois vínculos.** São duas linhas independentes, cada uma com os seus dependentes. Falta decidir a apuração conjunta de INSS e IRRF e como evitar contar o dependente duas vezes.
 6. A linha mostra o salário e o cargo com vigência na competência, lidos na hora: uma correção no histórico muda o que folhas passadas mostram. O resultado guarda o salário usado e passa a `outdated`; o cargo não é guardado no resultado.
-7. A trilha do movimento é consultável ([PROP-008](PROP-008-trilha-de-alteracoes.md)). Não há exclusão de folha ou de movimento, fechamento nem reabertura (PD-010 segue [ABERTO]). Sem fechamento, uma folha antiga fica `outdated` se o histórico, as tabelas ou o motor mudarem.
+7. A trilha do movimento é consultável ([PROP-009](PROP-009-trilha-de-alteracoes.md)). Não há exclusão de folha ou de movimento, fechamento nem reabertura (PD-010 segue [ABERTO]). Sem fechamento, uma folha antiga fica `outdated` se o histórico, as tabelas ou o motor mudarem.
 8. O GET da folha e o cálculo leem a folha inteira de uma vez; para empresas grandes, medir (OD-026).

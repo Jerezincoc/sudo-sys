@@ -1,4 +1,4 @@
-# PROP-008 — Trilha de alterações do cadastro e consulta das trilhas
+# PROP-009 — Trilha de alterações do cadastro e consulta das trilhas
 
 **Status:** implementado no backend, sem tela. Aplica [PD-019](../PRODUCT_DECISIONS.md) e OD-015. As escolhas abaixo são técnicas e revisáveis; nada aqui fecha item [ABERTO].
 
