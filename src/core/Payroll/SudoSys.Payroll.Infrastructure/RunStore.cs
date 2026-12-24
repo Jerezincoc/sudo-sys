@@ -13,6 +13,12 @@ internal sealed class RunStore(PayrollDbContext context) : IRunStore
     public Task<PayrollRun?> FindRunAsync(Guid id, CancellationToken cancellationToken) =>
         context.Set<PayrollRun>().SingleOrDefaultAsync(run => run.Id == id, cancellationToken);
 
+    public Task<PayrollRun?> FindRunAsync(
+        CompanyId companyId, Competencia competence, RunKind kind, CancellationToken cancellationToken) =>
+        context.Set<PayrollRun>().SingleOrDefaultAsync(
+            run => run.CompanyId == companyId && run.Competence == competence && run.Kind == kind,
+            cancellationToken);
+
     public async Task<(IReadOnlyList<PayrollRun> Items, int Total)> ListRunsAsync(
         CompanyId companyId, int skip, int take, CancellationToken cancellationToken)
     {

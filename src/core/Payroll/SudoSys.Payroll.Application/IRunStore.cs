@@ -17,6 +17,10 @@ public interface IRunStore
 
     Task<PayrollRun?> FindRunAsync(Guid id, CancellationToken cancellationToken);
 
+    /// <summary>A folha da empresa numa competência e tipo, ou nulo.</summary>
+    Task<PayrollRun?> FindRunAsync(
+        CompanyId companyId, Competencia competence, RunKind kind, CancellationToken cancellationToken);
+
     Task<(IReadOnlyList<PayrollRun> Items, int Total)> ListRunsAsync(
         CompanyId companyId, int skip, int take, CancellationToken cancellationToken);
 

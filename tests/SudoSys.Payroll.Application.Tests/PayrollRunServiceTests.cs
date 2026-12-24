@@ -173,6 +173,11 @@ public class PayrollRunServiceTests
         public Task<PayrollRun?> FindRunAsync(Guid id, CancellationToken cancellationToken) =>
             Task.FromResult(_runs.SingleOrDefault(run => run.Id == id));
 
+        public Task<PayrollRun?> FindRunAsync(
+            CompanyId companyId, Competencia competence, RunKind kind, CancellationToken cancellationToken) =>
+            Task.FromResult(_runs.SingleOrDefault(
+                run => run.CompanyId == companyId && run.Competence == competence && run.Kind == kind));
+
         public Task<(IReadOnlyList<PayrollRun> Items, int Total)> ListRunsAsync(
             CompanyId companyId, int skip, int take, CancellationToken cancellationToken)
         {

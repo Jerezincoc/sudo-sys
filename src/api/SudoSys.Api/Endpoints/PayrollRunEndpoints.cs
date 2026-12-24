@@ -211,6 +211,40 @@ public static class PayrollRunEndpoints
             .RequirePermission(PermissionCatalog.PayrollRunsView)
             .RequirePermission(PermissionCatalog.PayrollPayslipsView);
 
+        // Leitura: esta folha contra a da competência anterior, pelos resultados gravados.
+        runs.MapGet("/{id:guid}/comparison", async (
+                Guid id, RegistryService registry, PayrollRunService payroll, PayrollCalculationService calculation,
+                HttpContext http, CancellationToken cancellationToken) =>
+            {
+                var found = await payroll.FindAsync(Scope(http), id, cancellationToken);
+                if (found.IsFailure)
+                {
+                    return Failure(found.Error);
+                }
+
+                var run = found.Value;
+                var access = http.CompanyAccess();
+                var everyone = await AllEmployeesAsync(registry, http, run, cancellationToken);
+                if (everyone.IsFailure)
+                {
+                    return Problems.Result(StatusCodes.Status404NotFound, everyone.Error);
+                }
+
+                // Com o salário da competência anterior, para saber se o resultado de lá ainda vale.
+                var earlier = await registry.ListAllEmployeesAsync(
+                    access, run.CompanyId, Competencia.Parse(run.Competence).Value.Previous(), cancellationToken);
+                if (earlier.IsFailure)
+                {
+                    return Problems.Result(StatusCodes.Status404NotFound, earlier.Error);
+                }
+
+                var comparison = await calculation.CompareAsync(
+                    run.Id, [.. everyone.Value.Select(Subject)], [.. earlier.Value.Select(Subject)],
+                    cancellationToken);
+                return Results.Ok(PayrollComparisons.Response(run, everyone.Value, comparison));
+            })
+            .RequirePermission(PermissionCatalog.PayrollRunsView);
+
         runs.MapPut("/{id:guid}/movements/{employmentId:guid}", async (
                 Guid id, Guid employmentId, MovementBody body, RegistryService registry, PayrollRunService payroll,
                 HttpContext http, CancellationToken cancellationToken) =>
