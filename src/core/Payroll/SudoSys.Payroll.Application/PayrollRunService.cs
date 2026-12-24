@@ -13,7 +13,8 @@ public sealed record RunScope(IReadOnlySet<CompanyId>? Only)
 }
 
 /// <summary>O que a Folha precisa saber do vínculo; quem chama lê do Cadastro (OD-013).</summary>
-public sealed record EmploymentFacts(Guid Id, CompanyId CompanyId, DateOnly AdmissionDate);
+public sealed record EmploymentFacts(
+    Guid Id, CompanyId CompanyId, DateOnly AdmissionDate, DateOnly? TerminationDate = null);
 
 public sealed record RunView(
     Guid Id,
@@ -127,6 +128,33 @@ public sealed class PayrollRunService(IRunStore store, TimeProvider time)
     }
 
     /// <summary>
+    /// Os vínculos que compõem a folha: quem saiu antes da competência fica de fora, a não ser que já tenha
+    /// movimento ou cálculo nela, para o registro não sumir sem aviso.
+    /// </summary>
+    public async Task<IReadOnlySet<Guid>> MembersAsync(
+        Guid runId, IReadOnlyList<EmploymentFacts> employments, CancellationToken cancellationToken)
+    {
+        var run = await store.FindRunAsync(runId, cancellationToken)
+            ?? throw new InvalidOperationException("The payroll run no longer exists.");
+        return await MembersAsync(
+            store, run, [.. employments.Select(employment => (employment.Id, employment.TerminationDate))],
+            cancellationToken);
+    }
+
+    internal static async Task<IReadOnlySet<Guid>> MembersAsync(
+        IRunStore store, PayrollRun run, IReadOnlyList<(Guid Id, DateOnly? TerminationDate)> employments,
+        CancellationToken cancellationToken)
+    {
+        var departed = employments.Where(employment => PayrollEvaluator.Departed(run, employment.TerminationDate))
+            .Select(employment => employment.Id).ToHashSet();
+        var recorded = departed.Count == 0
+            ? new HashSet<Guid>()
+            : await store.ListRecordedAsync(run.Id, departed, cancellationToken);
+        return employments.Select(employment => employment.Id)
+            .Where(id => !departed.Contains(id) || recorded.Contains(id)).ToHashSet();
+    }
+
+    /// <summary>
     /// Uma linha por vínculo informado, na mesma ordem; quem chama já filtrou a empresa e a admissão.
     /// </summary>
     public async Task<IReadOnlyList<MovementLine>> LinesAsync(
@@ -179,7 +207,9 @@ public sealed class PayrollRunService(IRunStore store, TimeProvider time)
             return Result.Failure<MovementLine>(RunErrors.RunNotFound);
         }
 
-        if (employment.CompanyId != run.CompanyId || employment.AdmissionDate > run.LastDayOfCompetence)
+        if (employment.CompanyId != run.CompanyId || employment.AdmissionDate > run.LastDayOfCompetence
+            || !(await MembersAsync(store, run, [(employment.Id, employment.TerminationDate)], cancellationToken))
+                .Contains(employment.Id))
         {
             return Result.Failure<MovementLine>(RunErrors.EmploymentNotInRun);
         }
@@ -240,9 +270,7 @@ public sealed class PayrollRunService(IRunStore store, TimeProvider time)
             return Result.Success(new PreviousEntries(competence.ToString(), null, []));
         }
 
-        var ids = employments
-            .Where(item => item.CompanyId == run.CompanyId && item.AdmissionDate <= run.LastDayOfCompetence)
-            .Select(item => item.Id).ToList();
+        var ids = Receivers(run, employments).Select(item => item.Id).ToList();
         var source = (await store.ListMovementsAsync(earlier.Id, ids, cancellationToken))
             .ToDictionary(movement => movement.EmploymentId);
         var saved = (await store.ListMovementsAsync(run.Id, ids, cancellationToken))
@@ -284,9 +312,7 @@ public sealed class PayrollRunService(IRunStore store, TimeProvider time)
 
         var run = await FindRunAsync(scope, runId, cancellationToken)
             ?? throw new InvalidOperationException("The payroll run no longer exists.");
-        var people = employments
-            .Where(item => item.CompanyId == run.CompanyId && item.AdmissionDate <= run.LastDayOfCompetence)
-            .ToDictionary(item => item.Id);
+        var people = Receivers(run, employments).ToDictionary(item => item.Id);
         var chosen = selections.DistinctBy(selection => selection.EmploymentId).ToList();
         // Antes de gravar qualquer um: um estranho na lista recusa o pedido inteiro.
         if (chosen.Exists(selection => !people.ContainsKey(selection.EmploymentId)))
@@ -334,17 +360,29 @@ public sealed class PayrollRunService(IRunStore store, TimeProvider time)
         return Result.Success(new CopyOutcome(copied, skipped));
     }
 
+    // Quem pode receber cópia: os vínculos da folha menos os que saíram antes da competência. Esses só ficam
+    // nela pelo registro que já têm, e nada novo é lançado para eles.
+    private static IEnumerable<EmploymentFacts> Receivers(PayrollRun run, IReadOnlyList<EmploymentFacts> employments) =>
+        employments.Where(item => item.CompanyId == run.CompanyId && item.AdmissionDate <= run.LastDayOfCompetence
+            && !PayrollEvaluator.Departed(run, item.TerminationDate));
+
     private static MovementLine Line(
         PayrollRun run, EmploymentFacts employment, MovementContent content, string? version, bool informed)
     {
-        return new MovementLine(
-            employment.Id,
-            content,
-            version,
-            informed ? [] : ["payroll.movement.dependents_not_informed"],
-            PayrollEvaluator.NeedsMonthSalary(run, employment.AdmissionDate, content)
-                ? [PayrollEvaluator.MonthSalaryRequired]
-                : []);
+        var departed = PayrollEvaluator.Departed(run, employment.TerminationDate);
+        List<string> warnings = informed ? [] : ["payroll.movement.dependents_not_informed"];
+        List<string> impediments = [];
+        if (departed)
+        {
+            // Fora da folha nada é impedido, mas o aviso continua.
+            (content.OffPayroll ? warnings : impediments).Add(PayrollEvaluator.EmploymentTerminated);
+        }
+        else if (PayrollEvaluator.NeedsMonthSalary(run, employment.AdmissionDate, employment.TerminationDate, content))
+        {
+            impediments.Add(PayrollEvaluator.MonthSalaryRequired);
+        }
+
+        return new MovementLine(employment.Id, content, version, warnings, impediments);
     }
 
     internal static RunView View(PayrollRun run) => new(

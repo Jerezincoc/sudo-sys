@@ -504,6 +504,56 @@ public sealed class PayrollCalculationApiTests(PostgreSql database)
         Assert.Equal(0m, after.GetProperty("totals").GetProperty("net").GetDecimal());
     }
 
+    [Fact]
+    public async Task DesligamentoImpedeOMesDaSaidaEMantemComAlertaQuemJaEstavaCalculado()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        var sheet = await SheetAsync(app, ("Ana", "12345678909", "2025-03-10"), ("Bia", "52998224725", "2025-03-10"));
+        var (ana, bia) = (sheet.Employees[0], sheet.Employees[1]);
+        await CalculateAsync(sheet, employmentIds: [ana]);
+        var calculation = await CalculationIdAsync(app);
+        await sheet.Browser.PutAsync($"/payroll/calculations/{calculation}/check", new { });
+        // A folha do teste é 01/2026.
+        await TerminateAsync(sheet, ana, "2026-01-20");
+        var exit = await Browser.JsonAsync(await sheet.Browser.GetAsync($"{Runs}/{sheet.Run}"));
+        var memory = await MemoryAsync(sheet, calculation);
+
+        await TerminateAsync(sheet, ana, "2025-12-31");
+        await TerminateAsync(sheet, bia, "2025-12-15");
+        var after = await Browser.JsonAsync(await sheet.Browser.GetAsync($"{Runs}/{sheet.Run}"));
+        var preview = await sheet.Browser.PostAsync(
+            "/payslips/preview", new { employeeId = ana, competence = "01/2026", paymentMonth = "01/2026", dependents = 0 });
+        var absent = await sheet.Browser.PutAsync($"{Runs}/{sheet.Run}/movements/{bia}",
+            new { dependents = 0, offPayroll = false, entries = Array.Empty<object>() });
+        var calculate = await Browser.JsonAsync(await CalculateAsync(sheet));
+
+        var row = exit.GetProperty("items")[0];
+        Assert.Equal(["payroll.movement.month_salary_required"], Codes(row, "impediments"));
+        Assert.Equal(("outdated", false), (Text(memory, "status"), memory.GetProperty("checked").GetBoolean()));
+        var kept = Assert.Single(after.GetProperty("items").EnumerateArray());
+        Assert.Equal(ana, kept.GetProperty("employment").GetProperty("id").GetGuid());
+        Assert.Equal("blocked", Text(kept, "situation"));
+        Assert.Equal(["payroll.employment_terminated"], Codes(kept, "impediments"));
+        Assert.Equal(calculation, kept.GetProperty("calculationId").GetGuid());
+        Assert.Equal((1, 0, 0, 1, 0, 0, 0), Tally(after));
+        await Refused(preview, HttpStatusCode.UnprocessableEntity, "payroll.competence_after_termination");
+        await Refused(absent, HttpStatusCode.NotFound, "payroll.employment_not_in_run");
+        Assert.Equal((0, 0, 1, 0), Counts(calculate));
+    }
+
+    private static async Task TerminateAsync(Sheet sheet, Guid employee, string date)
+    {
+        var history = await Browser.JsonAsync(
+            await sheet.Browser.GetAsync($"/employees/{employee}/salary-history"));
+        // Sem o campo da data, nada é removido nem registrado.
+        var omitted = await sheet.Browser.PutAsync($"/employees/{employee}/termination",
+            new { date, reason = "Pedido", version = Text(history, "version") });
+        Assert.Equal(HttpStatusCode.BadRequest, omitted.StatusCode);
+        var saved = await sheet.Browser.PutAsync($"/employees/{employee}/termination",
+            new { terminationDate = date, reason = "Pedido", version = Text(history, "version") });
+        saved.EnsureSuccessStatusCode();
+    }
+
     private static (int, int, int, int, int, int, int) Tally(JsonElement sheet)
     {
         var counts = sheet.GetProperty("counts");
@@ -577,6 +627,36 @@ public sealed class PayrollCalculationApiTests(PostgreSql database)
             await sheet.Browser.GetAsync($"{path}?employmentId={Guid.NewGuid()}"),
             HttpStatusCode.NotFound, "payroll.employment_not_in_run");
         Assert.Equal(2L, await ScalarAsync(app, "SELECT count(*) FROM payroll.calculations"));
+    }
+
+    [Fact]
+    public async Task HoleritesDaFolhaTrazemOsMesmosAlertasEVinculosDaFolha()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        // Readmissão: o vínculo antigo, desligado antes da competência e sem nada gravado, não é da folha.
+        var sheet = await SheetAsync(app,
+            ("Ana", "12345678909", "2024-03-10"), ("Ana", "12345678909", "2025-06-01"));
+        var (old, current) = (sheet.Employees[0], sheet.Employees[1]);
+        var listed = await Browser.JsonAsync(await sheet.Browser.GetAsync($"/employees?companyId={sheet.Company}"));
+        var version = listed.GetProperty("items").EnumerateArray()
+            .Single(item => item.GetProperty("id").GetGuid() == old).GetProperty("version").GetString();
+        (await sheet.Browser.PutAsync(
+            $"/employees/{old}/termination", new { terminationDate = "2025-05-31", reason = "Pedido", version }))
+            .EnsureSuccessStatusCode();
+        await CalculateAsync(sheet);
+        var path = $"{Runs}/{sheet.Run}/payslips";
+
+        var item = Assert.Single((await Browser.JsonAsync(await sheet.Browser.GetAsync(path)))
+            .GetProperty("items").EnumerateArray());
+
+        Assert.Equal(current, item.GetProperty("employment").GetProperty("id").GetGuid());
+        Assert.Equal("current", Text(item, "situation"));
+        Assert.Equal(
+            ["payroll.movement.dependents_not_informed"],
+            item.GetProperty("warnings").EnumerateArray().Select(warning => Text(warning, "code")));
+        await Refused(
+            await sheet.Browser.GetAsync($"{path}?employmentId={old}"),
+            HttpStatusCode.NotFound, "payroll.employment_not_in_run");
     }
 
     [Fact]

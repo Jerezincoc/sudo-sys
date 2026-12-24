@@ -66,6 +66,7 @@ internal static class PayrollComparisons
             SideState.Outdated => "outdated",
             SideState.NotCalculated => "not_calculated",
             SideState.OffPayroll => "off_payroll",
+            SideState.Terminated => "terminated",
             SideState.Absent => "absent",
             _ => throw new InvalidOperationException("Unknown state.")
         },

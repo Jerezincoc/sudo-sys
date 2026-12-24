@@ -42,7 +42,7 @@ public static class PayrollEndpoints
                 var preview = await payroll.PreviewAsync(
                     new PayslipPreviewRequest(
                         employee.AdmissionDate, new Money(employee.BaseSalary), body.Competence, body.PaymentMonth,
-                        body.Dependents),
+                        body.Dependents, employee.TerminationDate),
                     cancellationToken);
                 return preview.IsFailure
                     ? Problems.Result(StatusOf(preview.Error), preview.Error)

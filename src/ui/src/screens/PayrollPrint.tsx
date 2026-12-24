@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '../api/client';
 import type { RunPayslips } from '../api/types';
 import { ErrorText } from '../components/Field';
@@ -34,10 +34,14 @@ export function PayrollPrint({
   const [notice, setNotice] = useState<string | null>(null);
   const [memory, setMemory] = useState(false);
   const [latest] = useState(latestOnly);
+  // No papel, os valores só aparecem depois de `print` reler a folha; o menu do navegador não passa por lá.
+  const root = useRef<HTMLDivElement>(null);
+  const unverify = useCallback(() => root.current?.removeAttribute('data-verified'), []);
   const one = target.kind === 'payslips' ? target.employmentId : undefined;
 
   const load = useCallback(async () => {
     latest.invalidate();
+    unverify();
     setError(null);
     try {
       const result = await latest.run(() =>
@@ -52,7 +56,7 @@ export function PayrollPrint({
     }
 
     return null;
-  }, [session, runId, one, latest]);
+  }, [session, runId, one, latest, unverify]);
 
   // Ao voltar para a aba, o cadastro ou o movimento podem ter mudado.
   useEffect(() => {
@@ -83,11 +87,36 @@ export function PayrollPrint({
       return;
     }
 
+    root.current?.setAttribute('data-verified', '');
     window.print();
   }
 
+  useEffect(() => {
+    window.addEventListener('afterprint', unverify);
+    return () => window.removeEventListener('afterprint', unverify);
+  }, [unverify]);
+
+  // Ctrl+P faz o mesmo que o botão: relê antes de imprimir.
+  useEffect(() => {
+    if (!active) {
+      return;
+    }
+
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'p') {
+        event.preventDefault();
+        if (!event.repeat && printable.length) {
+          void print();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
   return (
-    <div className="payroll-print">
+    <div className="payroll-print" ref={root}>
+      <p className="print-only unverified-notice">{h.useButton}</p>
       <div className="toolbar">
         <h1>
           {target.kind === 'summary' ? h.summary : one ? h.action : h.all}

@@ -160,10 +160,13 @@ public static class PayrollRunEndpoints
                     return Problems.Result(StatusCodes.Status404NotFound, everyone.Error);
                 }
 
-                List<EmployeeView> shown = [.. everyone.Value.Skip((page - 1) * pageSize).Take(pageSize)];
+                var members = await payroll.MembersAsync(
+                    run.Id, [.. everyone.Value.Select(Facts)], cancellationToken);
+                List<EmployeeView> included = [.. everyone.Value.Where(employee => members.Contains(employee.Id))];
+                List<EmployeeView> shown = [.. included.Skip((page - 1) * pageSize).Take(pageSize)];
                 var lines = await payroll.LinesAsync(run, [.. shown.Select(Facts)], cancellationToken);
                 var sheet = await calculation.SheetAsync(
-                    run.Id, [.. everyone.Value.Select(Subject)], cancellationToken);
+                    run.Id, [.. included.Select(Subject)], cancellationToken);
                 return Results.Ok(new
                 {
                     run.Id,
@@ -178,7 +181,7 @@ public static class PayrollRunEndpoints
                     counts = sheet.Counts,
                     items = shown.Zip(lines, (employee, line) =>
                         SheetRow(employee, line, sheet.Lines[employee.Id])),
-                    total = everyone.Value.Count,
+                    total = included.Count,
                     page,
                     pageSize
                 });
@@ -209,8 +212,12 @@ public static class PayrollRunEndpoints
                     return Problems.Result(StatusCodes.Status404NotFound, everyone.Error);
                 }
 
+                // Os mesmos vínculos e alertas da folha: quem saiu antes e não tem nada gravado não entra.
+                var members = await payroll.MembersAsync(
+                    run.Id, [.. everyone.Value.Select(Facts)], cancellationToken);
+                List<EmployeeView> included = [.. everyone.Value.Where(employee => members.Contains(employee.Id))];
                 List<EmployeeView> shown =
-                    [.. everyone.Value.Where(employee => employmentId is null || employee.Id == employmentId)];
+                    [.. included.Where(employee => employmentId is null || employee.Id == employmentId)];
                 if (employmentId is not null && shown.Count == 0)
                 {
                     return Failure(RunErrors.EmploymentNotInRun);
@@ -218,8 +225,9 @@ public static class PayrollRunEndpoints
 
                 // A folha inteira mesmo para um só: o CPF repetido depende de todos.
                 var results = await calculation.ResultsAsync(
-                    run.Id, [.. everyone.Value.Select(Subject)], cancellationToken);
-                return Results.Ok(PayrollPayslips.Response(run, company.Value, shown, results));
+                    run.Id, [.. included.Select(Subject)], cancellationToken);
+                var lines = await payroll.LinesAsync(run, [.. shown.Select(Facts)], cancellationToken);
+                return Results.Ok(PayrollPayslips.Response(run, company.Value, shown, lines, results));
             })
             .RequirePermission(PermissionCatalog.PayrollRunsView)
             .RequirePermission(PermissionCatalog.PayrollPayslipsView);
@@ -413,7 +421,7 @@ public static class PayrollRunEndpoints
 
     internal static CalculationSubject Subject(EmployeeView employee) => new(
         employee.Id, CompanyId.From(employee.CompanyId).Value, employee.AdmissionDate, new Money(employee.BaseSalary),
-        employee.Cpf);
+        employee.Cpf, employee.TerminationDate);
 
     internal static object Totals(CalculationTotals totals) => new
     {
@@ -428,7 +436,7 @@ public static class PayrollRunEndpoints
     private static RunScope Scope(HttpContext http) => new(http.CompanyAccess().Only);
 
     private static EmploymentFacts Facts(EmployeeView employee) =>
-        new(employee.Id, CompanyId.From(employee.CompanyId).Value, employee.AdmissionDate);
+        new(employee.Id, CompanyId.From(employee.CompanyId).Value, employee.AdmissionDate, employee.TerminationDate);
 
     private static IResult Failure(Error error)
     {

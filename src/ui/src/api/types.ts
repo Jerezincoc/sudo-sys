@@ -28,6 +28,9 @@ export interface Employee {
   baseSalary: number;
   jobTitle: string;
   version: string;
+  /** Último dia do vínculo ("AAAA-MM-DD"); nulo enquanto não há desligamento. */
+  terminationDate?: string | null;
+  terminationReason?: string | null;
 }
 
 export interface PayslipPreview {
@@ -196,7 +199,7 @@ export interface RunPayslips {
   items: RunPayslipItem[];
 }
 
-export type ComparisonState = 'current' | 'outdated' | 'not_calculated' | 'off_payroll' | 'absent';
+export type ComparisonState = 'current' | 'outdated' | 'not_calculated' | 'off_payroll' | 'terminated' | 'absent';
 
 /** Os valores são nulos quando não há resultado gravado. */
 export interface ComparisonSide {

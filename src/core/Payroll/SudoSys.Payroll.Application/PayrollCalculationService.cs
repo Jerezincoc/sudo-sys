@@ -122,8 +122,13 @@ public sealed class PayrollCalculationService(
             return Result.Failure<CalculationSummary>(subjects.Error);
         }
 
-        var included = subjects.Value
+        var admitted = subjects.Value
             .Where(subject => subject.CompanyId == run.CompanyId && subject.AdmissionDate <= run.LastDayOfCompetence)
+            .ToList();
+        var members = await PayrollRunService.MembersAsync(
+            runs, run, [.. admitted.Select(subject => (subject.EmploymentId, subject.TerminationDate))],
+            CancellationToken.None);
+        var included = admitted.Where(subject => members.Contains(subject.EmploymentId))
             .ToDictionary(subject => subject.EmploymentId);
         if (chosen?.Exists(id => !included.ContainsKey(id)) == true)
         {
@@ -227,23 +232,39 @@ public sealed class PayrollCalculationService(
             return new RunComparison(competence.ToString(), null, PreviousStatus.Missing, []);
         }
 
-        var sheet = await SheetAsync(run.Id, subjects, cancellationToken);
-        var before = await SheetAsync(earlier.Id, earlierSubjects, cancellationToken);
+        // Os mesmos vínculos que cada folha mostra.
+        async Task<SheetStatus> MembersSheetAsync(PayrollRun of, IReadOnlyList<CalculationSubject> all)
+        {
+            var members = await PayrollRunService.MembersAsync(
+                runs, of, [.. all.Select(subject => (subject.EmploymentId, subject.TerminationDate))],
+                cancellationToken);
+            return await SheetAsync(
+                of.Id, [.. all.Where(subject => members.Contains(subject.EmploymentId))], cancellationToken);
+        }
+
+        var sheet = await MembersSheetAsync(run, subjects);
+        var before = await MembersSheetAsync(earlier, earlierSubjects);
         var stored = await store.FindManyAsync(
             [.. sheet.Lines.Values.Concat(before.Lines.Values)
                 .Where(line => line.CalculationId is not null).Select(line => line.CalculationId!.Value)],
             cancellationToken);
-        ComparisonInput? Input(SheetStatus status, Guid employmentId) =>
-            status.Lines.TryGetValue(employmentId, out var line)
-                ? new ComparisonInput(
-                    line.Situation, line.OffPayroll,
-                    line.CalculationId is { } id ? stored[id].Data : null)
-                : null;
+        // Quem saiu antes da competência não está na folha, ainda que conste nela pelo que já tinha gravado.
+        var departedNow = Departed(run, subjects);
+        var departedBefore = Departed(earlier, earlierSubjects);
+        ComparisonInput? Input(SheetStatus status, HashSet<Guid> departed, Guid employmentId) =>
+            departed.Contains(employmentId)
+                ? new ComparisonInput(LineSituation.NotCalculated, false, null, Terminated: true)
+                : status.Lines.TryGetValue(employmentId, out var line)
+                    ? new ComparisonInput(
+                        line.Situation, line.OffPayroll,
+                        line.CalculationId is { } id ? stored[id].Data : null)
+                    : null;
         List<ComparisonLine> lines =
         [
             .. subjects.Select(subject => subject.EmploymentId)
                 .Union(earlierSubjects.Select(subject => subject.EmploymentId))
-                .Select(id => PayrollComparison.Line(id, Input(sheet, id), Input(before, id)))
+                .Select(id => PayrollComparison.Line(
+                    id, Input(sheet, departedNow, id), Input(before, departedBefore, id)))
                 .OfType<ComparisonLine>()
         ];
         return new RunComparison(
@@ -253,6 +274,10 @@ public sealed class PayrollCalculationService(
                 : PreviousStatus.NotCalculated,
             lines);
     }
+
+    private static HashSet<Guid> Departed(PayrollRun run, IReadOnlyList<CalculationSubject> subjects) =>
+        subjects.Where(subject => PayrollEvaluator.Departed(run, subject.TerminationDate))
+            .Select(subject => subject.EmploymentId).ToHashSet();
 
     private static LineStatus Status(LineEvaluation line, StoredCalculation? stored, bool repeatedCpf)
     {

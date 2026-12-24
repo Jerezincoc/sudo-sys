@@ -14,6 +14,9 @@ public enum SideState
 
     OffPayroll,
 
+    /// <summary>Desligado antes daquela competência.</summary>
+    Terminated,
+
     /// <summary>Não estava admitido até aquela competência.</summary>
     Absent
 }
@@ -26,7 +29,8 @@ public enum Membership
 }
 
 /// <summary>O que se sabe do vínculo numa folha; <see cref="Stored"/> é o resultado gravado, se houver.</summary>
-public sealed record ComparisonInput(LineSituation Situation, bool OffPayroll, CalculationData? Stored);
+public sealed record ComparisonInput(
+    LineSituation Situation, bool OffPayroll, CalculationData? Stored, bool Terminated = false);
 
 /// <summary>Sem resultado gravado, os valores são nulos: nunca zero.</summary>
 public sealed record ComparisonSide(
@@ -55,8 +59,8 @@ public static class PayrollComparison
     {
         var now = Side(current);
         var before = Side(previous);
-        var inNow = now.State is not (SideState.Absent or SideState.OffPayroll);
-        var inBefore = before.State is not (SideState.Absent or SideState.OffPayroll);
+        var inNow = InPayroll(now.State);
+        var inBefore = InPayroll(before.State);
         if (!inNow && !inBefore)
         {
             return null;
@@ -82,11 +86,19 @@ public static class PayrollComparison
             employmentId, membership, changed, now, before, salary, net, dependents, entries);
     }
 
+    private static bool InPayroll(SideState state) =>
+        state is not (SideState.Absent or SideState.OffPayroll or SideState.Terminated);
+
     private static ComparisonSide Side(ComparisonInput? input)
     {
         if (input is null)
         {
             return new ComparisonSide(SideState.Absent, null, false, null, null);
+        }
+
+        if (input.Terminated)
+        {
+            return new ComparisonSide(SideState.Terminated, null, false, null, null);
         }
 
         if (input.OffPayroll || input.Stored is not { } data)

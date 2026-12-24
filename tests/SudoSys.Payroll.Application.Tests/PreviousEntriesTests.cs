@@ -98,6 +98,22 @@ public class PreviousEntriesTests
         Assert.Equal("payroll.run.not_found", hidden.Error.Code);
     }
 
+    [Fact]
+    public async Task QuemSaiuAntesDaCompetenciaNaoRecebeCopiaMesmoComCalculoNaFolha()
+    {
+        var december = await OpenAsync("12/2025");
+        var january = await OpenAsync("01/2026");
+        await SaveAsync(december, Ana, Data(entry: "Hora extra"));
+        var departed = Ana with { TerminationDate = new DateOnly(2025, 12, 31) };
+
+        var preview = (await _service.PreviousEntriesAsync(RunScope.All, january, [departed], default)).Value;
+        var forced = await _service.CopyPreviousEntriesAsync(
+            RunScope.All, january, [departed], [new CopySelection(Ana.Id, "1")], Author, default);
+
+        Assert.Empty(preview.Items);
+        Assert.Equal("payroll.employment_not_in_run", forced.Error.Code);
+    }
+
     private static EmploymentFacts Facts() => new(Guid.NewGuid(), Company, new DateOnly(2025, 1, 1));
 
     private async Task<Guid> OpenAsync(string competence) =>

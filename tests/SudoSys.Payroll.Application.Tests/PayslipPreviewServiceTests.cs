@@ -9,6 +9,19 @@ public class PayslipPreviewServiceTests
     private static readonly PayslipPreviewRequest Request =
         new(new DateOnly(2025, 3, 1), new Money(6000.00m), "01/2026", "01/2026", 0);
 
+    [Theory]
+    [InlineData("2025-12-31", "payroll.competence_after_termination")]
+    [InlineData("2026-01-30", "payroll.termination_proration_not_implemented")]
+    [InlineData("2026-01-31", null)]
+    [InlineData("2026-02-01", null)]
+    public async Task RespeitaODesligamento(string termination, string? code)
+    {
+        var result = await PreviewAsync(
+            Request with { TerminationDate = DateOnly.ParseExact(termination, "yyyy-MM-dd") });
+
+        Assert.Equal(code, result.IsSuccess ? null : result.Error.Code);
+    }
+
     [Fact]
     public async Task CalculaComAsTabelasCarregadas()
     {

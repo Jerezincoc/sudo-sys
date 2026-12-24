@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using SudoSys.Api.Security;
 using SudoSys.Identity.Domain;
 using SudoSys.Registry.Application;
@@ -58,6 +59,20 @@ public sealed class SalaryChangeRequest
     internal SalaryChangeData Data() => new(EffectiveFrom, BaseSalary, JobTitle, Reason);
 }
 
+public sealed class TerminationRequest
+{
+    /// <summary>Nula remove o desligamento. O campo é obrigatório: omiti-lo não apaga nada.</summary>
+    [JsonRequired]
+    public DateOnly? TerminationDate { get; init; }
+
+    public string? Reason { get; init; }
+
+    /// <summary>A versão lida do empregado.</summary>
+    public string? Version { get; init; }
+
+    internal TerminationData Data() => new(TerminationDate, Reason);
+}
+
 public static class RegistryEndpoints
 {
     public static void MapRegistry(this IEndpointRouteBuilder routes)
@@ -112,6 +127,15 @@ public static class RegistryEndpoints
                 Results.Ok))
             .RequirePermission(PermissionCatalog.RegistryEmployeesEdit);
 
+        routes.MapPut("/employees/{id:guid}/termination", async (
+                Guid id, TerminationRequest request, RegistryService registry, HttpContext http,
+                CancellationToken cancellationToken) =>
+            Respond(
+                await registry.ChangeTerminationAsync(
+                    http.CompanyAccess(), http.UserId(), id, request.Data(), request.Version, cancellationToken),
+                Results.Ok))
+            .RequirePermission(PermissionCatalog.RegistryEmployeesEdit);
+
         routes.MapGet("/employees/{id:guid}/salary-history", async (
                 Guid id, RegistryService registry, HttpContext http, CancellationToken cancellationToken) =>
             Respond(
@@ -146,7 +170,7 @@ public static class RegistryEndpoints
                 : error == RegistryErrors.CnpjInUse || error == RegistryErrors.CpfInUse
                     || error == RegistryErrors.NameMismatch || error == RegistryErrors.EmployeeExists
                     || error == RegistryErrors.Conflict || error == RegistryErrors.Refused
-                    || error.Code == "salary.admission_conflicts_with_history"
+                    || error.Code is "salary.admission_conflicts_with_history" or "employment.admission_after_termination"
                         ? StatusCodes.Status409Conflict
                         : StatusCodes.Status400BadRequest;
         return Problems.Result(status, error);

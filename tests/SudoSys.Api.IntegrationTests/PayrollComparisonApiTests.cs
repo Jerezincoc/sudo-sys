@@ -170,6 +170,58 @@ public sealed class PayrollComparisonApiTests(PostgreSql database)
         Assert.Equal(1L, await command.ExecuteScalarAsync());
     }
 
+    [Fact]
+    public async Task ComparacaoECopiaUsamOsMesmosVinculosDaFolhaComDesligadoEReadmitido()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        var browser = await app.SignedInAsync();
+        var company = await CompanyAsync(browser, "12ABC34501DE35");
+        var ana = await HireAsync(browser, company, "Ana", "12345678909", "2025-03-10");
+        var bia = await HireAsync(browser, company, "Bia", "52998224725", "2025-03-10");
+        var caio = await HireAsync(browser, company, "Caio", "11144477735", "2025-03-10");
+        var november = await OpenAsync(browser, company, "11/2025");
+        var december = await OpenAsync(browser, company, "12/2025");
+        var january = await OpenAsync(browser, company, "01/2026");
+        var entry = new { description = "Hora extra", type = "earning", amount = 100m, inss = true, irrf = true, fgts = true };
+        // Caio saiu em novembro, mas já tinha movimento em dezembro e em janeiro: fica registrado nas folhas.
+        await MoveAsync(browser, november, caio, entries: entry);
+        await MoveAsync(browser, december, caio, entries: entry);
+        await MoveAsync(browser, january, caio);
+        await TerminateAsync(browser, caio, "2025-11-30");
+        // Bia saiu no último dia de dezembro e foi readmitida em janeiro, com o mesmo CPF.
+        await MoveAsync(browser, december, bia, entries: entry);
+        await TerminateAsync(browser, bia, "2025-12-31");
+        var back = await HireAsync(browser, company, "Bia", "52998224725", "2026-01-01");
+        await CalculateAsync(browser, december);
+        await CalculateAsync(browser, january);
+
+        var items = (await GetAsync(browser, january)).GetProperty("items").EnumerateArray().ToList();
+
+        // Caio não estava em nenhuma das duas; o vínculo antigo de Bia saiu e o novo entrou, uma vez cada.
+        Assert.Equal([ana, bia, back], items.Select(Id).OrderBy(id => id == ana ? 0 : id == bia ? 1 : 2));
+        var old = items.Single(item => Id(item) == bia);
+        Assert.Equal(("left", "terminated"), (Text(old, "membership"), Text(old.GetProperty("current"), "state")));
+        Assert.Equal("entered", Text(items.Single(item => Id(item) == back), "membership"));
+        Assert.Equal("stayed", Text(items.Single(item => Id(item) == ana), "membership"));
+
+        // Não se copia para quem saiu antes da competência, mesmo que ainda conste na folha.
+        var path = $"{Runs}/{january}/previous-entries";
+        var preview = await Browser.JsonAsync(await browser.GetAsync(path));
+        Assert.Empty(preview.GetProperty("items").EnumerateArray());
+        var forced = await browser.PostAsync(path, new { items = new[] { new { employmentId = bia, sourceVersion = "1" } } });
+        Assert.Equal((HttpStatusCode.NotFound, "payroll.employment_not_in_run"),
+            (forced.StatusCode, Text(await Browser.JsonAsync(forced), "code")));
+    }
+
+    private static async Task TerminateAsync(Browser browser, Guid employee, string date)
+    {
+        var list = await Browser.JsonAsync(await browser.GetAsync("/employees?pageSize=100"));
+        var version = Text(list.GetProperty("items").EnumerateArray()
+            .Single(item => item.GetProperty("id").GetGuid() == employee), "version");
+        (await browser.PutAsync($"/employees/{employee}/termination", new { terminationDate = date, reason = "Fim", version }))
+            .EnsureSuccessStatusCode();
+    }
+
     private static Guid Id(JsonElement item) => item.GetProperty("employment").GetProperty("id").GetGuid();
 
     private static string? Text(JsonElement element, string name) => element.GetProperty(name).GetString();
