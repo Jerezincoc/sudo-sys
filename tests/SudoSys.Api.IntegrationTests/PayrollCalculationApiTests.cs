@@ -7,6 +7,8 @@ using Npgsql;
 using SudoSys.Identity.Application;
 using SudoSys.Identity.Domain;
 using SudoSys.Identity.Infrastructure;
+using SudoSys.Payroll.Application;
+using SudoSys.Payroll.Infrastructure;
 using SudoSys.SharedKernel;
 
 namespace SudoSys.Api.IntegrationTests;
@@ -228,6 +230,182 @@ public sealed class PayrollCalculationApiTests(PostgreSql database)
             HttpStatusCode.NotFound, "payroll.run.not_found");
         Assert.Equal(0L, await ScalarAsync(app, "SELECT count(*) FROM payroll.jobs"));
     }
+
+    [Fact]
+    public async Task MostraAMemoriaDoCalculoComEntradasTabelasEPassos()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        var sheet = await SheetAsync(app, ("Ana", "12345678909", "2025-03-10"));
+        await CalculateAsync(sheet);
+
+        var memory = await MemoryAsync(sheet, await CalculationIdAsync(app));
+
+        Assert.Equal(("current", false), (Text(memory, "status"), memory.GetProperty("checked").GetBoolean()));
+        Assert.Equal("Ana", Text(memory.GetProperty("employment"), "name"));
+        Assert.Equal(6000m, memory.GetProperty("inputs").GetProperty("salary").GetDecimal());
+        Assert.Equal(4973.39m, memory.GetProperty("totals").GetProperty("net").GetDecimal());
+        Assert.Equal(6000m, memory.GetProperty("bases").GetProperty("inss").GetDecimal());
+        Assert.Equal("AwayFromZero", Text(memory.GetProperty("rounding"), "mode"));
+        Assert.Equal(
+            ["salary", "inss", "irrf"],
+            memory.GetProperty("lines").EnumerateArray().Select(line => Text(line, "kind")));
+        var inss = memory.GetProperty("memory")[0];
+        Assert.Equal("inss", Text(inss, "tax"));
+        Assert.Equal(121.575m, inss.GetProperty("steps")[0].GetProperty("value").GetDecimal());
+        Assert.Equal("01/2026", Text(memory.GetProperty("tables")[0], "effectiveFrom"));
+    }
+
+    [Fact]
+    public async Task ConferenciaValeNoResultadoAtualECaiQuandoUmaEntradaMuda()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        var sheet = await SheetAsync(app, ("Ana", "12345678909", "2025-03-10"));
+        var employee = sheet.Employees[0];
+        await CalculateAsync(sheet);
+        var first = await CalculationIdAsync(app);
+        var check = $"/payroll/calculations/{first}/check";
+
+        Assert.Equal(HttpStatusCode.OK, (await sheet.Browser.PutAsync(check, new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await sheet.Browser.PutAsync(check, new { })).StatusCode);
+        await CalculateAsync(sheet);
+        var kept = await MemoryAsync(sheet, first);
+
+        Assert.True(kept.GetProperty("checked").GetBoolean());
+        Assert.Equal(1L, await ScalarAsync(app, "SELECT count(*) FROM payroll.checks"));
+
+        // Conferir não bloqueia a edição; a mudança derruba a conferência na leitura.
+        await SaveMovementAsync(sheet, employee, dependents: 1);
+        var stale = await MemoryAsync(sheet, first);
+        Assert.Equal(("outdated", false), (Text(stale, "status"), stale.GetProperty("checked").GetBoolean()));
+        await Refused(
+            await sheet.Browser.PutAsync(check, new { }), HttpStatusCode.Conflict, "payroll.calculation.outdated");
+
+        await CalculateAsync(sheet);
+        await Refused(
+            await sheet.Browser.PutAsync(check, new { }), HttpStatusCode.Conflict, "payroll.calculation.superseded");
+        Assert.Equal("superseded", Text(await MemoryAsync(sheet, first), "status"));
+
+        var second = await CalculationIdAsync(app);
+        var recheck = $"/payroll/calculations/{second}/check";
+        await sheet.Browser.PutAsync(recheck, new { });
+        Assert.Equal(HttpStatusCode.OK, (await sheet.Browser.DeleteAsync(recheck)).StatusCode);
+        Assert.False((await MemoryAsync(sheet, second)).GetProperty("checked").GetBoolean());
+        Assert.Equal(3L, await ScalarAsync(app, "SELECT count(*) FROM payroll.checks"));
+        await Assert.ThrowsAsync<PostgresException>(
+            () => PostgreSql.ExecuteAsync(app.ConnectionString, "DELETE FROM payroll.checks"));
+    }
+
+    [Theory]
+    [InlineData("salary")]
+    [InlineData("admission")]
+    [InlineData("table")]
+    [InlineData("engine")]
+    public async Task ConferenciaCaiComMudancaForaDoMovimento(string what)
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        var sheet = await SheetAsync(app, ("Ana", "12345678909", "2025-03-10"));
+        await CalculateAsync(sheet);
+        var id = await CalculationIdAsync(app);
+        await sheet.Browser.PutAsync($"/payroll/calculations/{id}/check", new { });
+
+        if (what is "salary" or "admission")
+        {
+            var history = await Browser.JsonAsync(
+                await sheet.Browser.GetAsync($"/employees/{sheet.Employees[0]}/salary-history"));
+            var changed = what == "salary"
+                ? await sheet.Browser.PostAsync($"/employees/{sheet.Employees[0]}/salary-changes", new
+                {
+                    effectiveFrom = "01/2026",
+                    baseSalary = 6500m,
+                    jobTitle = "Analista",
+                    version = Text(history, "version")
+                })
+                : await sheet.Browser.PutAsync($"/employees/{sheet.Employees[0]}", new
+                {
+                    name = "Ana",
+                    cpf = "12345678909",
+                    admissionDate = "2025-03-11",
+                    baseSalary = 6000m,
+                    jobTitle = "Analista",
+                    version = Text(history, "version")
+                });
+            changed.EnsureSuccessStatusCode();
+        }
+        else if (what == "table")
+        {
+            await PostgreSql.ExecuteAsync(app.ConnectionString, "UPDATE payroll.fgts_tables SET rate = 0.09");
+        }
+        else
+        {
+            // Como um resultado gravado por uma versão anterior do cálculo: a impressão digital não bate.
+            await PostgreSql.ExecuteAsync(app.ConnectionString, """
+                ALTER TABLE payroll.calculations DISABLE TRIGGER calculations_only_replacement;
+                UPDATE payroll.calculations SET engine_version = '0', fingerprint = repeat('0', 64);
+                ALTER TABLE payroll.calculations ENABLE TRIGGER calculations_only_replacement;
+                """);
+        }
+
+        var memory = await MemoryAsync(sheet, id);
+
+        Assert.Equal(("outdated", false), (Text(memory, "status"), memory.GetProperty("checked").GetBoolean()));
+    }
+
+    [Fact]
+    public async Task ConferenciaEMemoriaExigemPermissaoEAlcance()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        var sheet = await SheetAsync(app, ("Ana", "12345678909", "2025-03-10"));
+        await CalculateAsync(sheet);
+        var id = await CalculationIdAsync(app);
+        var elsewhere = await CompanyAsync(sheet.Browser, "11222333000181");
+        await AddUserAsync(app, "leitor", CompanyScope.All(),
+            PermissionCatalog.PayrollRunsView, PermissionCatalog.PayrollRunsCalculate);
+        await AddUserAsync(app, "outra", CompanyScope.Specific([CompanyId.From(elsewhere).Value]).Value,
+            PermissionCatalog.PayrollRunsView, PermissionCatalog.PayrollRunsCheck);
+        var reader = app.NewBrowser();
+        await reader.LoginAsync("leitor");
+        var outsider = app.NewBrowser();
+        await outsider.LoginAsync("outra");
+        var path = $"/payroll/calculations/{id}";
+
+        Assert.Equal(HttpStatusCode.OK, (await reader.GetAsync(path)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.PutAsync($"{path}/check", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.DeleteAsync($"{path}/check")).StatusCode);
+        await Refused(await outsider.GetAsync(path), HttpStatusCode.NotFound, "payroll.calculation.not_found");
+        await Refused(
+            await outsider.PutAsync($"{path}/check", new { }),
+            HttpStatusCode.NotFound, "payroll.calculation.not_found");
+        Assert.Equal(0L, await ScalarAsync(app, "SELECT count(*) FROM payroll.checks"));
+    }
+
+    [Fact]
+    public async Task OutroEscritorioNaoEnxergaOCalculo()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        var sheet = await SheetAsync(app, ("Ana", "12345678909", "2025-03-10"));
+        await CalculateAsync(sheet);
+        var id = await CalculationIdAsync(app);
+        var services = new ServiceCollection();
+        services.AddSingleton<ITenantContext>(new Tenant(OfficeId.New()));
+        services.AddPayroll(app.ConnectionString);
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var store = scope.ServiceProvider.GetRequiredService<ICalculationStore>();
+
+        Assert.Null(await store.FindAsync(id, default));
+        Assert.Empty(await store.CurrentAsync(sheet.Run, sheet.Employees, default));
+        await Assert.ThrowsAsync<PostgresException>(async () => await PostgreSql.ExecuteAsync(
+            app.ConnectionString, $"""
+            INSERT INTO payroll.checks (office_id, calculation_id, checked, author_id, at_utc)
+            VALUES (gen_random_uuid(), '{id}', true, gen_random_uuid(), now())
+            """));
+    }
+
+    private static async Task<JsonElement> MemoryAsync(Sheet sheet, Guid id) =>
+        await Browser.JsonAsync(await sheet.Browser.GetAsync($"/payroll/calculations/{id}"));
+
+    private static async Task<Guid> CalculationIdAsync(ApiApp app) => (Guid)(await ValueAsync(
+        app, "SELECT id FROM payroll.calculations WHERE replaced_at_utc IS NULL"))!;
 
     private sealed record Sheet(Browser Browser, Guid Company, Guid Run, IReadOnlyList<Guid> Employees);
 

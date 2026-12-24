@@ -5,6 +5,35 @@ namespace SudoSys.Payroll.Infrastructure;
 
 internal static class CalculationRowFactory
 {
+    public static CalculationData Data(CalculationRow row) => new(
+        row.Fingerprint,
+        row.Salary,
+        row.MonthSalaryInformed,
+        row.Dependents,
+        row.PaymentMonth,
+        row.AdmissionDate,
+        row.RoundingDecimals,
+        row.RoundingMode,
+        row.EngineVersion,
+        row.UsedSimplifiedDiscount,
+        new CalculationTotals(row.Earnings, row.Deductions, row.Inss, row.Irrf, row.Net, row.Fgts),
+        row.InssBase,
+        row.IrrfBase,
+        row.FgtsBase,
+        [
+            new("inss", row.InssTableFrom, row.InssTableSource),
+            new("irrf", row.IrrfTableFrom, row.IrrfTableSource),
+            new("fgts", row.FgtsTableFrom, row.FgtsTableSource)
+        ],
+        [
+            .. row.Lines.OrderBy(line => line.Position).Select(line => new CalculationLine(
+                line.Kind, line.Description, line.Amount, line.Inss, line.Irrf, line.Fgts))
+        ],
+        [
+            .. row.Steps.OrderBy(step => step.Position).Select(step => new CalculationStepData(
+                step.Tax, step.Kind, step.Base, step.Rate, step.Value, step.Quantity))
+        ]);
+
     public static CalculationRow From(
         OfficeId officeId, Guid runId, Guid employmentId, Guid jobId, CalculationData data, Guid userId,
         DateTimeOffset now)

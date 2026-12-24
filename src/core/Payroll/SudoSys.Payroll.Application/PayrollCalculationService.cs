@@ -7,6 +7,20 @@ namespace SudoSys.Payroll.Application;
 
 public sealed record CalculationSummary(Guid JobId, Guid RunId, string State, bool Replayed, JobCounts Counts);
 
+public enum CalculationStatus
+{
+    Current,
+
+    /// <summary>Alguma entrada, tabela ou a versão do cálculo mudou depois.</summary>
+    Outdated,
+
+    /// <summary>Há um resultado mais novo do mesmo vínculo na folha.</summary>
+    Superseded
+}
+
+/// <summary>Um resultado com a folha a que pertence.</summary>
+public sealed record FoundCalculation(RunView Run, CalculationDetail Calculation);
+
 /// <summary>
 /// Cálculo da folha executado na própria requisição. Não recebe token de cancelamento de propósito: quem
 /// fecha a tela não deixa a folha pela metade.
@@ -77,6 +91,75 @@ public sealed class PayrollCalculationService(
             await TryFailAsync(held, start.JobId);
             throw;
         }
+    }
+
+    /// <summary>Resultado de folha fora do alcance é como se não existisse.</summary>
+    public async Task<Result<FoundCalculation>> FindAsync(
+        RunScope scope, Guid id, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        var calculation = await store.FindAsync(id, cancellationToken);
+        var run = calculation is null ? null : await runs.FindRunAsync(calculation.RunId, cancellationToken);
+        return calculation is null || run is null || !scope.Allows(run.CompanyId)
+            ? Result.Failure<FoundCalculation>(CalculationErrors.NotFound)
+            : Result.Success(new FoundCalculation(PayrollRunService.View(run), calculation));
+    }
+
+    /// <param name="subject">O vínculo como está hoje no Cadastro.</param>
+    public async Task<CalculationStatus> StatusAsync(
+        FoundCalculation found, CalculationSubject subject, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(found);
+        ArgumentNullException.ThrowIfNull(subject);
+        var calculation = found.Calculation;
+        if (calculation.ReplacedAtUtc is not null)
+        {
+            return CalculationStatus.Superseded;
+        }
+
+        var run = await runs.FindRunAsync(calculation.RunId, cancellationToken)
+            ?? throw new InvalidOperationException("The payroll run no longer exists.");
+        if (subject.CompanyId != run.CompanyId || subject.AdmissionDate > run.LastDayOfCompetence)
+        {
+            return CalculationStatus.Outdated;
+        }
+
+        var contents = await PayrollRunService.ContentsAsync(runs, run, [subject.EmploymentId], cancellationToken);
+        var line = PayrollEvaluator.Evaluate(
+            run, subject, contents[subject.EmploymentId].Content,
+            await legalTables.LoadAsync(cancellationToken), RoundingPolicy.Provisional);
+        return line.Calculation?.Fingerprint == calculation.Data.Fingerprint
+            ? CalculationStatus.Current
+            : CalculationStatus.Outdated;
+    }
+
+    /// <summary>
+    /// Marca ou desmarca a conferência. Só o resultado atual pode ser marcado; desmarcar é sempre aceito.
+    /// Repetir a marca que já vale não grava nada.
+    /// </summary>
+    public async Task<Result> SetCheckAsync(
+        FoundCalculation found, CalculationSubject subject, bool check, Guid userId,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(found);
+        if (check)
+        {
+            var status = await StatusAsync(found, subject, cancellationToken);
+            if (status != CalculationStatus.Current)
+            {
+                return Result.Failure(status == CalculationStatus.Superseded
+                    ? CalculationErrors.Superseded
+                    : CalculationErrors.Outdated);
+            }
+        }
+
+        if ((found.Calculation.Check?.Checked ?? false) != check)
+        {
+            await store.AddCheckAsync(
+                found.Calculation.Id, new CheckMark(check, userId, time.GetUtcNow()), cancellationToken);
+        }
+
+        return Result.Success();
     }
 
     private async Task<JobCounts> RunAsync(

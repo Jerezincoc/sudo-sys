@@ -38,6 +38,38 @@ internal sealed class CalculationStore(
             new CalculationTotals(row.Earnings, row.Deductions, row.Inss, row.Irrf, row.Net, row.Fgts)));
     }
 
+    public async Task<CalculationDetail?> FindAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var row = await context.Set<CalculationRow>().AsNoTracking()
+            .Include(calculation => calculation.Lines).Include(calculation => calculation.Steps)
+            .AsSplitQuery()
+            .SingleOrDefaultAsync(calculation => calculation.Id == id, cancellationToken);
+        if (row is null)
+        {
+            return null;
+        }
+
+        var mark = await context.Set<CalculationCheckRow>().AsNoTracking()
+            .Where(check => check.CalculationId == id).OrderByDescending(check => check.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+        return new CalculationDetail(
+            row.Id, row.RunId, row.EmploymentId, CalculationRowFactory.Data(row), row.CreatedBy, row.CreatedAtUtc,
+            row.ReplacedAtUtc, mark is null ? null : new CheckMark(mark.Checked, mark.AuthorId, mark.AtUtc));
+    }
+
+    public async Task AddCheckAsync(Guid calculationId, CheckMark mark, CancellationToken cancellationToken)
+    {
+        context.Add(new CalculationCheckRow
+        {
+            OfficeId = context.RequiredOfficeId,
+            CalculationId = calculationId,
+            Checked = mark.Checked,
+            AuthorId = mark.AuthorId,
+            AtUtc = mark.AtUtc.ToUniversalTime()
+        });
+        await context.SaveChangesAsync(cancellationToken);
+    }
+
     private sealed class CalculationLock(
         PayrollDbContext context, DbContextOptions<PayrollDbContext> options, ITenantContext tenant,
         IDbContextTransaction transaction, Guid runId) : ICalculationLock

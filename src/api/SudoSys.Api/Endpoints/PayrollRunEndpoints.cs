@@ -254,9 +254,19 @@ public static class PayrollRunEndpoints
         }
     }
 
-    private static CalculationSubject Subject(EmployeeView employee) => new(
+    internal static CalculationSubject Subject(EmployeeView employee) => new(
         employee.Id, CompanyId.From(employee.CompanyId).Value, employee.AdmissionDate, new Money(employee.BaseSalary),
         employee.Cpf);
+
+    internal static object Totals(CalculationTotals totals) => new
+    {
+        earnings = totals.Earnings.Amount,
+        deductions = totals.Deductions.Amount,
+        inss = totals.Inss.Amount,
+        irrf = totals.Irrf.Amount,
+        net = totals.Net.Amount,
+        fgts = totals.Fgts.Amount
+    };
 
     private static RunScope Scope(HttpContext http) => new(http.CompanyAccess().Only);
 

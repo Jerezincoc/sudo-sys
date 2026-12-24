@@ -203,7 +203,7 @@ public sealed class PayrollRunService(IRunStore store, TimeProvider time)
                 : []);
     }
 
-    private static RunView View(PayrollRun run) => new(
+    internal static RunView View(PayrollRun run) => new(
         run.Id,
         run.CompanyId.Value,
         run.Competence.ToString(),

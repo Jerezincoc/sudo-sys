@@ -5,6 +5,14 @@ namespace SudoSys.Payroll.Application;
 /// <summary>O resultado vigente de um vínculo, no que a folha precisa para mostrá-lo.</summary>
 public sealed record StoredCalculation(Guid Id, Guid EmploymentId, string Fingerprint, CalculationTotals Totals);
 
+/// <summary>A última marca de conferência de um resultado.</summary>
+public sealed record CheckMark(bool Checked, Guid AuthorId, DateTimeOffset AtUtc);
+
+/// <summary>Um resultado como foi gravado, vigente ou já substituído.</summary>
+public sealed record CalculationDetail(
+    Guid Id, Guid RunId, Guid EmploymentId, CalculationData Data, Guid CreatedBy, DateTimeOffset CreatedAtUtc,
+    DateTimeOffset? ReplacedAtUtc, CheckMark? Check);
+
 public sealed record JobRequest(string IdempotencyKey, string SelectionHash, Guid UserId, DateTimeOffset Now);
 
 public sealed record JobCounts(int Calculated, int Unchanged, int Blocked, int OffPayroll);
@@ -50,4 +58,9 @@ public interface ICalculationStore
 
     Task<IReadOnlyDictionary<Guid, StoredCalculation>> CurrentAsync(
         Guid runId, IReadOnlyCollection<Guid> employmentIds, CancellationToken cancellationToken);
+
+    Task<CalculationDetail?> FindAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>Acrescenta a marca; nada é alterado.</summary>
+    Task AddCheckAsync(Guid calculationId, CheckMark mark, CancellationToken cancellationToken);
 }

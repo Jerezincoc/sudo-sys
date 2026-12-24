@@ -170,6 +170,8 @@ internal sealed class Browser(HttpClient client)
 
     public Task<HttpResponseMessage> PutAsync(string path, object body) => SendAsync(HttpMethod.Put, path, body);
 
+    public Task<HttpResponseMessage> DeleteAsync(string path) => SendAsync(HttpMethod.Delete, path, null);
+
     public Task<HttpResponseMessage> GetAsync(string path) => SendAsync(HttpMethod.Get, path, null);
 
     public static async Task<JsonElement> JsonAsync(HttpResponseMessage response) =>
