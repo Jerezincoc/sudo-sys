@@ -10,9 +10,11 @@ export function Window({
   title,
   dirty,
   onClose,
+  wide,
   children,
 }: {
   title: string;
+  wide?: boolean;
   dirty: boolean;
   onClose: () => void;
   children: (requestClose: () => void) => ReactNode;
@@ -40,7 +42,7 @@ export function Window({
   return (
     <dialog
       ref={ref}
-      className="window"
+      className={wide ? 'window wide' : 'window'}
       aria-labelledby={titleId}
       onKeyDown={(event) => {
         // Tratado no keydown: no evento `cancel` o navegador fecha no segundo Esc mesmo se impedido.

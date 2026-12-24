@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type FocusEvent, type Ref } from 'react';
 import { Icon, type IconName } from './Icon';
 
 /** Espera para abrir e permanência depois que o ponteiro sai. */
@@ -17,9 +17,9 @@ type Props = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'aria-label'> & {
   side?: 'below' | 'right';
 };
 
-/** Botão só com símbolo. O nome aparece ao passar o mouse ou focar pelo teclado (WCAG 1.4.13). */
-export function IconButton({ label, icon, shortcut, side = 'below', className, onClick, ...button }: Props) {
-  const ref = useRef<HTMLButtonElement>(null);
+/** Dica com o nome de um símbolo, ao passar o mouse ou focar pelo teclado (WCAG 1.4.13). */
+function useTip(label: string, side: 'below' | 'right', shortcut?: string) {
+  const ref = useRef<HTMLElement>(null);
   const timer = useRef<number | undefined>(undefined);
   const [position, setPosition] = useState<CSSProperties | null>(null);
 
@@ -73,20 +73,40 @@ export function IconButton({ label, icon, shortcut, side = 'below', className, o
     };
   }, [position, close]);
 
+  return {
+    ref,
+    close,
+    anchor: { onMouseEnter: () => open(OPEN_DELAY), onMouseLeave: leave },
+    target: {
+      onFocus: (event: FocusEvent<HTMLElement>) => {
+        if (event.currentTarget.matches(':focus-visible')) {
+          open(0);
+        }
+      },
+      onBlur: close,
+    },
+    tip: position && (
+      <span className="tip" style={position} aria-hidden="true">
+        {label}
+        {shortcut && <kbd>{shortcut}</kbd>}
+      </span>
+    ),
+  };
+}
+
+/** Botão só com símbolo; o nome é a dica. */
+export function IconButton({ label, icon, shortcut, side = 'below', className, onClick, ...button }: Props) {
+  const { ref, close, anchor, target, tip } = useTip(label, side, shortcut);
+
   return (
-    <span className="tip-anchor" onMouseEnter={() => open(OPEN_DELAY)} onMouseLeave={leave}>
+    <span className="tip-anchor" {...anchor}>
       <button
         type="button"
         {...button}
-        ref={ref}
+        {...target}
+        ref={ref as Ref<HTMLButtonElement>}
         className={className ? `icon-button ${className}` : 'icon-button'}
         aria-label={label}
-        onFocus={(event) => {
-          if (event.currentTarget.matches(':focus-visible')) {
-            open(0);
-          }
-        }}
-        onBlur={close}
         onClick={(event) => {
           close();
           onClick?.(event);
@@ -94,12 +114,21 @@ export function IconButton({ label, icon, shortcut, side = 'below', className, o
       >
         <Icon name={icon} />
       </button>
-      {position && (
-        <span className="tip" style={position} aria-hidden="true">
-          {label}
-          {shortcut && <kbd>{shortcut}</kbd>}
-        </span>
-      )}
+      {tip}
+    </span>
+  );
+}
+
+/** Símbolo de estado ou alerta, sem ação, com o mesmo tratamento de nome. */
+export function Signal({ label, icon, className, tabIndex }: { label: string; icon: IconName; className?: string; tabIndex?: number }) {
+  const { ref, anchor, target, tip } = useTip(label, 'below');
+
+  return (
+    <span className="tip-anchor" {...anchor}>
+      <span {...target} ref={ref} className={className ? `signal ${className}` : 'signal'} role="img" aria-label={label} tabIndex={tabIndex}>
+        <Icon name={icon} />
+      </span>
+      {tip}
     </span>
   );
 }
