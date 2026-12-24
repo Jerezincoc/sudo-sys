@@ -1,13 +1,13 @@
-import type { PayslipPreview } from '../api/types';
 import { t } from '../i18n/pt-BR';
 import { formatCnpj, formatCpf, formatDate, formatMoney } from '../lib/format';
+import type { PayslipView } from '../lib/holerite';
 import { formatRate } from '../lib/payslip';
 import { MemorySteps } from './MemorySteps';
 
 const p = t.payslip;
 
 /** Demonstrativo e memória de cálculo (OD-020). Só apresenta o que a API calculou. */
-export function PayslipDocument({ payslip }: { payslip: PayslipPreview }) {
+export function PayslipDocument({ payslip }: { payslip: PayslipView }) {
   const identification: [string, string][] = [
     [p.company, payslip.company.legalName],
     [p.cnpj, formatCnpj(payslip.company.cnpj)],
@@ -18,17 +18,23 @@ export function PayslipDocument({ payslip }: { payslip: PayslipPreview }) {
     [p.competence, payslip.competence],
     [p.paymentMonth, payslip.paymentMonth],
     [p.dependents, String(payslip.dependents)],
+    ...payslip.details,
   ];
 
   return (
-    <article className="payslip">
+    <article className={payslip.blocked ? 'payslip stale' : 'payslip'}>
+      {payslip.blocked && (
+        <p className="alert">
+          {t.holerite.doNotPrint} · {payslip.blocked}
+        </p>
+      )}
       {/* Tabela só de moldura: o navegador repete o thead em cada página impressa. */}
       <table className="page-frame" role="presentation">
         <thead className="page-header">
           <tr>
             <td>
               {[
-                p.simulation,
+                payslip.mark,
                 payslip.company.legalName,
                 payslip.employee.name,
                 `${t.employees.cpf} ${formatCpf(payslip.employee.cpf)}`,
@@ -40,14 +46,11 @@ export function PayslipDocument({ payslip }: { payslip: PayslipPreview }) {
         <tbody>
           <tr>
             <td>
-              <h2>{p.document}</h2>
+              <h2>{payslip.title}</h2>
               {payslip.warnings.length > 0 && (
                 <ul className="payslip-warnings">
                   {payslip.warnings.map((warning) => (
-                    <li key={`${warning.code}-${warning.tax}`}>
-                      {p.warnings[warning.code]?.(warning.tax ? p.taxes[warning.tax] : '', warning.tableEffectiveFrom ?? '') ??
-                        warning.code}
-                    </li>
+                    <li key={warning}>{warning}</li>
                   ))}
                 </ul>
               )}
@@ -72,9 +75,9 @@ export function PayslipDocument({ payslip }: { payslip: PayslipPreview }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {payslip.lines.map((line) => (
-                    <tr key={line.code}>
-                      <td>{p.lines[line.code]}</td>
+                  {payslip.lines.map((line, index) => (
+                    <tr key={index}>
+                      <td>{line.label}</td>
                       <td className="number">{line.type === 'earning' && formatMoney(line.amount)}</td>
                       <td className="number">{line.type === 'deduction' && formatMoney(line.amount)}</td>
                     </tr>
@@ -101,8 +104,12 @@ export function PayslipDocument({ payslip }: { payslip: PayslipPreview }) {
                 </tfoot>
               </table>
 
-              <h3>{p.memory}</h3>
-              <MemorySteps memory={payslip.memory} />
+              {payslip.memory && (
+                <>
+                  <h3>{p.memory}</h3>
+                  <MemorySteps memory={payslip.memory} />
+                </>
+              )}
 
               <h3>{p.tables}</h3>
               <ul>

@@ -207,6 +207,12 @@ select { font: inherit; color: inherit; background: var(--surface); border: 1px 
 .identification dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .payslip tfoot th { white-space: normal; }
 .payslip tfoot .net > * { font-size: 1.0625rem; font-weight: 700; color: var(--ink); border-top: 3px double var(--action); border-bottom: 3px double var(--action); }
+.payroll-print .payslip { max-width: 56rem; border-top: 2px solid var(--chrome); margin-top: 1rem; }
+.payroll-print .check { display: inline-flex; align-items: center; gap: 0.4rem; margin-bottom: var(--space); }
+.payroll-summary h2 { display: none; }
+.payroll-summary th small { font-weight: 400; color: var(--ink-muted); display: block; }
+.payroll-summary th, .payroll-summary td { padding-inline: 0.4rem; }
+.payroll-summary tfoot th, .payroll-summary tfoot td { border-top: 2px solid var(--chrome); font-weight: 700; color: var(--ink); }
 .memory { margin-bottom: 0.75rem; }
 .memory caption { text-align: left; font-weight: 600; padding-bottom: 0.2rem; }
 .memory th:not(:first-child) { width: 8rem; }
@@ -228,6 +234,13 @@ select { font: inherit; color: inherit; background: var(--surface); border: 1px 
   .page-frame > .page-header > tr > td { border-bottom: 1px solid #000; padding: 0 0 0.25rem; font-weight: 600; }
   tfoot { display: table-row-group; }
   h3, caption { break-after: avoid; }
+  /* Folha: um holerite por página; o desatualizado nunca vai para o papel, nem pelo Ctrl+P. */
+  .screen-only, .payroll-print .toolbar, .payroll-print > [role='alert'], .payslip.stale { display: none !important; }
+  .payroll-print .payslip { border: 0; margin: 0; max-width: none; }
+  .payroll-print .payslip:not(.stale) ~ .payslip:not(.stale) { break-before: page; }
+  .payroll-summary { font-size: 0.7rem; }
+  .payroll-summary h2 { display: block; }
+  .payroll-summary thead { display: table-header-group; }
 }
 
 @media (max-width: 40rem) {

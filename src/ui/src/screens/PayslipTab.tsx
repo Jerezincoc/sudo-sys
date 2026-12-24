@@ -5,6 +5,7 @@ import { ErrorText, Field } from '../components/Field';
 import { IconButton } from '../components/IconButton';
 import { useSubmit } from '../components/useSubmit';
 import { t } from '../i18n/pt-BR';
+import { previewView } from '../lib/holerite';
 import { latestOnly } from '../lib/latest';
 import { isMonth, parseDependents } from '../lib/payslip';
 import { PayslipDocument } from './PayslipDocument';
@@ -78,7 +79,7 @@ export function PayslipTab({ session, employee, stamp }: { session: Session; emp
         </button>
       </form>
       <ErrorText message={error} />
-      {payslip && <PayslipDocument payslip={payslip} />}
+      {payslip && <PayslipDocument payslip={previewView(payslip)} />}
     </div>
   );
 }

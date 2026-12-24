@@ -156,6 +156,44 @@ export interface Calculation {
   tables: { tax: Tax; effectiveFrom: string; source: string }[];
 }
 
+export interface RunPayslip {
+  calculationId: string;
+  calculatedAt: string;
+  paymentMonth: string;
+  salary: number;
+  monthSalaryInformed: boolean;
+  dependents: number;
+  admissionDate: string;
+  totals: Totals;
+  bases: Calculation['bases'];
+  fgtsRate: number;
+  lines: Calculation['lines'];
+  memory: Calculation['memory'];
+  tables: (Calculation['tables'][number] & { officiallyVerified: boolean })[];
+}
+
+export interface RunPayslipItem {
+  employment: { id: string; name: string; cpf: string; jobTitle: string; admissionDate: string };
+  situation: Situation;
+  offPayroll: boolean;
+  checked: boolean;
+  warnings: Coded[];
+  impediments: Coded[];
+  /** O resultado gravado; nulo para impedido, não calculado ou fora da folha. */
+  payslip: RunPayslip | null;
+}
+
+export interface RunPayslips {
+  runId: string;
+  competence: string;
+  paymentMonth: string;
+  warnings: Coded[];
+  company: { legalName: string; cnpj: string };
+  /** Só das linhas atuais, que são as que podem ser impressas. */
+  totals: Totals;
+  items: RunPayslipItem[];
+}
+
 export interface SalaryHistory {
   version: string;
   items: {
