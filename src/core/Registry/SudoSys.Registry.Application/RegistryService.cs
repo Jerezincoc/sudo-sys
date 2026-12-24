@@ -181,43 +181,133 @@ public sealed class RegistryService(IRegistryStore store, TimeProvider time)
             return Result.Failure<EmployeeView>(cpf.Error);
         }
 
-        var person = await store.FindPersonByCpfAsync(cpf.Value, cancellationToken);
-        var isNew = person is null;
+        var existing = await store.FindPersonByCpfAsync(cpf.Value, cancellationToken);
+        var hired = await HireAsync(access, Author(userId), company, cpf.Value, existing, data, cancellationToken);
+        if (hired.IsFailure)
+        {
+            return Result.Failure<EmployeeView>(hired.Error);
+        }
+
+        var (person, employment) = hired.Value;
+        Enroll(person, employment, existing is null, Author(userId));
+        return await RevealCpfAsync(
+            access, cpf.Value, await SaveAsync(() => View(employment, person), cancellationToken),
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Vários empregados novos numa empresa, pelas regras e trilha do cadastro. Só cria: CPF que já tem
+    /// vínculo na empresa é recusado, porque atualizar por importação não está decidido. Grava tudo numa
+    /// transação, e só com <paramref name="commit"/> e nenhuma linha recusada.
+    /// </summary>
+    public async Task<Result<EmployeeImport>> ImportEmployeesAsync(
+        CompanyAccess access, Guid userId, Guid companyId, IReadOnlyList<ImportedEmployee> rows, bool commit,
+        CancellationToken cancellationToken)
+    {
+        var company = await FindCompanyAsync(access, companyId, cancellationToken);
+        if (company is null)
+        {
+            return Result.Failure<EmployeeImport>(RegistryErrors.CompanyNotFound);
+        }
+
+        var parsed = rows.Select(row => (row.Line, row.Data, Cpf: Cpf.Create(row.Data.Cpf))).ToList();
+        var people = (await store.ListPeopleByCpfAsync(
+                [.. parsed.Where(row => row.Cpf.IsSuccess).Select(row => row.Cpf.Value).Distinct()],
+                cancellationToken))
+            .ToDictionary(person => person.Cpf);
+        var employed = await store.ListEmployedAtAsync(
+            company.Id, [.. people.Values.Select(person => person.Id)], cancellationToken);
+
+        var author = Author(userId);
+        var errors = new List<(int Line, Error Error)>();
+        var hired = new List<(Person Person, Employment Employment, bool IsNew)>();
+        var seen = new HashSet<Cpf>();
+        foreach (var (line, data, cpf) in parsed)
+        {
+            if (cpf.IsFailure)
+            {
+                errors.Add((line, cpf.Error));
+                continue;
+            }
+
+            if (!seen.Add(cpf.Value))
+            {
+                errors.Add((line, RegistryErrors.RepeatedCpf));
+                continue;
+            }
+
+            var existing = people.GetValueOrDefault(cpf.Value);
+            if (existing is not null && employed.Contains(existing.Id))
+            {
+                errors.Add((line, RegistryErrors.AlreadyEmployed));
+                continue;
+            }
+
+            var result = await HireAsync(access, author, company, cpf.Value, existing, data, cancellationToken);
+            if (result.IsFailure)
+            {
+                errors.Add((line, result.Error));
+                continue;
+            }
+
+            hired.Add((result.Value.Person, result.Value.Employment, existing is null));
+        }
+
+        if (!commit || errors.Count > 0)
+        {
+            return Result.Success(new EmployeeImport(errors, 0));
+        }
+
+        foreach (var (person, employment, isNew) in hired)
+        {
+            Enroll(person, employment, isNew, author);
+        }
+
+        // Qualquer recusa do banco aqui é corrida com outra gravação; o motivo não é revelado.
+        return await store.SaveAsync(cancellationToken) == SaveOutcome.Saved
+            ? Result.Success(new EmployeeImport(errors, hired.Count))
+            : Result.Failure<EmployeeImport>(RegistryErrors.ImportConflict);
+    }
+
+    // As regras de admissão, comuns ao cadastro e à importação; não grava nada.
+    private async Task<Result<(Person Person, Employment Employment)>> HireAsync(
+        CompanyAccess access, Authorship author, Company company, Cpf cpf, Person? person, EmployeeData data,
+        CancellationToken cancellationToken)
+    {
         if (person is null)
         {
-            var created = Person.Create(store.OfficeId, data.Name, cpf.Value);
+            var created = Person.Create(store.OfficeId, data.Name, cpf);
             if (created.IsFailure)
             {
-                return Result.Failure<EmployeeView>(created.Error);
+                return Result.Failure<(Person, Employment)>(created.Error);
             }
 
             person = created.Value;
         }
         else if (!person.IsNamed(data.Name))
         {
-            return Result.Failure<EmployeeView>(await IsVisibleAsync(access, person, cancellationToken)
+            return Result.Failure<(Person, Employment)>(await IsVisibleAsync(access, person, cancellationToken)
                 ? RegistryErrors.NameMismatch
                 : RegistryErrors.Refused);
         }
 
         var employment = Employment.Create(
-            company, person, data.AdmissionDate, new Money(data.BaseSalary), data.JobTitle, Author(userId));
-        if (employment.IsFailure)
-        {
-            return Result.Failure<EmployeeView>(employment.Error);
-        }
+            company, person, data.AdmissionDate, new Money(data.BaseSalary), data.JobTitle, author);
+        return employment.IsFailure
+            ? Result.Failure<(Person, Employment)>(employment.Error)
+            : Result.Success((person, employment.Value));
+    }
 
+    private void Enroll(Person person, Employment employment, bool isNew, Authorship author)
+    {
         if (isNew)
         {
             store.Add(person);
-            Track(null, person.Snapshot(), Author(userId));
+            Track(null, person.Snapshot(), author);
         }
 
-        store.Add(employment.Value);
-        Track(null, employment.Value.Snapshot(), Author(userId));
-        return await RevealCpfAsync(
-            access, cpf.Value, await SaveAsync(() => View(employment.Value, person), cancellationToken),
-            cancellationToken);
+        store.Add(employment);
+        Track(null, employment.Snapshot(), author);
     }
 
     /// <summary>A empresa do vínculo não muda: transferência não mistura históricos (OD-016).</summary>
