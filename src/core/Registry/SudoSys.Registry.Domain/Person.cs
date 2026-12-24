@@ -35,6 +35,9 @@ public sealed class Person
             : Result.Success(new Person { Id = PersonId.New(), OfficeId = officeId, Name = normalized.Value, Cpf = cpf });
     }
 
+    public RecordSnapshot Snapshot() => new(
+        OfficeId, RecordType.Person, Id.Value, null, [("name", Name), ("cpf", Cpf.Value)]);
+
     public Result Change(string? name, Cpf cpf)
     {
         ArgumentNullException.ThrowIfNull(cpf);

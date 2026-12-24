@@ -47,7 +47,7 @@ Para hospedar em rede (servidor próprio) é preciso configurar HTTPS, `urls` e 
 
 1. **Permissões do Cadastro estão no catálogo da Identidade.** O desejado é cada módulo declarar as suas em `Contracts` e a API juntar; o catálogo estático, usado pelo `Role`, precisa mudar antes.
 2. ~~Salário e cargo não têm vigência.~~ Resolvido em [PROP-006](PROP-006-historico-salarial.md).
-3. **Sem trilha de quem criou, editou ou consultou dados pessoais** (OD-015). A trilha atual é só de acesso.
+3. Criação e edição têm trilha ([PROP-009](PROP-009-trilha-de-alteracoes.md)). **Sem trilha de quem consultou dados pessoais** (OD-015).
 4. Sem exclusão, endereço e demais dados cadastrais. O desligamento está na seção 7.
 5. Sem gestão de usuários e perfis pela API.
 6. Os limites conhecidos da PROP-003 §2 continuam (inclusive: quem conhece o nome de usuário pode bloquear a conta, agora com o limite por origem).
@@ -72,7 +72,7 @@ Escolhas técnicas, revisáveis; aplica [PD-003](../PRODUCT_DECISIONS.md) (encer
 
 - `registry.employments` tem `termination_date` (último dia do vínculo) e `termination_reason` (até 500 caracteres, uma linha), os dois juntos ou nenhum. A data não pode ser anterior à admissão, e a admissão não pode ser corrigida para depois dela. Data futura é aceita.
 - `PUT /employees/{id}/termination` `{ terminationDate, reason, version }`, permissão `registry.employees.edit`, responde o empregado. Data nula remove. O empregado traz `terminationDate` e `terminationReason`.
-- Cada registro, correção ou remoção grava antes e depois, autor e instante UTC em `registry.termination_changes`, que o banco só deixa receber inserção. Não há consulta dessa trilha pela API.
+- Cada registro, correção ou remoção grava antes e depois, autor e instante UTC em `registry.termination_changes`, que o banco só deixa receber inserção. A consulta está na [PROP-009](PROP-009-trilha-de-alteracoes.md).
 - Códigos: `employment.termination_before_admission`, `employment.termination_reason.invalid` (400), `employment.admission_after_termination` (409).
 - Na tela: ação "Desligar" no cadastro (tecla D), indicação na lista e na ficha, correção e remoção com confirmação.
 - A migration `Termination` só acrescenta; a volta perde os desligamentos e a trilha deles (OD-006).

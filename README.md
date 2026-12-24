@@ -33,6 +33,7 @@ O projeto está no começo: **ainda não é utilizável no dia a dia**.
 - **Pronto:** primeiro acesso (um escritório e o usuário MASTER), login com usuário e senha, sessão com refresh, troca e recuperação de senha, cadastro mínimo de empresas e empregados, na tela e pela API, com PostgreSQL ([PROP-005](docs/proposals/PROP-005-backend-fase2.md)).
 - **Simulação de holerite:** um salário mensal (INSS, IRRF e FGTS) a partir do cadastro, com memória de cálculo e impressão. Nada é gravado, e as tabelas ainda **não foram conferidas no texto oficial**: não serve para pagar ninguém ([PROP-004](docs/proposals/PROP-004-calculo-mensal.md)).
 - **Folha mensal:** abrir a folha por empresa e competência, lançar o movimento, calcular, ver a memória, conferir linha a linha e imprimir holerites e resumo, na tela e pela API; ainda sem fechamento, com tabelas e arredondamento não validados ([PROP-007](docs/proposals/PROP-007-folha-mensal.md)).
+- **Trilha de alterações:** quem mudou o quê (antes e depois, hora UTC) em empresa, pessoa, vínculo, salário, desligamento e movimento, só pela API ([PROP-009](docs/proposals/PROP-009-trilha-de-alteracoes.md)).
 - **Ainda não existe:** shell desktop, folha utilizável, gestão de usuários, férias, 13º, rescisão e as demais rotinas.
 - **Testes:** domínio, integração com PostgreSQL, API e arquitetura, executados no GitHub Actions.
 

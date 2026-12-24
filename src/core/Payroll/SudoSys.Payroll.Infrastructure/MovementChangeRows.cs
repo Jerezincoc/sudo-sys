@@ -1,3 +1,4 @@
+using SudoSys.Payroll.Application;
 using SudoSys.Payroll.Domain.Runs;
 using SudoSys.SharedKernel;
 
@@ -67,6 +68,27 @@ internal sealed class MovementChangeRow
             .. Rows(change.OfficeId, change.After.Entries, before: false)
         ]
     };
+
+    public MovementChangeView View(
+        PayrollRun run, ILookup<(Guid ChangeId, bool Before), MovementChangeEntryRow> entries)
+    {
+        IReadOnlyList<EntryContent> Side(bool before) =>
+        [
+            .. entries[(Id, before)].Select(entry => new EntryContent(
+                entry.Description, entry.Type, entry.Amount, entry.Inss, entry.Irrf, entry.Fgts))
+        ];
+
+        return new MovementChangeView(
+            Id, RunId, run.CompanyId.Value, run.Competence.ToString(), EmploymentId, AuthorId, ChangedAtUtc,
+            BeforeDependents is { } dependents
+                ? new MovementSnapshot(
+                    dependents, BeforeMonthSalary, BeforeMonthSalaryReason, BeforeOffPayroll == true,
+                    BeforeOffPayrollReason, Side(true))
+                : null,
+            new MovementSnapshot(
+                AfterDependents, AfterMonthSalary, AfterMonthSalaryReason, AfterOffPayroll, AfterOffPayrollReason,
+                Side(false)));
+    }
 
     private static IEnumerable<MovementChangeEntryRow> Rows(
         OfficeId officeId, IReadOnlyList<EntryContent> entries, bool before) =>

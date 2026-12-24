@@ -171,3 +171,58 @@ internal sealed class TerminationChangeConfiguration : IEntityTypeConfiguration<
         builder.Property(change => change.ChangedAt).HasColumnName("changed_at");
     }
 }
+
+internal sealed class FieldChangeConfiguration : IEntityTypeConfiguration<FieldChange>
+{
+    public void Configure(EntityTypeBuilder<FieldChange> builder)
+    {
+        // Sem FK: a linha aponta para empresa, pessoa ou vínculo.
+        builder.ToTable("record_changes", table =>
+        {
+            table.HasCheckConstraint("ck_record_changes_record_type",
+                "record_type IN ('company', 'person', 'employment')");
+            table.HasCheckConstraint("ck_record_changes_operation",
+                "operation IN ('created', 'updated') AND (operation = 'created') = (value_before IS NULL)");
+        });
+        builder.HasKey(change => change.Id);
+        builder.Property(change => change.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(change => change.OfficeId).HasColumnName("office_id");
+        builder.Property(change => change.RecordType).HasColumnName("record_type").HasMaxLength(20)
+            .HasConversion(type => Name(type), value => Enum.Parse<RecordType>(value, true));
+        builder.Property(change => change.RecordId).HasColumnName("record_id");
+        builder.Property(change => change.CompanyId).HasColumnName("company_id");
+        builder.Property(change => change.Operation).HasColumnName("operation").HasMaxLength(20)
+            .HasConversion(operation => Name(operation), value => Enum.Parse<ChangeOperation>(value, true));
+        builder.Property(change => change.Field).HasColumnName("field").HasMaxLength(40).IsRequired();
+        builder.Property(change => change.Before).HasColumnName("value_before").HasMaxLength(500);
+        builder.Property(change => change.After).HasColumnName("value_after").HasMaxLength(500);
+        builder.Property(change => change.ChangedBy).HasColumnName("changed_by");
+        builder.Property(change => change.ChangedAt).HasColumnName("changed_at");
+        builder.HasIndex(change => new { change.OfficeId, change.RecordType, change.RecordId });
+        builder.HasIndex(change => new { change.OfficeId, change.CompanyId });
+    }
+
+    private static string Name<T>(T value)
+        where T : struct, Enum => value.ToString().ToLowerInvariant();
+}
+
+internal sealed class HistoryRowConfiguration : IEntityTypeConfiguration<HistoryRow>
+{
+    public void Configure(EntityTypeBuilder<HistoryRow> builder)
+    {
+        builder.HasNoKey().ToView("history_entries");
+        builder.Property(row => row.Id).HasColumnName("id");
+        builder.Property(row => row.OfficeId).HasColumnName("office_id");
+        builder.Property(row => row.Source).HasColumnName("source");
+        builder.Property(row => row.RecordType).HasColumnName("record_type");
+        builder.Property(row => row.RecordId).HasColumnName("record_id");
+        builder.Property(row => row.CompanyId).HasColumnName("company_id");
+        builder.Property(row => row.EmploymentId).HasColumnName("employment_id");
+        builder.Property(row => row.Operation).HasColumnName("operation");
+        builder.Property(row => row.Field).HasColumnName("field");
+        builder.Property(row => row.ValueBefore).HasColumnName("value_before");
+        builder.Property(row => row.ValueAfter).HasColumnName("value_after");
+        builder.Property(row => row.ChangedBy).HasColumnName("changed_by");
+        builder.Property(row => row.ChangedAt).HasColumnName("changed_at");
+    }
+}

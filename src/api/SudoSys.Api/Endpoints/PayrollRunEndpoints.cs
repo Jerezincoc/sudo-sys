@@ -86,6 +86,31 @@ public static class PayrollRunEndpoints
 {
     public static void MapPayrollRuns(this IEndpointRouteBuilder routes)
     {
+        routes.MapGet("/companies/{id:guid}/movement-history", async (
+                Guid id, RegistryService registry, PayrollRunService payroll, HttpContext http,
+                CancellationToken cancellationToken, int page = 1, int pageSize = 50) =>
+            {
+                var company = await registry.GetCompanyAsync(http.CompanyAccess(), id, cancellationToken);
+                return company.IsFailure
+                    ? Problems.Result(StatusCodes.Status404NotFound, company.Error)
+                    : Changes(await payroll.HistoryAsync(
+                        Scope(http), CompanyId.From(id).Value, null, page, pageSize, cancellationToken));
+            })
+            .RequirePermission(PermissionCatalog.PayrollHistoryView)
+            .RequirePermission(PermissionCatalog.PayrollRunsView);
+
+        routes.MapGet("/employees/{id:guid}/movement-history", async (
+                Guid id, RegistryService registry, PayrollRunService payroll, HttpContext http,
+                CancellationToken cancellationToken, int page = 1, int pageSize = 50) =>
+            {
+                var employee = await registry.FindEmployeeAsync(http.CompanyAccess(), id, cancellationToken);
+                return employee.IsFailure
+                    ? Problems.Result(StatusCodes.Status404NotFound, employee.Error)
+                    : Changes(await payroll.HistoryAsync(Scope(http), null, id, page, pageSize, cancellationToken));
+            })
+            .RequirePermission(PermissionCatalog.PayrollHistoryView)
+            .RequirePermission(PermissionCatalog.PayrollRunsView);
+
         var runs = routes.MapGroup("/payroll/runs");
 
         runs.MapPost("", async (
@@ -303,7 +328,7 @@ public static class PayrollRunEndpoints
                             people[item.EmploymentId].Name,
                             people[item.EmploymentId].Cpf
                         },
-                        entries = item.Entries.Select(Entry),
+                        entries = Entries(item.Entries),
                         item.SourceVersion,
                         skip = item.Skip is { } reason ? SkipName(reason) : null
                     })
@@ -438,6 +463,54 @@ public static class PayrollRunEndpoints
     private static EmploymentFacts Facts(EmployeeView employee) =>
         new(employee.Id, CompanyId.From(employee.CompanyId).Value, employee.AdmissionDate, employee.TerminationDate);
 
+    private static IResult Changes(Result<MovementChangePage> result)
+    {
+        if (result.IsFailure)
+        {
+            return Failure(result.Error);
+        }
+
+        var history = result.Value;
+        return Results.Ok(new
+        {
+            items = history.Items.Select(change => new
+            {
+                change.Id,
+                change.RunId,
+                change.CompanyId,
+                change.Competence,
+                change.EmploymentId,
+                change.ChangedBy,
+                change.ChangedAt,
+                before = change.Before is null ? null : Snapshot(change.Before),
+                after = Snapshot(change.After)
+            }),
+            total = history.Total,
+            page = history.Page,
+            pageSize = history.PageSize
+        });
+    }
+
+    private static object Snapshot(MovementSnapshot movement) => new
+    {
+        movement.Dependents,
+        monthSalary = movement.MonthSalary?.Amount,
+        movement.MonthSalaryReason,
+        movement.OffPayroll,
+        movement.OffPayrollReason,
+        entries = Entries(movement.Entries)
+    };
+
+    private static IEnumerable<object> Entries(IReadOnlyList<EntryContent> entries) => entries.Select(entry => new
+    {
+        entry.Description,
+        type = entry.Type == EntryType.Earning ? "earning" : "deduction",
+        amount = entry.Amount.Amount,
+        entry.Inss,
+        entry.Irrf,
+        entry.Fgts
+    });
+
     private static IResult Failure(Error error)
     {
         var status = error == RunErrors.CompanyNotFound || error == RunErrors.RunNotFound
@@ -510,17 +583,7 @@ public static class PayrollRunEndpoints
         line.Content.MonthSalaryReason,
         line.Content.OffPayroll,
         line.Content.OffPayrollReason,
-        entries = line.Content.Entries.Select(Entry)
-    };
-
-    private static object Entry(EntryContent entry) => new
-    {
-        entry.Description,
-        type = entry.Type == EntryType.Earning ? "earning" : "deduction",
-        amount = entry.Amount.Amount,
-        entry.Inss,
-        entry.Irrf,
-        entry.Fgts
+        entries = Entries(line.Content.Entries)
     };
 
     private static string SkipName(CopySkip skip) => skip switch

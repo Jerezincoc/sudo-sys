@@ -67,6 +67,39 @@ internal sealed class RunStore(PayrollDbContext context) : IRunStore
         return latest.ToDictionary(row => row.EmploymentId, row => row.Dependents);
     }
 
+    public async Task<(IReadOnlyList<MovementChangeView> Items, int Total)> ListChangesAsync(
+        RunScope scope, CompanyId? companyId, Guid? employmentId, int skip, int take,
+        CancellationToken cancellationToken)
+    {
+        var runs = context.Set<PayrollRun>().AsQueryable();
+        if (scope.Only is not null)
+        {
+            var allowed = scope.Only.ToList();
+            runs = runs.Where(run => allowed.Contains(run.CompanyId));
+        }
+
+        if (companyId is { } company)
+        {
+            runs = runs.Where(run => run.CompanyId == company);
+        }
+
+        var changes = context.Set<MovementChangeRow>().AsQueryable();
+        if (employmentId is { } employment)
+        {
+            changes = changes.Where(change => change.EmploymentId == employment);
+        }
+
+        var query = changes.Join(runs, change => change.RunId, run => run.Id, (change, run) => new { change, run });
+        var total = await query.CountAsync(cancellationToken);
+        var rows = await query.OrderByDescending(row => row.change.ChangedAtUtc).ThenByDescending(row => row.change.Id)
+            .Skip(skip).Take(take).ToListAsync(cancellationToken);
+        var ids = rows.Select(row => row.change.Id).ToList();
+        var entries = (await context.Set<MovementChangeEntryRow>().AsNoTracking()
+            .Where(entry => ids.Contains(entry.ChangeId)).OrderBy(entry => entry.Position)
+            .ToListAsync(cancellationToken)).ToLookup(entry => (entry.ChangeId, entry.BeforeChange));
+        return ([.. rows.Select(row => row.change.View(row.run, entries))], total);
+    }
+
     public void Add(PayrollRun run) => context.Add(run);
 
     public void Add(Movement movement) => context.Add(movement);

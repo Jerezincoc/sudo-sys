@@ -53,6 +53,26 @@ public sealed record SalaryRecordView(
 /// <summary>Do mais recente ao mais antigo; <see cref="Version"/> é a do vínculo.</summary>
 public sealed record SalaryHistory(string Version, IReadOnlyList<SalaryRecordView> Items);
 
+/// <summary>
+/// Um campo que mudou. <see cref="Source"/>: <c>record</c> (criação e edição do cadastro),
+/// <c>salary_correction</c> ou <c>termination</c>.
+/// </summary>
+public sealed record HistoryEntry(
+    DateTimeOffset ChangedAt,
+    Guid ChangedBy,
+    string Source,
+    string RecordType,
+    Guid RecordId,
+    Guid? CompanyId,
+    Guid? EmploymentId,
+    string Operation,
+    string Field,
+    string? Before,
+    string? After);
+
+/// <summary>De uma empresa ou, com vínculo e pessoa, de um empregado.</summary>
+public sealed record HistoryFilter(CompanyId? CompanyId, Guid? EmploymentId, Guid? PersonId);
+
 public static class RegistryErrors
 {
     public static Error CompanyNotFound { get; } = new("company.not_found", "Company not found.");

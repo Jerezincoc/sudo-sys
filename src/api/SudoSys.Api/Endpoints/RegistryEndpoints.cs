@@ -87,7 +87,7 @@ public static class RegistryEndpoints
                 CompanyRequest request, RegistryService registry, HttpContext http,
                 CancellationToken cancellationToken) =>
             Respond(
-                await registry.CreateCompanyAsync(http.CompanyAccess(), request.Data(), cancellationToken),
+                await registry.CreateCompanyAsync(http.CompanyAccess(), http.UserId(), request.Data(), cancellationToken),
                 view => Results.Json(view, statusCode: StatusCodes.Status201Created)))
             .RequirePermission(PermissionCatalog.RegistryCompaniesCreate);
 
@@ -96,7 +96,7 @@ public static class RegistryEndpoints
                 CancellationToken cancellationToken) =>
             Respond(
                 await registry.EditCompanyAsync(
-                    http.CompanyAccess(), id, request.Data(), request.Version, cancellationToken),
+                    http.CompanyAccess(), http.UserId(), id, request.Data(), request.Version, cancellationToken),
                 Results.Ok))
             .RequirePermission(PermissionCatalog.RegistryCompaniesEdit);
 
@@ -135,6 +135,26 @@ public static class RegistryEndpoints
                     http.CompanyAccess(), http.UserId(), id, request.Data(), request.Version, cancellationToken),
                 Results.Ok))
             .RequirePermission(PermissionCatalog.RegistryEmployeesEdit);
+
+        routes.MapGet("/companies/{id:guid}/history", async (
+                Guid id, RegistryService registry, HttpContext http, CancellationToken cancellationToken,
+                int page = 1, int pageSize = 50) =>
+            Respond(
+                await registry.GetCompanyHistoryAsync(http.CompanyAccess(), id, page, pageSize, cancellationToken),
+                Paged))
+            // A trilha da empresa traz também os dados dos empregados.
+            .RequirePermission(PermissionCatalog.RegistryHistoryView)
+            .RequirePermission(PermissionCatalog.RegistryCompaniesView)
+            .RequirePermission(PermissionCatalog.RegistryEmployeesView);
+
+        routes.MapGet("/employees/{id:guid}/history", async (
+                Guid id, RegistryService registry, HttpContext http, CancellationToken cancellationToken,
+                int page = 1, int pageSize = 50) =>
+            Respond(
+                await registry.GetEmployeeHistoryAsync(http.CompanyAccess(), id, page, pageSize, cancellationToken),
+                Paged))
+            .RequirePermission(PermissionCatalog.RegistryHistoryView)
+            .RequirePermission(PermissionCatalog.RegistryEmployeesView);
 
         routes.MapGet("/employees/{id:guid}/salary-history", async (
                 Guid id, RegistryService registry, HttpContext http, CancellationToken cancellationToken) =>

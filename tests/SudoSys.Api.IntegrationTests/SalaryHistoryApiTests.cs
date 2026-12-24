@@ -266,7 +266,7 @@ public sealed class SalaryHistoryApiTests(PostgreSql database)
     }
 
     // Ainda não há endpoint de usuários: o segundo usuário é gravado direto.
-    private static async Task AddUserAsync(
+    internal static async Task AddUserAsync(
         ApiApp app, string userName, CompanyScope scopeOfUser, params Permission[] permissions)
     {
         await using var scope = app.Services.CreateAsyncScope();

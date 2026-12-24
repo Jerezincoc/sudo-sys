@@ -64,6 +64,29 @@ public sealed record SkippedCopy(Guid EmploymentId, CopySkip Reason);
 
 public sealed record CopyOutcome(IReadOnlyList<Guid> Copied, IReadOnlyList<SkippedCopy> Skipped);
 
+/// <summary>O movimento inteiro num dos lados de uma alteração.</summary>
+public sealed record MovementSnapshot(
+    int Dependents,
+    Money? MonthSalary,
+    string? MonthSalaryReason,
+    bool OffPayroll,
+    string? OffPayrollReason,
+    IReadOnlyList<EntryContent> Entries);
+
+/// <summary>Sem <see cref="Before"/>, foi a primeira gravação.</summary>
+public sealed record MovementChangeView(
+    Guid Id,
+    Guid RunId,
+    Guid CompanyId,
+    string Competence,
+    Guid EmploymentId,
+    Guid ChangedBy,
+    DateTimeOffset ChangedAt,
+    MovementSnapshot? Before,
+    MovementSnapshot After);
+
+public sealed record MovementChangePage(IReadOnlyList<MovementChangeView> Items, int Total, int Page, int PageSize);
+
 public sealed class PayrollRunService(IRunStore store, TimeProvider time)
 {
     public const int MaxPageSize = 200;
@@ -125,6 +148,21 @@ public sealed class PayrollRunService(IRunStore store, TimeProvider time)
     {
         var run = await FindRunAsync(scope, id, cancellationToken);
         return run is null ? Result.Failure<RunView>(RunErrors.RunNotFound) : Result.Success(View(run));
+    }
+
+    /// <summary>Alterações de movimento de uma empresa ou de um vínculo, da mais recente à mais antiga.</summary>
+    public async Task<Result<MovementChangePage>> HistoryAsync(
+        RunScope scope, CompanyId? companyId, Guid? employmentId, int page, int pageSize,
+        CancellationToken cancellationToken)
+    {
+        if (page < 1 || pageSize is < 1 or > MaxPageSize || page > int.MaxValue / MaxPageSize)
+        {
+            return Result.Failure<MovementChangePage>(RunErrors.InvalidPage);
+        }
+
+        var (items, total) = await store.ListChangesAsync(
+            scope, companyId, employmentId, (page - 1) * pageSize, pageSize, cancellationToken);
+        return Result.Success(new MovementChangePage(items, total, page, pageSize));
     }
 
     /// <summary>
