@@ -137,6 +137,31 @@ internal sealed class RegistryStore(RegistryDbContext context) : IRegistryStore
             employment => employment.PersonId == id && !allowed.Contains(employment.CompanyId), cancellationToken);
     }
 
+    public async Task<(IReadOnlyList<HistoryEntry> Items, int Total)> ListHistoryAsync(
+        HistoryFilter filter, int skip, int take, CancellationToken cancellationToken)
+    {
+        var query = context.Set<HistoryRow>().AsQueryable();
+        if (filter.CompanyId is { } company)
+        {
+            var people = context.Set<Employment>().Where(employment => employment.CompanyId == company)
+                .Select(employment => (Guid)(object)employment.PersonId);
+            query = query.Where(row => row.CompanyId == company
+                || (row.RecordType == "person" && people.Contains(row.RecordId)));
+        }
+        else
+        {
+            query = query.Where(row => row.EmploymentId == filter.EmploymentId
+                || (row.RecordType == "person" && row.RecordId == filter.PersonId));
+        }
+
+        var total = await query.CountAsync(cancellationToken);
+        var rows = await query.OrderByDescending(row => row.ChangedAt).ThenBy(row => row.Id).ThenBy(row => row.Field)
+            .Skip(skip).Take(take).ToListAsync(cancellationToken);
+        return ([.. rows.Select(row => new HistoryEntry(
+            row.ChangedAt, row.ChangedBy, row.Source, row.RecordType, row.RecordId, row.CompanyId?.Value,
+            row.EmploymentId, row.Operation, row.Field, row.ValueBefore, row.ValueAfter))], total);
+    }
+
     public void Add(Company company) => context.Add(company);
 
     public void Add(Person person) => context.Add(person);

@@ -205,3 +205,24 @@ internal sealed class FieldChangeConfiguration : IEntityTypeConfiguration<FieldC
     private static string Name<T>(T value)
         where T : struct, Enum => value.ToString().ToLowerInvariant();
 }
+
+internal sealed class HistoryRowConfiguration : IEntityTypeConfiguration<HistoryRow>
+{
+    public void Configure(EntityTypeBuilder<HistoryRow> builder)
+    {
+        builder.HasNoKey().ToView("history_entries");
+        builder.Property(row => row.Id).HasColumnName("id");
+        builder.Property(row => row.OfficeId).HasColumnName("office_id");
+        builder.Property(row => row.Source).HasColumnName("source");
+        builder.Property(row => row.RecordType).HasColumnName("record_type");
+        builder.Property(row => row.RecordId).HasColumnName("record_id");
+        builder.Property(row => row.CompanyId).HasColumnName("company_id");
+        builder.Property(row => row.EmploymentId).HasColumnName("employment_id");
+        builder.Property(row => row.Operation).HasColumnName("operation");
+        builder.Property(row => row.Field).HasColumnName("field");
+        builder.Property(row => row.ValueBefore).HasColumnName("value_before");
+        builder.Property(row => row.ValueAfter).HasColumnName("value_after");
+        builder.Property(row => row.ChangedBy).HasColumnName("changed_by");
+        builder.Property(row => row.ChangedAt).HasColumnName("changed_at");
+    }
+}

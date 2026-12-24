@@ -292,6 +292,39 @@ public sealed class RegistryService(IRegistryStore store, TimeProvider time)
             : await SaveAsync(() => View(employment, person), cancellationToken);
     }
 
+    /// <summary>
+    /// Trilha da empresa: dela, dos vínculos nela e dos dados pessoais de quem tem vínculo nela.
+    /// </summary>
+    public async Task<Result<Page<HistoryEntry>>> GetCompanyHistoryAsync(
+        CompanyAccess access, Guid id, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var company = await FindCompanyAsync(access, id, cancellationToken);
+        return company is null
+            ? Result.Failure<Page<HistoryEntry>>(RegistryErrors.CompanyNotFound)
+            : await HistoryAsync(new HistoryFilter(company.Id, null, null), page, pageSize, cancellationToken);
+    }
+
+    /// <summary>Trilha do vínculo e dos dados pessoais; outros vínculos da pessoa não entram (OD-016).</summary>
+    public async Task<Result<Page<HistoryEntry>>> GetEmployeeHistoryAsync(
+        CompanyAccess access, Guid id, int page, int pageSize, CancellationToken cancellationToken) =>
+        await FindEmploymentAsync(access, id, cancellationToken) is { } item
+            ? await HistoryAsync(
+                new HistoryFilter(null, item.Employment.Id.Value, item.Person.Id.Value),
+                page, pageSize, cancellationToken)
+            : Result.Failure<Page<HistoryEntry>>(RegistryErrors.EmployeeNotFound);
+
+    private async Task<Result<Page<HistoryEntry>>> HistoryAsync(
+        HistoryFilter filter, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        if (!TrySkip(page, pageSize, out var skip))
+        {
+            return Result.Failure<Page<HistoryEntry>>(RegistryErrors.InvalidPage);
+        }
+
+        var (items, total) = await store.ListHistoryAsync(filter, skip, pageSize, cancellationToken);
+        return Result.Success(new Page<HistoryEntry>(items, total, page, pageSize));
+    }
+
     public async Task<Result<SalaryHistory>> GetSalaryHistoryAsync(
         CompanyAccess access, Guid id, CancellationToken cancellationToken) =>
         await FindEmploymentAsync(access, id, cancellationToken) is { } item

@@ -20,6 +20,9 @@ public static class PermissionCatalog
     public static Permission RegistryEmployeesCreate { get; } = Create("registry.employees.create");
     public static Permission RegistryEmployeesEdit { get; } = Create("registry.employees.edit");
 
+    /// <summary>Trilha de alterações: valores antigos e autores, além do cadastro atual.</summary>
+    public static Permission RegistryHistoryView { get; } = Create("registry.history.view");
+
     public static Permission PayrollPayslipsView { get; } = Create("payroll.payslips.view");
     public static Permission PayrollRunsView { get; } = Create("payroll.runs.view");
     public static Permission PayrollRunsEdit { get; } = Create("payroll.runs.edit");
@@ -40,6 +43,7 @@ public static class PermissionCatalog
         RegistryEmployeesView,
         RegistryEmployeesCreate,
         RegistryEmployeesEdit,
+        RegistryHistoryView,
         PayrollPayslipsView,
         PayrollRunsView,
         PayrollRunsEdit,

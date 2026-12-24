@@ -41,6 +41,10 @@ public interface IRegistryStore
 
     Task<bool> IsEmployedOutsideAsync(PersonId id, CompanyAccess access, CancellationToken cancellationToken);
 
+    /// <summary>Da alteração mais recente à mais antiga.</summary>
+    Task<(IReadOnlyList<HistoryEntry> Items, int Total)> ListHistoryAsync(
+        HistoryFilter filter, int skip, int take, CancellationToken cancellationToken);
+
     void Add(Company company);
 
     void Add(Person person);

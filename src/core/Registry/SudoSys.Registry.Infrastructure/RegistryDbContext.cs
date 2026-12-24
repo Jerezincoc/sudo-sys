@@ -51,6 +51,7 @@ public sealed class RegistryDbContext(
         modelBuilder.Entity<SalaryCorrection>().HasQueryFilter(correction => correction.OfficeId == RequiredOfficeId);
         modelBuilder.Entity<TerminationChange>().HasQueryFilter(change => change.OfficeId == RequiredOfficeId);
         modelBuilder.Entity<FieldChange>().HasQueryFilter(change => change.OfficeId == RequiredOfficeId);
+        modelBuilder.Entity<HistoryRow>().HasQueryFilter(row => row.OfficeId == RequiredOfficeId);
     }
 
     private void GuardWrites()
