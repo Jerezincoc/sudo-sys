@@ -5,6 +5,7 @@ import { ErrorText } from '../components/Field';
 import { useSubmit } from '../components/useSubmit';
 import { Window } from '../components/Window';
 import { t } from '../i18n/pt-BR';
+import { formatCpf } from '../lib/format';
 
 /** O mesmo limite da API, para não ler um arquivo enorme à toa. */
 const MAX_BYTES = 256 * 1024;
@@ -75,6 +76,8 @@ export function EmployeeImportWindow({
                 <input
                   id={fileId}
                   type="file"
+                  // Trocar durante o envio mostraria a prévia de um arquivo com o nome de outro.
+                  disabled={check.busy || commit.busy}
                   accept=".csv,text/csv"
                   onChange={(event) => {
                     setFile(event.target.files?.[0] ?? null);
@@ -144,7 +147,10 @@ export function ImportPreview({ result }: { result: EmployeeImport }) {
             <tr key={row.line}>
               <td className="code">{row.line}</td>
               <td>{row.name}</td>
-              <td className="code">{row.cpf}</td>
+              <td className="code">
+                {row.cpf}
+                {row.completedCpf && <div className="hint">{t.employeeImport.completedCpf(formatCpf(row.completedCpf))}</div>}
+              </td>
               <td className="code">{row.admission}</td>
               <td>{row.jobTitle}</td>
               <td className="number">{row.salary}</td>

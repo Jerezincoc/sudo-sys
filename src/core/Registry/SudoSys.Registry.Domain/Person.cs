@@ -1,3 +1,4 @@
+using System.Text;
 using SudoSys.SharedKernel;
 
 namespace SudoSys.Registry.Domain;
@@ -53,7 +54,27 @@ public sealed class Person
     }
 
     /// <summary>Se o nome informado é o desta pessoa, ignorando caixa e espaços nas pontas.</summary>
-    public bool IsNamed(string? name) => string.Equals(Name, name?.Trim(), StringComparison.OrdinalIgnoreCase);
+    public bool IsNamed(string? name) =>
+        string.Equals(Compose(Name), Compose(name), StringComparison.OrdinalIgnoreCase);
 
-    private static Result<string> NormalizeName(string? name) => Text.Required(name, MaxNameLength, "person.name");
+    /// <summary>Se o nome informado é exatamente este, qualquer que seja a forma Unicode dos acentos.</summary>
+    public bool IsWrittenAs(string? name) => Compose(Name) == Compose(name);
+
+    private static Result<string> NormalizeName(string? name) =>
+        Text.Required(Compose(name), MaxNameLength, "person.name");
+
+    // "ã" pode chegar como um caractere ou como "a" mais o til (NFD, comum em arquivos do macOS).
+    private static string? Compose(string? name)
+    {
+        var text = name?.Trim();
+        try
+        {
+            return text?.Normalize(NormalizationForm.FormC);
+        }
+        catch (ArgumentException)
+        {
+            // Texto Unicode quebrado não normaliza; a validação recusa depois.
+            return text;
+        }
+    }
 }

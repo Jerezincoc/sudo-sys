@@ -12,10 +12,14 @@ public static class RateLimits
     /// <summary>Refresh e logout.</summary>
     public const string Session = "session";
 
+    /// <summary>Prévia e importação: cada pedido consulta muitos CPFs.</summary>
+    public const string Import = "import";
+
     public static IServiceCollection AddSudoRateLimits(this IServiceCollection services, IConfiguration configuration)
     {
         var credentials = configuration.GetValue("SudoSys:RateLimit:CredentialsPerMinute", 10);
         var session = configuration.GetValue("SudoSys:RateLimit:SessionPerMinute", 60);
+        var import = configuration.GetValue("SudoSys:RateLimit:ImportPerMinute", 10);
         return services.AddRateLimiter(options =>
         {
             options.OnRejected = (context, _) =>
@@ -23,6 +27,7 @@ public static class RateLimits
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             options.AddPolicy(Credentials, http => PerOrigin(http, credentials));
             options.AddPolicy(Session, http => PerOrigin(http, session));
+            options.AddPolicy(Import, http => PerOrigin(http, import));
         });
     }
 

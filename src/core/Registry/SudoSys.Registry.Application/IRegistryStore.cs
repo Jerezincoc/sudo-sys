@@ -12,6 +12,12 @@ public enum SaveOutcome
     Conflict
 }
 
+/// <summary>Transação aberta; descartada sem <see cref="CommitAsync"/>, desfaz tudo.</summary>
+public interface IRegistryTransaction : IAsyncDisposable
+{
+    Task CommitAsync(CancellationToken cancellationToken);
+}
+
 /// <summary>Dados do Escritório corrente.</summary>
 public interface IRegistryStore
 {
@@ -51,6 +57,9 @@ public interface IRegistryStore
     /// <summary>Da alteração mais recente à mais antiga.</summary>
     Task<(IReadOnlyList<HistoryEntry> Items, int Total)> ListHistoryAsync(
         HistoryFilter filter, int skip, int take, CancellationToken cancellationToken);
+
+    /// <summary>Abre uma transação e trava a empresa: quem também pedir a trava espera o fim dela.</summary>
+    Task<IRegistryTransaction> LockCompanyAsync(CompanyId id, CancellationToken cancellationToken);
 
     void Add(Company company);
 

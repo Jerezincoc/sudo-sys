@@ -57,8 +57,20 @@ async function run({ url, setupCode, shots }) {
     ),
   });
   await field('Arquivo CSV').setInputFiles(csv('3000.50'));
+  // Enquanto confere, o campo fica travado: trocar de arquivo mostraria a prévia de um com o nome de outro.
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  await page.route('**/employee-imports/preview', async (route) => {
+    await held;
+    await route.continue();
+  });
   await button('Conferir arquivo').click();
+  await button('Conferindo…').waitFor();
+  assert(await field('Arquivo CSV').isDisabled(), 'não troca de arquivo durante a conferência');
+  release();
   await page.getByText('2 linhas, 1 com erro.').waitFor();
+  await page.unroute('**/employee-imports/preview');
+  await page.getByText('Será gravado: 012.345.678-90').waitFor();
   await page.getByText('Salário: Valor inválido. Exemplo: 2.345,67').waitFor();
   assert(await button('Importar').isDisabled(), 'com erro não importa');
   await page.screenshot({ path: join(shots, 'importacao-previa.png') });

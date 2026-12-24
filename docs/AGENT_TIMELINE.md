@@ -402,3 +402,13 @@ Regras:
 - Commit: HEAD desta entrada
 - Decisões/pendências: PROP-010 §3
 - Próximo passo: revisão
+
+## 2026-12-24T05:00:00+00:00 — Claude — correções da revisão do PR 22
+
+- Branch: `claude/project-thread-77gk7j-importar`
+- Ação/tarefa: oito pontos da revisão da importação (simultaneidade, codificação, impasse, arquivo grande, sondagem de CPF, nome em NFD, CPF completado, troca de arquivo)
+- Arquivos afetados: `src/core/Registry`, `src/api`, `src/ui`, `tests`, PROP-010
+- Testes/validações: `dotnet test` completo com PostgreSQL 16, build, vitest, typecheck, `e2e/importacao.mjs`. SDK 10.0.116 (`global.json` ajustado só temporariamente)
+- Commit: HEAD desta entrada
+- Decisões/pendências: PROP-010 §3
+- Próximo passo: revisão
