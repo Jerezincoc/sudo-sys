@@ -53,3 +53,117 @@ export interface CalculationStep {
   value: number;
   quantity: number | null;
 }
+
+export interface PayrollRun {
+  id: string;
+  companyId: string;
+  competence: string;
+  kind: 'monthly';
+  paymentMonth: string;
+  state: 'open' | 'calculating' | 'calculated';
+  warnings: Coded[];
+}
+
+export interface Coded {
+  code: string;
+}
+
+export interface MovementEntry {
+  description: string;
+  type: 'earning' | 'deduction';
+  amount: number;
+  inss: boolean;
+  irrf: boolean;
+  fgts: boolean;
+}
+
+export interface Movement {
+  /** Nula enquanto nada foi gravado. */
+  version: string | null;
+  dependents: number;
+  monthSalary: number | null;
+  monthSalaryReason: string | null;
+  offPayroll: boolean;
+  offPayrollReason: string | null;
+  entries: MovementEntry[];
+}
+
+export interface Totals {
+  earnings: number;
+  deductions: number;
+  inss: number;
+  irrf: number;
+  net: number;
+  fgts: number;
+}
+
+export type Situation = 'not_calculated' | 'blocked' | 'current' | 'outdated';
+
+export interface SheetLine {
+  employment: { id: string; name: string; cpf: string; jobTitle: string; admissionDate: string; baseSalary: number };
+  movement: Movement;
+  warnings: Coded[];
+  impediments: Coded[];
+  situation: Situation;
+  calculationId: string | null;
+  checked: boolean;
+  totals: Totals | null;
+}
+
+export interface SheetCounts {
+  lines: number;
+  current: number;
+  outdated: number;
+  blocked: number;
+  notCalculated: number;
+  offPayroll: number;
+  checked: number;
+}
+
+export interface SheetPage extends PayrollRun, Page<SheetLine> {
+  company: { legalName: string; cnpj: string };
+  totals: Totals;
+  counts: SheetCounts;
+}
+
+export interface CalculationSummary {
+  calculated: number;
+  unchanged: number;
+  blocked: number;
+  offPayroll: number;
+}
+
+export interface Calculation {
+  id: string;
+  status: 'current' | 'outdated' | 'superseded';
+  checked: boolean;
+  competence: string;
+  paymentMonth: string;
+  inputs: { salary: number; monthSalaryInformed: boolean; dependents: number; admissionDate: string };
+  engineVersion: string;
+  rounding: { decimals: number; mode: string };
+  totals: Totals;
+  bases: { inss: number; irrf: number; fgts: number };
+  lines: {
+    kind: 'salary' | 'earning' | 'deduction' | 'inss' | 'irrf';
+    description: string | null;
+    amount: number;
+    inss: boolean | null;
+    irrf: boolean | null;
+    fgts: boolean | null;
+  }[];
+  memory: { tax: Tax; steps: CalculationStep[] }[];
+  tables: { tax: Tax; effectiveFrom: string; source: string }[];
+}
+
+export interface SalaryHistory {
+  version: string;
+  items: {
+    id: string;
+    effectiveFrom: string;
+    baseSalary: number;
+    jobTitle: string;
+    reason: string | null;
+    createdAt: string;
+  }[];
+}
