@@ -307,18 +307,18 @@ Regras:
 
 - Branch: `claude/project-thread-77gk7j-movimento`
 - Ação/tarefa: folha por empresa, competência e tipo; movimento por vínculo com lançamentos e trilha só de inserção; `/payroll/runs`; permissões `payroll.runs.view` e `payroll.runs.edit`. Sem tela e sem cálculo. Nenhum item [ABERTO] fechado
-- Arquivos afetados: `src/core/Payroll` (migration `PayrollRuns`), `src/core/Registry` (admitidos até uma data, consulta de empresa), `src/core/Identity` (catálogo), `src/api`, `tests`, PROP-005, PROP-006
+- Arquivos afetados: `src/core/Payroll` (migration `PayrollRuns`), `src/core/Registry` (admitidos até uma data, consulta de empresa), `src/core/Identity` (catálogo), `src/api`, `tests`, PROP-005, PROP-007
 - Testes/validações: `dotnet test` com PostgreSQL 16 (479 testes; numa execução conjunta um teste de concorrência da Identidade falhou por limite de conexões do PostgreSQL local e passou ao repetir o projeto) e build Release sem avisos. Local com SDK 10.0.116 (`global.json` ajustado só temporariamente)
 - Commit: HEAD desta entrada
-- Decisões/pendências: PROP-006 §4 (proporcional, mês de pagamento, dependentes, desligados, mesmo CPF em dois vínculos)
+- Decisões/pendências: PROP-007 §4 (proporcional, mês de pagamento, dependentes, desligados, mesmo CPF em dois vínculos)
 - Próximo passo: revisão; tela do movimento; cálculo da folha
 
 ## 2026-12-24T00:03:00+00:00 — Claude — integração do histórico salarial à folha mensal
 
 - Branch: `claude/project-thread-77gk7j-movimento`
 - Ação/tarefa: merge de `claude/project-thread-77gk7j-historico`; a folha mostra salário e cargo vigentes na competência; `warnings` como `[{code}]` ao abrir e listar folhas
-- Arquivos afetados: `src/core/Registry/SudoSys.Registry.Application`, `src/api`, `tests`, PROP-006 (folha mensal)
+- Arquivos afetados: `src/core/Registry/SudoSys.Registry.Application`, `src/api`, `tests`, PROP-007 (folha mensal)
 - Testes/validações: `dotnet test` (506) e build Release sem avisos; `migrate` do zero e a partir da main com esquema idêntico; vitest e typecheck de `src/ui`. Local com SDK 10.0.116 (`global.json` ajustado só temporariamente)
 - Commit: HEAD desta entrada
-- Decisões/pendências: há dois documentos numerados PROP-006 (histórico salarial e folha mensal)
+- Decisões/pendências: a proposta da folha mensal passou a ser a PROP-007
 - Próximo passo: revisão

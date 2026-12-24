@@ -1,4 +1,4 @@
-# PROP-006 — Folha mensal: movimento
+# PROP-007 — Folha mensal: movimento
 
 **Status:** backend do movimento implementado. Ainda não há cálculo da folha, fechamento nem tela. Os itens **[ABERTO]** abaixo aguardam Jeremias; o que o código faz neles é provisório.
 
