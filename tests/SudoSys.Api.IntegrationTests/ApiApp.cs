@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 using SudoSys.Api.Commands;
 using SudoSys.Api.Security;
 
@@ -107,7 +108,18 @@ internal sealed class ApiApp : WebApplicationFactory<Program>, ILoggerProvider
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
-        if (disposing && Directory.Exists(DataDirectory))
+        if (!disposing)
+        {
+            return;
+        }
+
+        // Cada teste usa um banco próprio: conexões ociosas no pool esgotariam o limite do PostgreSQL.
+        using (var connection = new NpgsqlConnection(ConnectionString))
+        {
+            NpgsqlConnection.ClearPool(connection);
+        }
+
+        if (Directory.Exists(DataDirectory))
         {
             Directory.Delete(DataDirectory, recursive: true);
         }

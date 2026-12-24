@@ -401,6 +401,94 @@ public sealed class PayrollCalculationApiTests(PostgreSql database)
             """));
     }
 
+    [Fact]
+    public async Task AFolhaTrazSituacaoTotaisConferenciaEAlertasPorLinha()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        var sheet = await SheetAsync(app,
+            ("Ana", "12345678909", "2025-03-10"), ("Ana", "12345678909", "2025-06-01"),
+            ("Bia", "52998224725", "2026-01-12"), ("Caio", "11144477735", "2025-03-10"));
+        var (ana, outra, caio) = (sheet.Employees[0], sheet.Employees[1], sheet.Employees[3]);
+        var before = await Browser.JsonAsync(await sheet.Browser.GetAsync($"{Runs}/{sheet.Run}"));
+
+        await CalculateAsync(sheet);
+        var checkedId = (Guid)(await ValueAsync(
+            app, $"SELECT id FROM payroll.calculations WHERE employment_id = '{ana}'"))!;
+        await sheet.Browser.PutAsync($"/payroll/calculations/{checkedId}/check", new { });
+        await sheet.Browser.PutAsync($"{Runs}/{sheet.Run}/movements/{outra}", new
+        {
+            dependents = 0,
+            offPayroll = false,
+            entries = new[]
+            {
+                new { description = "Desconto", type = "deduction", amount = 6000m, inss = false, irrf = false, fgts = false }
+            }
+        });
+        await CalculateAsync(sheet, employmentIds: [outra]);
+        await sheet.Browser.PutAsync($"{Runs}/{sheet.Run}/movements/{caio}",
+            new { dependents = 2, offPayroll = false, entries = Array.Empty<object>() });
+        // Uma linha por página: os totais continuam sendo os da folha inteira.
+        var paged = await Browser.JsonAsync(await sheet.Browser.GetAsync($"{Runs}/{sheet.Run}?page=1&pageSize=1"));
+        var after = await Browser.JsonAsync(await sheet.Browser.GetAsync($"{Runs}/{sheet.Run}"));
+
+        Assert.All(before.GetProperty("items").EnumerateArray(), row => Assert.Equal(
+            JsonValueKind.Null, row.GetProperty("totals").ValueKind));
+        Assert.Equal((4, 0, 0, 1, 3, 0, 0), Tally(before));
+        var rows = after.GetProperty("items").EnumerateArray()
+            .ToDictionary(row => row.GetProperty("employment").GetProperty("id").GetGuid());
+        var first = rows[ana];
+        Assert.Equal(("current", true), (Text(first, "situation"), first.GetProperty("checked").GetBoolean()));
+        Assert.Equal(checkedId, first.GetProperty("calculationId").GetGuid());
+        Assert.Equal(4973.39m, first.GetProperty("totals").GetProperty("net").GetDecimal());
+        Assert.Contains("payroll.duplicate_cpf", Codes(first, "warnings"));
+        Assert.Equal("current", Text(rows[outra], "situation"));
+        Assert.Contains("payroll.net_negative", Codes(rows[outra], "warnings"));
+        Assert.Equal("blocked", Text(rows[sheet.Employees[2]], "situation"));
+        Assert.Equal(["payroll.movement.month_salary_required"], Codes(rows[sheet.Employees[2]], "impediments"));
+        Assert.Equal("outdated", Text(rows[caio], "situation"));
+        Assert.False(rows[caio].GetProperty("checked").GetBoolean());
+
+        Assert.Equal((4, 2, 1, 1, 0, 0, 1), Tally(after));
+        Assert.Equal(Tally(after), Tally(paged));
+        Assert.Equal(1, paged.GetProperty("items").GetArrayLength());
+        var totals = after.GetProperty("totals");
+        Assert.Equal(18000m, totals.GetProperty("earnings").GetDecimal());
+        Assert.Equal(1440m, totals.GetProperty("fgts").GetDecimal());
+        Assert.Equal(
+            totals.GetProperty("earnings").GetDecimal() - totals.GetProperty("deductions").GetDecimal(),
+            totals.GetProperty("net").GetDecimal());
+        Assert.Equal(totals.GetRawText(), paged.GetProperty("totals").GetRawText());
+    }
+
+    [Fact]
+    public async Task ForaDaFolhaNaoEntraNosTotais()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        var sheet = await SheetAsync(app, ("Ana", "12345678909", "2025-03-10"));
+        await CalculateAsync(sheet);
+        await sheet.Browser.PutAsync($"{Runs}/{sheet.Run}/movements/{sheet.Employees[0]}",
+            new { dependents = 0, offPayroll = true, offPayrollReason = "Desligada", entries = Array.Empty<object>() });
+
+        var after = await Browser.JsonAsync(await sheet.Browser.GetAsync($"{Runs}/{sheet.Run}"));
+        var row = after.GetProperty("items")[0];
+
+        Assert.Equal("not_calculated", Text(row, "situation"));
+        Assert.Equal(JsonValueKind.Null, row.GetProperty("calculationId").ValueKind);
+        Assert.Equal((1, 0, 0, 0, 0, 1, 0), Tally(after));
+        Assert.Equal(0m, after.GetProperty("totals").GetProperty("net").GetDecimal());
+    }
+
+    private static (int, int, int, int, int, int, int) Tally(JsonElement sheet)
+    {
+        var counts = sheet.GetProperty("counts");
+        int Of(string name) => counts.GetProperty(name).GetInt32();
+        return (Of("lines"), Of("current"), Of("outdated"), Of("blocked"), Of("notCalculated"), Of("offPayroll"),
+            Of("checked"));
+    }
+
+    private static List<string?> Codes(JsonElement row, string name) =>
+        row.GetProperty(name).EnumerateArray().Select(item => Text(item, "code")).ToList();
+
     private static async Task<JsonElement> MemoryAsync(Sheet sheet, Guid id) =>
         await Browser.JsonAsync(await sheet.Browser.GetAsync($"/payroll/calculations/{id}"));
 

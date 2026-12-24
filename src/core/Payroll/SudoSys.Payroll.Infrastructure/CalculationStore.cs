@@ -33,9 +33,17 @@ internal sealed class CalculationStore(
         var rows = await context.Set<CalculationRow>().AsNoTracking()
             .Where(row => row.RunId == runId && row.ReplacedAtUtc == null && employmentIds.Contains(row.EmploymentId))
             .ToListAsync(cancellationToken);
+        var ids = rows.Select(row => row.Id).ToList();
+        var marked = (await context.Set<CalculationCheckRow>().AsNoTracking()
+                .Where(check => ids.Contains(check.CalculationId))
+                .GroupBy(check => check.CalculationId)
+                .Select(group => group.OrderByDescending(check => check.Id).First())
+                .ToListAsync(cancellationToken))
+            .Where(check => check.Checked).Select(check => check.CalculationId).ToHashSet();
         return rows.ToDictionary(row => row.EmploymentId, row => new StoredCalculation(
             row.Id, row.EmploymentId, row.Fingerprint,
-            new CalculationTotals(row.Earnings, row.Deductions, row.Inss, row.Irrf, row.Net, row.Fgts)));
+            new CalculationTotals(row.Earnings, row.Deductions, row.Inss, row.Irrf, row.Net, row.Fgts),
+            marked.Contains(row.Id)));
     }
 
     public async Task<CalculationDetail?> FindAsync(Guid id, CancellationToken cancellationToken)

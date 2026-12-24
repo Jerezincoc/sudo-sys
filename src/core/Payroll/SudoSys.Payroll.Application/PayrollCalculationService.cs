@@ -18,6 +18,33 @@ public enum CalculationStatus
     Superseded
 }
 
+public enum LineSituation
+{
+    NotCalculated,
+
+    /// <summary>Com as entradas atuais o vínculo não pode ser calculado.</summary>
+    Blocked,
+
+    Current,
+    Outdated
+}
+
+/// <summary>
+/// Como está o cálculo de um vínculo. <see cref="Totals"/> é o do resultado vigente, mesmo desatualizado ou
+/// impedido; quem está fora da folha não tem nenhum.
+/// </summary>
+public sealed record LineStatus(
+    LineSituation Situation, bool OffPayroll, Guid? CalculationId, CalculationTotals? Totals, bool Checked,
+    IReadOnlyList<string> Warnings, string? Impediment);
+
+/// <summary>Contagem por situação; as cinco somam <see cref="Lines"/>.</summary>
+public sealed record SheetCounts(
+    int Lines, int Current, int Outdated, int Blocked, int NotCalculated, int OffPayroll, int Checked);
+
+/// <summary>A folha inteira; os totais somam as linhas atuais e desatualizadas.</summary>
+public sealed record SheetStatus(
+    IReadOnlyDictionary<Guid, LineStatus> Lines, CalculationTotals Totals, SheetCounts Counts);
+
 /// <summary>Um resultado com a folha a que pertence.</summary>
 public sealed record FoundCalculation(RunView Run, CalculationDetail Calculation);
 
@@ -91,6 +118,70 @@ public sealed class PayrollCalculationService(
             await TryFailAsync(held, start.JobId);
             throw;
         }
+    }
+
+    /// <summary>A situação de cada vínculo, sempre com as entradas de agora.</summary>
+    /// <param name="subjects">Todos os vínculos da folha: os totais e o CPF repetido dependem de todos.</param>
+    public async Task<SheetStatus> SheetAsync(
+        Guid runId, IReadOnlyList<CalculationSubject> subjects, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(subjects);
+        var run = await runs.FindRunAsync(runId, cancellationToken)
+            ?? throw new InvalidOperationException("The payroll run no longer exists.");
+        var ids = subjects.Select(subject => subject.EmploymentId).ToList();
+        var contents = await PayrollRunService.ContentsAsync(runs, run, ids, cancellationToken);
+        var legal = await legalTables.LoadAsync(cancellationToken);
+        var stored = await store.CurrentAsync(run.Id, ids, cancellationToken);
+        var repeated = subjects.GroupBy(subject => subject.Cpf).Where(group => group.Count() > 1)
+            .Select(group => group.Key).ToHashSet();
+
+        var lines = subjects.ToDictionary(subject => subject.EmploymentId, subject => Status(
+            PayrollEvaluator.Evaluate(
+                run, subject, contents[subject.EmploymentId].Content, legal, RoundingPolicy.Provisional),
+            stored.GetValueOrDefault(subject.EmploymentId),
+            repeated.Contains(subject.Cpf)));
+
+        var summed = lines.Values
+            .Where(line => line.Situation is LineSituation.Current or LineSituation.Outdated)
+            .Select(line => line.Totals!).ToList();
+        Money Sum(Func<CalculationTotals, Money> value) =>
+            summed.Aggregate(Money.Zero, (sum, totals) => sum + value(totals));
+        int Count(LineSituation situation) => lines.Values.Count(line => line.Situation == situation);
+        var offPayroll = lines.Values.Count(line => line.OffPayroll);
+        return new SheetStatus(
+            lines,
+            new CalculationTotals(
+                Sum(totals => totals.Earnings), Sum(totals => totals.Deductions), Sum(totals => totals.Inss),
+                Sum(totals => totals.Irrf), Sum(totals => totals.Net), Sum(totals => totals.Fgts)),
+            new SheetCounts(
+                lines.Count, Count(LineSituation.Current), Count(LineSituation.Outdated),
+                Count(LineSituation.Blocked), Count(LineSituation.NotCalculated) - offPayroll, offPayroll,
+                lines.Values.Count(line => line.Checked)));
+    }
+
+    private static LineStatus Status(LineEvaluation line, StoredCalculation? stored, bool repeatedCpf)
+    {
+        var shown = line.OffPayroll ? null : stored;
+        var situation = line.OffPayroll ? LineSituation.NotCalculated
+            : line.Impediment is not null ? LineSituation.Blocked
+            : shown is null ? LineSituation.NotCalculated
+            : shown.Fingerprint == line.Calculation!.Fingerprint ? LineSituation.Current
+            : LineSituation.Outdated;
+        var warnings = new List<string>(line.Warnings);
+        // Só alerta: o líquido negativo é permitido.
+        if (shown?.Totals.Net < Money.Zero)
+        {
+            warnings.Add("payroll.net_negative");
+        }
+
+        if (repeatedCpf)
+        {
+            warnings.Add("payroll.duplicate_cpf");
+        }
+
+        return new LineStatus(
+            situation, line.OffPayroll, shown?.Id, shown?.Totals,
+            situation == LineSituation.Current && shown!.Checked, warnings, line.Impediment);
     }
 
     /// <summary>Resultado de folha fora do alcance é como se não existisse.</summary>

@@ -3,7 +3,8 @@ using SudoSys.Payroll.Domain.Runs;
 namespace SudoSys.Payroll.Application;
 
 /// <summary>O resultado vigente de um vínculo, no que a folha precisa para mostrá-lo.</summary>
-public sealed record StoredCalculation(Guid Id, Guid EmploymentId, string Fingerprint, CalculationTotals Totals);
+public sealed record StoredCalculation(
+    Guid Id, Guid EmploymentId, string Fingerprint, CalculationTotals Totals, bool Checked);
 
 /// <summary>A última marca de conferência de um resultado.</summary>
 public sealed record CheckMark(bool Checked, Guid AuthorId, DateTimeOffset AtUtc);

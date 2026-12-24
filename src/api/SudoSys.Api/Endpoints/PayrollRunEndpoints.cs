@@ -117,8 +117,8 @@ public static class PayrollRunEndpoints
             .RequirePermission(PermissionCatalog.PayrollRunsView);
 
         runs.MapGet("/{id:guid}", async (
-                Guid id, RegistryService registry, PayrollRunService payroll, HttpContext http,
-                CancellationToken cancellationToken, int page = 1, int pageSize = 50) =>
+                Guid id, RegistryService registry, PayrollRunService payroll, PayrollCalculationService calculation,
+                HttpContext http, CancellationToken cancellationToken, int page = 1, int pageSize = 50) =>
             {
                 var found = await payroll.FindAsync(Scope(http), id, cancellationToken);
                 if (found.IsFailure)
@@ -144,6 +144,15 @@ public static class PayrollRunEndpoints
 
                 var lines = await payroll.LinesAsync(
                     run, [.. employees.Value.Items.Select(Facts)], cancellationToken);
+                // Totais e contagens são da folha inteira, não da página.
+                var everyone = await AllEmployeesAsync(registry, http, run, cancellationToken);
+                if (everyone.IsFailure)
+                {
+                    return Problems.Result(StatusCodes.Status404NotFound, everyone.Error);
+                }
+
+                var sheet = await calculation.SheetAsync(
+                    run.Id, [.. everyone.Value.Select(Subject)], cancellationToken);
                 return Results.Ok(new
                 {
                     run.Id,
@@ -154,7 +163,10 @@ public static class PayrollRunEndpoints
                     run.State,
                     warnings = Coded(run.Warnings),
                     company = new { company.Value.LegalName, company.Value.Cnpj },
-                    items = employees.Value.Items.Zip(lines, Row),
+                    totals = Totals(sheet.Totals),
+                    counts = sheet.Counts,
+                    items = employees.Value.Items.Zip(lines, (employee, line) =>
+                        SheetRow(employee, line, sheet.Lines[employee.Id])),
                     total = employees.Value.Total,
                     page = employees.Value.PageNumber,
                     pageSize = employees.Value.PageSize
@@ -298,36 +310,59 @@ public static class PayrollRunEndpoints
 
     private static IEnumerable<object> Coded(IReadOnlyList<string> codes) => codes.Select(code => new { code });
 
+    private static object SheetRow(EmployeeView employee, MovementLine line, LineStatus status) => new
+    {
+        employment = Employment(employee),
+        movement = Movement(line),
+        warnings = Coded([.. line.Warnings.Union(status.Warnings)]),
+        impediments = Coded([.. line.Impediments.Union(status.Impediment is { } code ? [code] : [])]),
+        situation = status.Situation switch
+        {
+            LineSituation.NotCalculated => "not_calculated",
+            LineSituation.Blocked => "blocked",
+            LineSituation.Current => "current",
+            LineSituation.Outdated => "outdated",
+            _ => throw new InvalidOperationException("Unknown situation.")
+        },
+        status.CalculationId,
+        @checked = status.Checked,
+        totals = status.Totals is null ? null : Totals(status.Totals)
+    };
+
     private static object Row(EmployeeView employee, MovementLine line) => new
     {
-        employment = new
-        {
-            employee.Id,
-            employee.Name,
-            employee.Cpf,
-            employee.JobTitle,
-            employee.AdmissionDate,
-            employee.BaseSalary
-        },
-        movement = new
-        {
-            line.Version,
-            line.Content.Dependents,
-            monthSalary = line.Content.MonthSalary?.Amount,
-            line.Content.MonthSalaryReason,
-            line.Content.OffPayroll,
-            line.Content.OffPayrollReason,
-            entries = line.Content.Entries.Select(entry => new
-            {
-                entry.Description,
-                type = entry.Type == EntryType.Earning ? "earning" : "deduction",
-                amount = entry.Amount.Amount,
-                entry.Inss,
-                entry.Irrf,
-                entry.Fgts
-            })
-        },
+        employment = Employment(employee),
+        movement = Movement(line),
         warnings = Coded(line.Warnings),
         impediments = Coded(line.Impediments)
+    };
+
+    private static object Employment(EmployeeView employee) => new
+    {
+        employee.Id,
+        employee.Name,
+        employee.Cpf,
+        employee.JobTitle,
+        employee.AdmissionDate,
+        employee.BaseSalary
+    };
+
+    private static object Movement(MovementLine line) => new
+    {
+        line.Version,
+        line.Content.Dependents,
+        monthSalary = line.Content.MonthSalary?.Amount,
+        line.Content.MonthSalaryReason,
+        line.Content.OffPayroll,
+        line.Content.OffPayrollReason,
+        entries = line.Content.Entries.Select(entry => new
+        {
+            entry.Description,
+            type = entry.Type == EntryType.Earning ? "earning" : "deduction",
+            amount = entry.Amount.Amount,
+            entry.Inss,
+            entry.Irrf,
+            entry.Fgts
+        })
     };
 }
