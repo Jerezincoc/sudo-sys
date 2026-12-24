@@ -98,8 +98,13 @@ public sealed class PayrollCalculationService(
             return Result.Failure<CalculationSummary>(subjects.Error);
         }
 
-        var included = subjects.Value
+        var admitted = subjects.Value
             .Where(subject => subject.CompanyId == run.CompanyId && subject.AdmissionDate <= run.LastDayOfCompetence)
+            .ToList();
+        var members = await PayrollRunService.MembersAsync(
+            runs, run, [.. admitted.Select(subject => (subject.EmploymentId, subject.TerminationDate))],
+            CancellationToken.None);
+        var included = admitted.Where(subject => members.Contains(subject.EmploymentId))
             .ToDictionary(subject => subject.EmploymentId);
         if (chosen?.Exists(id => !included.ContainsKey(id)) == true)
         {
