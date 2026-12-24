@@ -49,6 +49,7 @@ public sealed class RegistryDbContext(
         modelBuilder.Entity<Employment>().HasQueryFilter(employment => employment.OfficeId == RequiredOfficeId);
         modelBuilder.Entity<SalaryRecord>().HasQueryFilter(record => record.OfficeId == RequiredOfficeId);
         modelBuilder.Entity<SalaryCorrection>().HasQueryFilter(correction => correction.OfficeId == RequiredOfficeId);
+        modelBuilder.Entity<TerminationChange>().HasQueryFilter(change => change.OfficeId == RequiredOfficeId);
     }
 
     private void GuardWrites()
@@ -58,9 +59,9 @@ public sealed class RegistryDbContext(
         {
             // Histórico não se apaga e a trilha não se altera; o banco também recusa a segunda.
             if (entry.Entity is SalaryRecord && entry.State == EntityState.Deleted
-                || entry.Entity is SalaryCorrection && entry.State != EntityState.Added)
+                || entry.Entity is SalaryCorrection or TerminationChange && entry.State != EntityState.Added)
             {
-                throw new InvalidOperationException("Salary history is append-only.");
+                throw new InvalidOperationException("Salary history and change trails are append-only.");
             }
 
             var officeId = entry.Entity switch
@@ -70,6 +71,7 @@ public sealed class RegistryDbContext(
                 Employment employment => employment.OfficeId,
                 SalaryRecord record => record.OfficeId,
                 SalaryCorrection correction => correction.OfficeId,
+                TerminationChange change => change.OfficeId,
                 // Entidade nova sem guarda não passa despercebida.
                 _ => throw new InvalidOperationException("Unguarded Registry entity.")
             };

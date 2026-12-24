@@ -13,6 +13,22 @@ public class PayrollEvaluatorTests
     private static readonly MovementContent Nothing = MovementContent.Initial(0);
 
     [Fact]
+    public void ImpressaoDigitalSoMudaComDesligamentoAteOFimDaCompetencia()
+    {
+        var subject = Subject(6000m);
+        string Fingerprint(DateOnly? termination) =>
+            Data(Evaluate(subject with { TerminationDate = termination }, Nothing)).Fingerprint;
+        var lastDay = new DateOnly(2026, 1, 31);
+
+        var active = Fingerprint(null);
+        var last = Fingerprint(lastDay);
+        var later = Fingerprint(lastDay.AddDays(1));
+
+        Assert.NotEqual(active, last);
+        Assert.Equal(active, later);
+    }
+
+    [Fact]
     public void CalculaComOSalarioVigenteEGuardaAsEntradas()
     {
         var data = Data(Evaluate(Subject(6000m), Nothing));

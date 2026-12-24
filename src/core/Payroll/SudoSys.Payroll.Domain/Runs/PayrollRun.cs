@@ -38,6 +38,8 @@ public sealed class PayrollRun
 
     public RunState State { get; private set; }
 
+    public DateOnly FirstDayOfCompetence => new(Competence.Year, Competence.Month, 1);
+
     public DateOnly LastDayOfCompetence =>
         new(Competence.Year, Competence.Month, DateTime.DaysInMonth(Competence.Year, Competence.Month));
 

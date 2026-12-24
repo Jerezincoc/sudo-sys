@@ -147,10 +147,13 @@ public static class PayrollRunEndpoints
                     return Problems.Result(StatusCodes.Status404NotFound, everyone.Error);
                 }
 
-                List<EmployeeView> shown = [.. everyone.Value.Skip((page - 1) * pageSize).Take(pageSize)];
+                var members = await payroll.MembersAsync(
+                    run.Id, [.. everyone.Value.Select(Facts)], cancellationToken);
+                List<EmployeeView> included = [.. everyone.Value.Where(employee => members.Contains(employee.Id))];
+                List<EmployeeView> shown = [.. included.Skip((page - 1) * pageSize).Take(pageSize)];
                 var lines = await payroll.LinesAsync(run, [.. shown.Select(Facts)], cancellationToken);
                 var sheet = await calculation.SheetAsync(
-                    run.Id, [.. everyone.Value.Select(Subject)], cancellationToken);
+                    run.Id, [.. included.Select(Subject)], cancellationToken);
                 return Results.Ok(new
                 {
                     run.Id,
@@ -165,7 +168,7 @@ public static class PayrollRunEndpoints
                     counts = sheet.Counts,
                     items = shown.Zip(lines, (employee, line) =>
                         SheetRow(employee, line, sheet.Lines[employee.Id])),
-                    total = everyone.Value.Count,
+                    total = included.Count,
                     page,
                     pageSize
                 });
@@ -250,7 +253,7 @@ public static class PayrollRunEndpoints
 
     internal static CalculationSubject Subject(EmployeeView employee) => new(
         employee.Id, CompanyId.From(employee.CompanyId).Value, employee.AdmissionDate, new Money(employee.BaseSalary),
-        employee.Cpf);
+        employee.Cpf, employee.TerminationDate);
 
     internal static object Totals(CalculationTotals totals) => new
     {
@@ -265,7 +268,7 @@ public static class PayrollRunEndpoints
     private static RunScope Scope(HttpContext http) => new(http.CompanyAccess().Only);
 
     private static EmploymentFacts Facts(EmployeeView employee) =>
-        new(employee.Id, CompanyId.From(employee.CompanyId).Value, employee.AdmissionDate);
+        new(employee.Id, CompanyId.From(employee.CompanyId).Value, employee.AdmissionDate, employee.TerminationDate);
 
     private static IResult Failure(Error error)
     {

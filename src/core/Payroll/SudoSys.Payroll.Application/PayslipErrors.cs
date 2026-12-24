@@ -13,6 +13,12 @@ public static class PayslipErrors
     public static Error CompetenceBeforeAdmission { get; } =
         new("payroll.competence_before_admission", "Competence is before the admission month.");
 
+    public static Error CompetenceAfterTermination { get; } =
+        new("payroll.competence_after_termination", "Competence is after the termination month.");
+
+    public static Error TerminationProrationNotImplemented { get; } =
+        new("payroll.termination_proration_not_implemented", "Proporcional ainda não implementado.");
+
     public static Error ProrationNotImplemented { get; } =
         new("payroll.admission_proration_not_implemented", "Proporcional ainda não implementado.");
 }

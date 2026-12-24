@@ -29,6 +29,18 @@ internal sealed class RunStore(PayrollDbContext context) : IRunStore
             .Where(movement => movement.RunId == runId && employmentIds.Contains(movement.EmploymentId))
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlySet<Guid>> ListRecordedAsync(
+        Guid runId, IReadOnlyCollection<Guid> employmentIds, CancellationToken cancellationToken)
+    {
+        var moved = context.Set<Movement>()
+            .Where(movement => movement.RunId == runId && employmentIds.Contains(movement.EmploymentId))
+            .Select(movement => movement.EmploymentId);
+        var calculated = context.Set<CalculationRow>()
+            .Where(calculation => calculation.RunId == runId && employmentIds.Contains(calculation.EmploymentId))
+            .Select(calculation => calculation.EmploymentId);
+        return (await moved.Union(calculated).ToListAsync(cancellationToken)).ToHashSet();
+    }
+
     public async Task<IReadOnlyDictionary<Guid, int>> EarlierDependentsAsync(
         PayrollRun run, IReadOnlyCollection<Guid> employmentIds, CancellationToken cancellationToken)
     {
