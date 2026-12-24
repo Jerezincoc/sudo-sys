@@ -341,3 +341,9 @@ Regras:
 - Commit: HEAD desta entrada
 - Decisões/pendências: PROP-007 §4 e §5
 - Próximo passo: revisão; tela do cálculo e da conferência
+
+## 2026-12-24T02:29:11+00:00 — Claude — backup e restauração (início)
+
+- Branch: `claude/project-thread-77gk7j-backup`
+- Ação/tarefa: comandos `backup` e `restore` no host da API (OD-005/OD-006), com manifesto versionado, criptografia e verificação
+- Arquivos esperados: `src/api`, `tests/SudoSys.Api.IntegrationTests`, CI, README, PROP nova
