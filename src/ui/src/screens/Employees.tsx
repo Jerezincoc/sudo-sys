@@ -150,7 +150,8 @@ function EmployeeForm({
   const [form, setForm] = useState(initial);
   const set = (key: keyof typeof initial) => (value: string) => setForm((current) => ({ ...current, [key]: value }));
   // Salário ou cargo diferentes pedem o mês a partir do qual valem: nada de presumir.
-  const changed = !!employee && (form.jobTitle !== initial.jobTitle || parseMoney(form.salary) !== employee.baseSalary);
+  const salary = parseMoney(form.salary);
+  const changed = !!employee && (form.jobTitle !== initial.jobTitle || (salary !== null && salary !== employee.baseSalary));
   const dirty = (Object.keys(initial) as (keyof typeof initial)[]).some((key) => form[key] !== initial[key]);
 
   const { busy, error, setError, submit } = useSubmit(

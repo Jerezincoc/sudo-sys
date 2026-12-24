@@ -63,6 +63,7 @@ button.icon-button:hover:not(:disabled) { background: var(--selection); }
 button.icon-button.primary { background: var(--action); border-color: var(--action); color: var(--action-ink); }
 button.icon-button.primary:hover:not(:disabled) { background: var(--action-strong); }
 button.icon-button.quiet { color: inherit; border: 0; }
+button.icon-button:disabled { background: transparent; border-color: transparent; color: var(--line-strong); opacity: 0.4; }
 .tip { position: fixed; z-index: 10; display: flex; align-items: center; gap: 0.25rem; background: var(--ink); color: #fff; font: 500 0.8125rem/1.3 'IBM Plex Sans', system-ui, sans-serif; text-align: left; white-space: nowrap; padding: 0.3rem 0.55rem; border-radius: 0.25rem; box-shadow: 0 0.25rem 0.75rem rgb(26 27 46 / 0.3); }
 .tip::before { content: ''; position: absolute; inset: -0.5rem; z-index: -1; }
 kbd { font: 0.75rem ui-monospace, Consolas, monospace; border: 1px solid currentColor; border-radius: 0.15rem; padding: 0 0.3rem; margin-left: 0.4rem; }
@@ -160,7 +161,7 @@ td.money { font-size: 0.9375rem; font-weight: 700; }
 .signal.outdated, .signal.alerts { color: var(--warning-ink); background: var(--warning-paper); }
 .signal.blocked { color: #fff; background: var(--danger); }
 .payroll th, .payroll td { padding-inline: 0.4rem; }
-.payroll td .name { display: block; font-weight: 600; }
+.payroll td .name { display: block; font-weight: 600; white-space: nowrap; }
 .payroll td small { color: var(--ink-muted); }
 .payroll tbody tr[data-checked], .payroll tbody tr[data-checked]:hover, .payroll tbody tr[data-checked]:focus-within { background: #ddf1df; color: #14532d; }
 .payroll tbody tr[data-checked] small, .payroll tbody tr[data-checked] .icon-button { color: #14532d; }
@@ -173,11 +174,12 @@ td.money { font-size: 0.9375rem; font-weight: 700; }
 .filter { display: inline-flex; align-items: center; gap: 0.1rem; color: var(--ink-muted); font-size: 0.75rem; }
 button.icon-button[aria-pressed='true'] { background: var(--selection); border-color: var(--action); }
 .line-detail { position: sticky; bottom: -1rem; background: var(--paper); border-top: 1px solid var(--line); padding: 0.35rem 0; margin: 0; }
-.memory-panel { flex: 0 1 28rem; max-height: calc(100vh - 11rem); overflow: auto; }
+.memory-panel { flex: 0 1 26rem; max-height: calc(100vh - 11rem); overflow: auto; }
 .memory-panel header { display: flex; justify-content: space-between; align-items: center; gap: var(--space); }
 .memory-panel .memory th:not(:first-child) { width: auto; }
 .memory-panel th, .memory-panel td { padding-inline: 0.3rem; }
 .memory-panel ul { padding-left: 1.1rem; }
+.card.memory-panel dl div:last-child dd { font-size: inherit; font-weight: inherit; }
 .window.wide { width: min(64rem, calc(100vw - 2rem)); }
 .window-body { padding: 1rem; overflow-x: auto; }
 fieldset { border: 1px solid var(--line); border-radius: 0.25rem; margin: 0 0 0.75rem; padding: 0.5rem 0.75rem; min-width: 0; overflow-x: auto; }
@@ -185,6 +187,7 @@ legend { font-weight: 600; }
 select { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 0.25rem; min-height: 2rem; padding: 0 0.25rem; }
 .entries th, .entries td { padding: 0.2rem; }
 .entries th { white-space: normal; }
+.entries thead td { border-bottom: 2px solid var(--chrome); }
 .entries input.amount { width: 7rem; text-align: right; }
 .entries select { width: 100%; }
 
