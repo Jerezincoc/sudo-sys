@@ -2,6 +2,7 @@ import { useState, type KeyboardEvent } from 'react';
 import type { Session } from '../api/client';
 import type { Me } from '../api/types';
 import { ErrorText } from '../components/Field';
+import { IconButton } from '../components/IconButton';
 import { t } from '../i18n/pt-BR';
 import { errorMessage } from '../lib/errors';
 import { afterCompanySaved, afterEmployeeSaved, type OpenTab } from '../lib/tabs';
@@ -26,6 +27,7 @@ export function Workspace({
   const [open, setOpen] = useState<OpenTab[]>([]);
   const [current, setCurrent] = useState(HOME);
   const [error, setError] = useState<string | null>(null);
+  const [savedAt, setSavedAt] = useState<string | null>(null);
   const permissions = new Set(me.permissions);
   const tabs = [
     { id: HOME, label: t.companies.tab },
@@ -75,6 +77,10 @@ export function Workspace({
     }
   }
 
+  function markSaved() {
+    setSavedAt(new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }));
+  }
+
   async function logout() {
     try {
       await session.logout();
@@ -90,16 +96,22 @@ export function Workspace({
       <a className="skip" href="#content">
         {t.app.skipToContent}
       </a>
-      <header className="appbar">
-        <span className="brand">{t.app.name}</span>
-        <span className="user">{me.displayName}</span>
-        <button type="button" onClick={onChangePassword}>
-          {t.shell.changePassword}
-        </button>
-        <button type="button" onClick={logout}>
-          {t.shell.logout}
-        </button>
-      </header>
+      <nav className="rail" aria-label={t.shell.modules}>
+        <IconButton
+          label={t.companies.tab}
+          icon="companies"
+          side="right"
+          aria-current={current === HOME ? 'page' : undefined}
+          onClick={() => {
+            setCurrent(HOME);
+            focusSoon(`panel-${HOME}`);
+          }}
+        />
+        <div className="rail-end">
+          <IconButton label={t.shell.changePassword} icon="password" side="right" onClick={onChangePassword} />
+          <IconButton label={t.shell.logout} icon="logout" side="right" onClick={logout} />
+        </div>
+      </nav>
       <div className="tabs" role="tablist" aria-label={t.shell.tabs}>
         {tabs.map((tab, index) => (
           <div key={tab.id} className="tab" data-selected={tab.id === current || undefined}>
@@ -116,9 +128,7 @@ export function Workspace({
               {tab.label}
             </button>
             {tab.id !== HOME && (
-              <button type="button" className="quiet" aria-label={t.shell.closeTab(tab.label)} onClick={() => close(tab.id)}>
-                ×
-              </button>
+              <IconButton label={t.shell.closeTab(tab.label)} icon="close" className="quiet" onClick={() => close(tab.id)} />
             )}
           </div>
         ))}
@@ -131,7 +141,10 @@ export function Workspace({
             permissions={permissions}
             active={current === HOME}
             onOpenEmployees={(company) => openTab({ id: company.id, company })}
-            onSaved={(saved) => setOpen((list) => afterCompanySaved(list, saved))}
+            onSaved={(saved) => {
+              markSaved();
+              setOpen((list) => afterCompanySaved(list, saved));
+            }}
           />
         </section>
         {open.map(({ id, company, employee, stamp }) => (
@@ -151,14 +164,23 @@ export function Workspace({
                 permissions={permissions}
                 active={current === id}
                 company={company}
-                onSaved={(saved) => setOpen((list) => afterEmployeeSaved(list, saved))}
+                onSaved={(saved) => {
+                  markSaved();
+                  setOpen((list) => afterEmployeeSaved(list, saved));
+                }}
                 onOpenPayslip={(selected) => openTab({ id: `payslip-${selected.id}`, company, employee: selected })}
               />
             )}
           </section>
         ))}
       </main>
-      <footer className="statusbar">{t.shell.keys}</footer>
+      <footer className="statusbar">
+        <span role="status">{savedAt && t.shell.savedAt(savedAt)}</span>
+        <span>{t.shell.keys}</span>
+        <span className="who">
+          {t.app.name} · {me.displayName}
+        </span>
+      </footer>
     </div>
   );
 }
