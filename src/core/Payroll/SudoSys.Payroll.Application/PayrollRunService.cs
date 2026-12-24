@@ -34,7 +34,7 @@ public sealed record MovementLine(
     IReadOnlyList<string> Warnings,
     IReadOnlyList<string> Impediments);
 
-public sealed class PayrollRunService(IRunStore store, TimeProvider time)
+public sealed class PayrollRunService(IRunStore store, ILegalTableStore legalTables, TimeProvider time)
 {
     public const int MaxPageSize = 200;
 
@@ -63,6 +63,13 @@ public sealed class PayrollRunService(IRunStore store, TimeProvider time)
         if (run.IsFailure)
         {
             return Result.Failure<RunView>(run.Error);
+        }
+
+        // Há uma folha por competência e o mês de pagamento não se edita: sem IRRF, ela ficaria impedida para sempre.
+        var tables = await legalTables.LoadAsync(cancellationToken);
+        if (!tables.Tables.Irrf.Any(table => table.EffectiveFrom <= payment.Value))
+        {
+            return Result.Failure<RunView>(RunErrors.PaymentMonthWithoutTable);
         }
 
         store.Add(run.Value);

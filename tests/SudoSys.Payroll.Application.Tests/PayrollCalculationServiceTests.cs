@@ -58,7 +58,7 @@ public class PayrollCalculationServiceTests
         Assert.DoesNotContain("start", _calculations.Events);
     }
 
-    private async Task<Guid> RunAsync() => (await new PayrollRunService(_runs, TimeProvider.System)
+    private async Task<Guid> RunAsync() => (await new PayrollRunService(_runs, new Legal(), TimeProvider.System)
         .CreateAsync(RunScope.All, Company, "02/2026", "02/2026", default)).Value.Id;
 
     private Task<Result<CalculationSummary>> CalculateAsync(Guid run, IReadOnlyList<Guid>? selection = null) =>
