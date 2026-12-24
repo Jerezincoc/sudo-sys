@@ -94,6 +94,21 @@ public sealed class EmployeeCsvTests
         }
     }
 
+    [Theory]
+    [InlineData(true, "Jo\u00e3o", new byte[] { 0xE9 })]
+    [InlineData(false, "Jo\u00e3o", new byte[] { 0xE9 })]
+    [InlineData(true, "Joao", new byte[] { 0xE9 })]
+    public void RecusaUtf8ComByteInvalidoEmVezDeRelerComo1252(bool bom, string name, byte[] broken)
+    {
+        byte[] bytes =
+        [
+            .. bom ? Encoding.UTF8.GetPreamble() : [], .. Encoding.UTF8.GetBytes(Header + name), .. broken,
+            .. ";12345678909;05/03/2026;1000;Auxiliar"u8
+        ];
+
+        Assert.Equal("employee_import.encoding_invalid", EmployeeCsv.Read(bytes).Error?.Code);
+    }
+
     [Fact]
     public void IgnoraLinhasEmBrancoEColunasVaziasNoFimContandoALinhaDoArquivo()
     {

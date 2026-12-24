@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 using SudoSys.Registry.Application;
 using SudoSys.Registry.Domain;
@@ -179,6 +180,21 @@ internal sealed class RegistryStore(RegistryDbContext context) : IRegistryStore
             row.EmploymentId, row.Operation, row.Field, row.ValueBefore, row.ValueAfter))], total);
     }
 
+    public async Task<IRegistryTransaction> LockCompanyAsync(CompanyId id, CancellationToken cancellationToken)
+    {
+        var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await context.Database.ExecuteSqlAsync(
+            $"SELECT 1 FROM registry.companies WHERE id = {id.Value} FOR UPDATE", cancellationToken);
+        return new Transaction(transaction);
+    }
+
+    private sealed class Transaction(IDbContextTransaction transaction) : IRegistryTransaction
+    {
+        public Task CommitAsync(CancellationToken cancellationToken) => transaction.CommitAsync(cancellationToken);
+
+        public ValueTask DisposeAsync() => transaction.DisposeAsync();
+    }
+
     public void Add(Company company) => context.Add(company);
 
     public void Add(Person person) => context.Add(person);
@@ -201,6 +217,11 @@ internal sealed class RegistryStore(RegistryDbContext context) : IRegistryStore
             context.ChangeTracker.Clear();
             return SaveOutcome.Conflict;
         }
+        catch (Exception exception) when (IsDeadlock(exception))
+        {
+            context.ChangeTracker.Clear();
+            return SaveOutcome.Conflict;
+        }
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException
         {
             SqlState: PostgresErrorCodes.UniqueViolation,
@@ -217,4 +238,9 @@ internal sealed class RegistryStore(RegistryDbContext context) : IRegistryStore
             };
         }
     }
+
+    // O EF embrulha a falha transitória em outra exceção.
+    private static bool IsDeadlock(Exception exception) =>
+        exception is PostgresException { SqlState: PostgresErrorCodes.DeadlockDetected }
+        || (exception.InnerException is { } inner && IsDeadlock(inner));
 }

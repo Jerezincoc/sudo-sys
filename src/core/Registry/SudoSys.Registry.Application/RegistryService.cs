@@ -210,6 +210,10 @@ public sealed class RegistryService(IRegistryStore store, TimeProvider time)
             return Result.Failure<EmployeeImport>(RegistryErrors.CompanyNotFound);
         }
 
+        // Trava antes de ler quem já é empregado: duas importações juntas não veem o mesmo "ainda não".
+        await using var transaction = commit
+            ? await store.LockCompanyAsync(company.Id, cancellationToken)
+            : null;
         var parsed = rows.Select(row => (row.Line, row.Data, Cpf: Cpf.Create(row.Data.Cpf))).ToList();
         var people = (await store.ListPeopleByCpfAsync(
                 [.. parsed.Where(row => row.Cpf.IsSuccess).Select(row => row.Cpf.Value).Distinct()],
@@ -253,7 +257,7 @@ public sealed class RegistryService(IRegistryStore store, TimeProvider time)
             hired.Add((result.Value.Person, result.Value.Employment, existing is null));
         }
 
-        if (!commit || errors.Count > 0)
+        if (transaction is null || errors.Count > 0)
         {
             return Result.Success(new EmployeeImport(errors, 0));
         }
@@ -264,9 +268,13 @@ public sealed class RegistryService(IRegistryStore store, TimeProvider time)
         }
 
         // Qualquer recusa do banco aqui é corrida com outra gravação; o motivo não é revelado.
-        return await store.SaveAsync(cancellationToken) == SaveOutcome.Saved
-            ? Result.Success(new EmployeeImport(errors, hired.Count))
-            : Result.Failure<EmployeeImport>(RegistryErrors.ImportConflict);
+        if (await store.SaveAsync(cancellationToken) != SaveOutcome.Saved)
+        {
+            return Result.Failure<EmployeeImport>(RegistryErrors.ImportConflict);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return Result.Success(new EmployeeImport(errors, hired.Count));
     }
 
     // As regras de admissão, comuns ao cadastro e à importação; não grava nada.
@@ -333,7 +341,7 @@ public sealed class RegistryService(IRegistryStore store, TimeProvider time)
         }
 
         // Dados pessoais valem para todos os vínculos: quem não alcança todos não os altera.
-        var changesPerson = data.Name?.Trim() != person.Name || cpf.Value != person.Cpf;
+        var changesPerson = !person.IsWrittenAs(data.Name) || cpf.Value != person.Cpf;
         if (changesPerson && await store.IsEmployedOutsideAsync(person.Id, access, cancellationToken))
         {
             return Result.Failure<EmployeeView>(RegistryErrors.ScopeForbidden);

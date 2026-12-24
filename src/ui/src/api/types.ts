@@ -42,6 +42,8 @@ export interface ImportRow {
   line: number;
   name: string;
   cpf: string;
+  /** Com os zeros à esquerda que a planilha tirou; nulo quando nada foi completado. */
+  completedCpf: string | null;
   admission: string;
   salary: string;
   jobTitle: string;

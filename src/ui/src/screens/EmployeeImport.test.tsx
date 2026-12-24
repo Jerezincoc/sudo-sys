@@ -10,6 +10,7 @@ const row: ImportRow = {
   line: 2,
   name: 'Ana Fictícia',
   cpf: '12345678909',
+  completedCpf: null,
   admission: '05/03/2026',
   salary: '2.345,67',
   jobTitle: 'Auxiliar',
@@ -38,6 +39,15 @@ describe('importação de empregados', () => {
     expect(html).toContain(t.employeeImport.summary(2, 1));
     expect(html).toContain(`CPF: ${t.errors.codes['employee_import.already_employed']}`);
     expect(html).toContain(t.errors.codes['registry.refused']!);
+  });
+
+  it('mostra o CPF que será gravado quando os zeros foram completados', () => {
+    const html = renderToStaticMarkup(
+      <ImportPreview result={{ ...valid, rows: [{ ...row, cpf: '1234567890', completedCpf: '01234567890' }] }} />,
+    );
+
+    expect(html).toContain('1234567890');
+    expect(html).toContain(t.employeeImport.completedCpf('012.345.678-90'));
   });
 
   it('só libera a gravação com o arquivo inteiro sem erros', () => {

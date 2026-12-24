@@ -139,6 +139,7 @@ export const t = {
     confirm: 'Importar',
     line: 'Linha',
     problems: 'Problemas',
+    completedCpf: (cpf: string) => `Será gravado: ${cpf}`,
     columns: {
       nome: 'Nome',
       cpf: 'CPF',
@@ -360,6 +361,8 @@ export const t = {
       'employee.already_exists': 'Esta pessoa já tem esta admissão nesta empresa.',
       'employee.not_found': 'Empregado não encontrado.',
       'employee_import.file_too_large': 'O arquivo passa de 256 KB.',
+      'employee_import.encoding_invalid':
+        'O arquivo tem caracteres ilegíveis. Salve de novo como “CSV UTF-8” na planilha.',
       'employee_import.not_text': 'O arquivo não é um CSV. Na planilha, use “Salvar como” e escolha CSV.',
       'employee_import.quote_unclosed': 'Há aspas abertas sem fechar no arquivo.',
       'employee_import.empty': 'O arquivo não tem nenhum empregado.',

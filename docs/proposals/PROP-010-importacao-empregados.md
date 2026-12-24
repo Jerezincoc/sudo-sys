@@ -17,11 +17,13 @@ Cabeçalho `nome;cpf;admissao;salario;cargo`, em qualquer ordem, sem colunas ext
 | Item | Aceito |
 |---|---|
 | Separador | `;` ou `,` (com `,`, valores com vírgula entre aspas) |
-| Codificação | UTF-8 (com ou sem BOM) ou Windows-1252 |
+| Codificação | UTF-8 (com ou sem BOM) ou Windows-1252; UTF-8 com byte inválido é recusado, não relido como 1252 |
 | Admissão | dia/mês/ano com quatro algarismos |
 | Salário | `2345,67`, `2.345,67`, `R$ 2.345,67`; `2345.67` é recusado por ser ambíguo |
 | CPF | com ou sem pontuação; só algarismos, de 6 a 10, recebem os zeros à esquerda que a planilha tirou (os dígitos verificadores continuam valendo) |
 | Limites | 1.000 linhas e 256 KB |
+
+A importação trava a empresa enquanto confere e grava, para duas ao mesmo tempo não duplicarem vínculo. Como a prévia responde se um CPF já existe, prévia e gravação têm limite de 10 pedidos por minuto por origem cada (`SudoSys:RateLimit:ImportPerMinute`, PROVISÓRIO) e cada uso vai para o log com usuário, empresa e contagens, sem dados pessoais.
 
 ## 3. Decisões para Jeremias
 
@@ -29,6 +31,8 @@ Cabeçalho `nome;cpf;admissao;salario;cargo`, em qualquer ordem, sem colunas ext
 2. **Pessoa que já existe em outra empresa do Escritório.** Hoje é reaproveitada se o nome for o mesmo, como no cadastro manual (OD-016); nome diferente é erro. Confirmar.
 3. **Limites** de 1.000 linhas e 256 KB: suficientes?
 4. **Outras colunas** (dependentes, desligamento, outros dados) e outros formatos (.xlsx) ficaram de fora.
+
+5. **Sondagem de CPF:** basta o limite e o log, ou a conferência precisa de trilha gravada no banco?
 
 ## 4. Limitações
 

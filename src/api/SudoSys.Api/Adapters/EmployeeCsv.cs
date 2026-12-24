@@ -51,7 +51,11 @@ public static partial class EmployeeCsv
             return Refused("file_too_large");
         }
 
-        var text = Decode(bytes);
+        if (Decode(bytes) is not { } text)
+        {
+            return Refused("encoding_invalid");
+        }
+
         // Planilha (.xlsx) ou "texto Unicode" do Excel têm bytes zero.
         if (text.Contains('\0', StringComparison.Ordinal))
         {
@@ -100,10 +104,12 @@ public static partial class EmployeeCsv
 
     private static EmployeeCsvFile Refused(string reason) => new([], new(null, $"employee_import.{reason}"));
 
-    private static string Decode(byte[] bytes)
+    // Nulo quando é UTF-8 estragado: relido como 1252, "João" seria gravado "JoÃ£o".
+    private static string? Decode(byte[] bytes)
     {
         ReadOnlySpan<byte> content = bytes;
-        if (content.StartsWith(Encoding.UTF8.Preamble))
+        var marked = content.StartsWith(Encoding.UTF8.Preamble);
+        if (marked)
         {
             content = content[Encoding.UTF8.Preamble.Length..];
         }
@@ -114,8 +120,12 @@ public static partial class EmployeeCsv
         }
         catch (DecoderFallbackException)
         {
-            // O "CSV" comum do Excel no Windows.
-            return CodePagesEncodingProvider.Instance.GetEncoding(1252)!.GetString(content);
+            // Com BOM ou com algum acento válido em UTF-8, o arquivo não é 1252.
+            var lenient = Encoding.UTF8.GetString(content);
+            return marked || lenient.Any(letter => letter > '\u007F' && letter != '\uFFFD')
+                ? null
+                // O "CSV" comum do Excel no Windows.
+                : CodePagesEncodingProvider.Instance.GetEncoding(1252)!.GetString(content);
         }
     }
 
