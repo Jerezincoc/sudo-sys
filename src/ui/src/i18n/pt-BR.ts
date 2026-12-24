@@ -386,6 +386,12 @@ export const t = {
       `${month}: ${count} ${count === 1 ? 'linha com resultado desatualizado' : 'linhas com resultado desatualizado'}. Os dados mudaram depois do cálculo.`,
     notCalculatedLines: (month: string, count: number) =>
       `${month}: ${count} ${count === 1 ? 'linha' : 'linhas'} sem cálculo.`,
+    blockedLines: (month: string, count: number) =>
+      `${month}: ${count} ${count === 1 ? 'linha impedida' : 'linhas impedidas'} de calcular, sem valores aqui. Veja o motivo na folha.`,
+    leftOut: (count: number) =>
+      count === 1
+        ? '1 vínculo desligado ainda consta nas folhas e ficou fora desta comparação.'
+        : `${count} vínculos desligados ainda constam nas folhas e ficaram fora desta comparação.`,
     showing: (shown: number, total: number) => `${shown} de ${total} linhas`,
     withoutPercent: (count: number) =>
       count === 1
@@ -406,6 +412,7 @@ export const t = {
       current: 'Calculado',
       outdated: 'Desatualizado',
       not_calculated: 'Não calculado',
+      blocked: 'Impedido',
       off_payroll: 'Fora da folha',
       terminated: 'Desligado',
       absent: 'Não admitido',
@@ -508,6 +515,7 @@ export const t = {
       'registry.refused': 'Não foi possível gravar estes dados.',
       'payroll.run.already_exists': 'Já existe folha desta empresa nesta competência. Abra-a na lista.',
       'payroll.run.not_found': 'Folha não encontrada.',
+      'payroll.run.no_previous_competence': 'Não há competência anterior a esta.',
       'payroll.run.transition_invalid': 'A folha não está em um estado que permita a operação.',
       'payroll.employment_not_in_run': 'Este empregado não faz parte desta folha.',
       'payroll.page.invalid': 'Página inválida.',

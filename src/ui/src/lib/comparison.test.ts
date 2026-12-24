@@ -54,8 +54,8 @@ describe('filtros da comparação', () => {
   it('conta os resultados desatualizados e não calculados de cada lado', () => {
     const stale = [{ ...line('a', null, null), previous: { ...side, state: 'outdated' as const } }, line('b', false, 0)];
     expect(staleCounts(stale)).toEqual({
-      current: { outdated: 0, notCalculated: 0 },
-      previous: { outdated: 1, notCalculated: 0 },
+      current: { outdated: 0, notCalculated: 0, blocked: 0 },
+      previous: { outdated: 1, notCalculated: 0, blocked: 0 },
     });
   });
 });

@@ -15,6 +15,7 @@ const base = {
 const data: RunComparison = {
   runId: 'r2',
   competence: '01/2026',
+  leftOut: 0,
   previous: { competence: '12/2025', runId: 'r1', status: 'available' },
   items: [
     {
@@ -60,6 +61,14 @@ describe('comparação com o mês anterior', () => {
     const text = render(data, 5);
     expect(text).not.toContain('Pessoa Sem Valor');
     expect(text).toContain('1 linha sem percentual não aparece neste filtro.');
+  });
+
+  it('conta as linhas impedidas e quem ficou de fora por desligamento', () => {
+    const blocked = { ...none, state: 'blocked' as const };
+    const text = render({ ...data, leftOut: 2, items: [{ ...data.items[1]!, previous: blocked }] });
+    expect(text).toContain('Impedido');
+    expect(text).toContain('12/2025: 1 linha impedida de calcular');
+    expect(text).toContain('2 vínculos desligados ainda constam nas folhas e ficaram fora desta comparação.');
   });
 
   it('sem folha anterior diz isso e não mostra tabela', () => {

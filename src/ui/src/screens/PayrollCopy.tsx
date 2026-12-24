@@ -92,7 +92,14 @@ export function PayrollCopy({
           {data && <span className="subtitle">{c.from(data.previousCompetence)}</span>}
         </h1>
         <IconButton label={p.otherBack} icon="back" shortcut="Esc" onClick={onBack} />
-        <IconButton label={p.reload} icon="reload" onClick={() => void load()} />
+        <IconButton
+          label={p.reload}
+          icon="reload"
+          onClick={() => {
+            setError(null);
+            void load();
+          }}
+        />
       </div>
       <p className="warning">{c.warning}</p>
       <ErrorText message={error} />

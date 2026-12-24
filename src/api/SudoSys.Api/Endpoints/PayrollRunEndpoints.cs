@@ -276,9 +276,15 @@ public static class PayrollRunEndpoints
                     return Problems.Result(StatusCodes.Status404NotFound, everyone.Error);
                 }
 
+                var competence = Competencia.Parse(run.Competence).Value;
+                if (!competence.HasPrevious)
+                {
+                    return Failure(RunErrors.NoPreviousCompetence);
+                }
+
                 // Com o salário da competência anterior, para saber se o resultado de lá ainda vale.
                 var earlier = await registry.ListAllEmployeesAsync(
-                    access, run.CompanyId, Competencia.Parse(run.Competence).Value.Previous(), cancellationToken);
+                    access, run.CompanyId, competence.Previous(), cancellationToken);
                 if (earlier.IsFailure)
                 {
                     return Problems.Result(StatusCodes.Status404NotFound, earlier.Error);

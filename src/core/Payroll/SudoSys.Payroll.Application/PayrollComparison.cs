@@ -12,6 +12,9 @@ public enum SideState
 
     NotCalculated,
 
+    /// <summary>A linha está impedida de calcular: como na folha, o resultado gravado não é mostrado.</summary>
+    Blocked,
+
     OffPayroll,
 
     /// <summary>Desligado antes daquela competência.</summary>
@@ -67,13 +70,14 @@ public static class PayrollComparison
         }
 
         var membership = !inBefore ? Membership.Entered : !inNow ? Membership.Left : Membership.Stayed;
-        if (membership != Membership.Stayed || current!.Stored is not { } data || previous!.Stored is not { } earlier)
+        if (membership != Membership.Stayed || !HasValues(now) || !HasValues(before))
         {
             return new ComparisonLine(
                 employmentId, membership, membership == Membership.Stayed ? null : true, now, before,
                 null, null, null, []);
         }
 
+        var (data, earlier) = (current!.Stored!, previous!.Stored!);
         var salary = Difference(data.Salary, earlier.Salary);
         var net = Difference(data.Totals.Net, earlier.Totals.Net);
         var dependents = data.Dependents != earlier.Dependents;
@@ -89,6 +93,8 @@ public static class PayrollComparison
     private static bool InPayroll(SideState state) =>
         state is not (SideState.Absent or SideState.OffPayroll or SideState.Terminated);
 
+    private static bool HasValues(ComparisonSide side) => side.State is SideState.Current or SideState.Outdated;
+
     private static ComparisonSide Side(ComparisonInput? input)
     {
         if (input is null)
@@ -99,6 +105,11 @@ public static class PayrollComparison
         if (input.Terminated)
         {
             return new ComparisonSide(SideState.Terminated, null, false, null, null);
+        }
+
+        if (!input.OffPayroll && input.Situation == LineSituation.Blocked)
+        {
+            return new ComparisonSide(SideState.Blocked, null, false, null, null);
         }
 
         if (input.OffPayroll || input.Stored is not { } data)
@@ -128,24 +139,26 @@ public static class PayrollComparison
             .OrderBy(key => key.Kind == "earning" ? 0 : 1)
             .ThenBy(key => key.Description, StringComparer.Ordinal)
             .Select(key => (Key: key, Old: before.GetValueOrDefault(key), New: after.GetValueOrDefault(key)))
-            .Where(pair => pair.Old is null || pair.New is null || !pair.Old.SequenceEqual(pair.New))
+            .Where(pair => pair.Old is null || pair.New is null || !SameSums(pair.Old, pair.New))
             .Select(pair => new EntryChange(
                 pair.Key.Kind, pair.Key.Description, Sum(pair.Old), Sum(pair.New),
-                pair.Old is not null && pair.New is not null
-                && !Incidences(pair.Old).SequenceEqual(Incidences(pair.New))))];
+                pair.Old is not null && pair.New is not null && !pair.Old.Keys.ToHashSet().SetEquals(pair.New.Keys)))];
     }
 
-    // Lançamentos repetidos com a mesma descrição são comparados juntos, em qualquer ordem.
-    private static Dictionary<(string Kind, string Description), List<CalculationLine>> ByName(CalculationData data) =>
+    // Lançamentos repetidos com a mesma descrição valem pela soma de cada combinação de incidências.
+    private static Dictionary<(string Kind, string Description), Dictionary<(bool?, bool?, bool?), Money>> ByName(
+        CalculationData data) =>
         data.Lines.Where(line => line.Kind is "earning" or "deduction")
             .GroupBy(line => (line.Kind, Description: line.Description ?? string.Empty))
             .ToDictionary(group => group.Key, group => group
-                .OrderBy(line => line.Amount.Amount).ThenBy(line => line.Inss).ThenBy(line => line.Irrf)
-                .ThenBy(line => line.Fgts).ToList());
+                .GroupBy(line => (line.Inss, line.Irrf, line.Fgts))
+                .ToDictionary(same => same.Key, same => same.Aggregate(Money.Zero, (sum, line) => sum + line.Amount)));
 
-    private static Money? Sum(List<CalculationLine>? lines) =>
-        lines?.Aggregate(Money.Zero, (sum, line) => sum + line.Amount);
+    private static bool SameSums(
+        Dictionary<(bool?, bool?, bool?), Money> before, Dictionary<(bool?, bool?, bool?), Money> after) =>
+        before.Count == after.Count
+        && before.All(pair => after.TryGetValue(pair.Key, out var sum) && sum == pair.Value);
 
-    private static IEnumerable<(bool?, bool?, bool?)> Incidences(List<CalculationLine> lines) =>
-        lines.Select(line => (line.Inss, line.Irrf, line.Fgts)).Distinct().Order();
+    private static Money? Sum(Dictionary<(bool?, bool?, bool?), Money>? sums) =>
+        sums?.Values.Aggregate(Money.Zero, (total, sum) => total + sum);
 }

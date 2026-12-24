@@ -4,6 +4,9 @@ namespace SudoSys.Payroll.Application;
 
 public static class RunErrors
 {
+    public static Error NoPreviousCompetence { get; } = new(
+        "payroll.run.no_previous_competence", "There is no competence before this one.");
+
     public static Error CompanyNotFound { get; } = new("company.not_found", "Company not found.");
 
     public static Error RunNotFound { get; } = new("payroll.run.not_found", "Payroll run not found.");

@@ -98,9 +98,11 @@ export function ComparisonReport({ data, changedOnly, minPercent }: { data: RunC
       {sides.map(([month, counts]) => (
         <div key={month}>
           {counts.outdated > 0 && <p className="warning">{c.outdatedLines(month, counts.outdated)}</p>}
+          {counts.blocked > 0 && <p className="warning">{c.blockedLines(month, counts.blocked)}</p>}
           {counts.notCalculated > 0 && <p className="warning">{c.notCalculatedLines(month, counts.notCalculated)}</p>}
         </div>
       ))}
+      {data.leftOut > 0 && <p className="warning">{c.leftOut(data.leftOut)}</p>}
       <p role="status" className="count">{c.showing(shown.length, data.items.length)}</p>
       {withoutPercent > 0 && <p className="notice">{c.withoutPercent(withoutPercent)}</p>}
       {shown.length === 0 ? (

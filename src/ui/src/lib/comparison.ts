@@ -43,7 +43,7 @@ export function staleCounts(items: ComparisonLine[]) {
   const count = (side: 'current' | 'previous', state: ComparisonState) =>
     items.filter((item) => item[side].state === state).length;
   return {
-    current: { outdated: count('current', 'outdated'), notCalculated: count('current', 'not_calculated') },
-    previous: { outdated: count('previous', 'outdated'), notCalculated: count('previous', 'not_calculated') },
+    current: { outdated: count('current', 'outdated'), notCalculated: count('current', 'not_calculated'), blocked: count('current', 'blocked') },
+    previous: { outdated: count('previous', 'outdated'), notCalculated: count('previous', 'not_calculated'), blocked: count('previous', 'blocked') },
   };
 }
