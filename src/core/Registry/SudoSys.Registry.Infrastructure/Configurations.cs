@@ -47,7 +47,12 @@ internal sealed class EmploymentConfiguration : IEntityTypeConfiguration<Employm
 {
     public void Configure(EntityTypeBuilder<Employment> builder)
     {
-        builder.ToTable("employments");
+        builder.ToTable("employments", table =>
+        {
+            table.HasCheckConstraint("ck_employments_termination",
+                "(termination_date IS NULL) = (termination_reason IS NULL)");
+            table.HasCheckConstraint("ck_employments_termination_date", "termination_date >= admission_date");
+        });
         builder.HasKey(employment => employment.Id);
         builder.Property(employment => employment.Id).HasColumnName("id").ValueGeneratedNever();
         builder.Property(employment => employment.OfficeId).HasColumnName("office_id");
@@ -55,6 +60,13 @@ internal sealed class EmploymentConfiguration : IEntityTypeConfiguration<Employm
         builder.Property(employment => employment.PersonId).HasColumnName("person_id");
         builder.Property(employment => employment.AdmissionDate).HasColumnName("admission_date");
         builder.Property(employment => employment.SalaryRevision).HasColumnName("salary_revision");
+        builder.Property(employment => employment.TerminationDate).HasColumnName("termination_date");
+        builder.Property(employment => employment.TerminationReason).HasColumnName("termination_reason")
+            .HasMaxLength(Employment.MaxTerminationReasonLength);
+        builder.HasMany(employment => employment.TerminationChanges).WithOne()
+            .HasForeignKey(change => new { change.OfficeId, change.EmploymentId })
+            .HasPrincipalKey(employment => new { employment.OfficeId, employment.Id })
+            .OnDelete(DeleteBehavior.Restrict);
         builder.Ignore(employment => employment.AdmissionCompetence);
         builder.HasMany(employment => employment.Salaries).WithOne()
             .HasForeignKey(record => new { record.OfficeId, record.EmploymentId })
@@ -137,5 +149,25 @@ internal sealed class SalaryCorrectionConfiguration : IEntityTypeConfiguration<S
             .HasForeignKey(correction => new { correction.OfficeId, correction.SalaryRecordId })
             .HasPrincipalKey(record => new { record.OfficeId, record.Id })
             .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class TerminationChangeConfiguration : IEntityTypeConfiguration<TerminationChange>
+{
+    public void Configure(EntityTypeBuilder<TerminationChange> builder)
+    {
+        builder.ToTable("termination_changes");
+        builder.HasKey(change => change.Id);
+        builder.Property(change => change.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(change => change.OfficeId).HasColumnName("office_id");
+        builder.Property(change => change.EmploymentId).HasColumnName("employment_id");
+        builder.Property(change => change.DateBefore).HasColumnName("date_before");
+        builder.Property(change => change.DateAfter).HasColumnName("date_after");
+        builder.Property(change => change.ReasonBefore).HasColumnName("reason_before")
+            .HasMaxLength(Employment.MaxTerminationReasonLength);
+        builder.Property(change => change.ReasonAfter).HasColumnName("reason_after")
+            .HasMaxLength(Employment.MaxTerminationReasonLength);
+        builder.Property(change => change.ChangedBy).HasColumnName("changed_by");
+        builder.Property(change => change.ChangedAt).HasColumnName("changed_at");
     }
 }
