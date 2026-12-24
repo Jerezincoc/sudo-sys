@@ -5,6 +5,12 @@ namespace SudoSys.Payroll.Domain.Calculation;
 
 public static class PayslipCalculator
 {
+    /// <summary>
+    /// Sobe quando uma mudança no código puder alterar um resultado: o que foi calculado pela versão
+    /// anterior passa a desatualizado.
+    /// </summary>
+    public const string EngineVersion = "1";
+
     /// <summary>Holerite só do salário, sem lançamentos avulsos.</summary>
     public static Result<Payslip> Calculate(
         Competencia competencia,

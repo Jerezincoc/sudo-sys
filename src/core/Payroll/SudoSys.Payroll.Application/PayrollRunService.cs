@@ -176,17 +176,13 @@ public sealed class PayrollRunService(IRunStore store, TimeProvider time)
     private static MovementLine Line(
         PayrollRun run, EmploymentFacts employment, MovementContent content, string? version, bool informed)
     {
-        // Sem proporcional definido, quem entrou no meio do mês precisa do salário do mês informado.
-        var admittedMidMonth = employment.AdmissionDate.Day > 1
-            && (employment.AdmissionDate.Year, employment.AdmissionDate.Month)
-                == (run.Competence.Year, run.Competence.Month);
         return new MovementLine(
             employment.Id,
             content,
             version,
             informed ? [] : ["payroll.movement.dependents_not_informed"],
-            admittedMidMonth && !content.OffPayroll && content.MonthSalary is null
-                ? ["payroll.movement.month_salary_required"]
+            PayrollEvaluator.NeedsMonthSalary(run, employment.AdmissionDate, content)
+                ? [PayrollEvaluator.MonthSalaryRequired]
                 : []);
     }
 
