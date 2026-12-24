@@ -269,8 +269,8 @@ public sealed class RegistryService(IRegistryStore store, TimeProvider time)
     }
 
     /// <summary>
-    /// A edição do cadastro só registra salário e cargo se diferirem do que a leitura mostrou, com
-    /// vigência informada ou, sem ela, no mês corrente (na admissão, se esta for futura).
+    /// Com vigência informada, a edição registra salário e cargo se diferirem dos vigentes nela. Sem ela,
+    /// só se diferirem do que a leitura mostrou, no mês corrente (na admissão, se esta for futura).
     /// </summary>
     private Result ChangeContract(Employment employment, EmployeeData data, Authorship author)
     {
@@ -288,14 +288,21 @@ public sealed class RegistryService(IRegistryStore store, TimeProvider time)
 
         var today = CurrentMonth();
         var shown = employment.SalaryAt(today);
-        var unchanged = data.BaseSalary == shown.BaseSalary.Amount && data.JobTitle?.Trim() == shown.JobTitle;
         var admitted = employment.ChangeAdmission(data.AdmissionDate, author);
-        if (admitted.IsFailure || unchanged)
+        if (admitted.IsFailure)
         {
             return admitted;
         }
 
         var admission = employment.AdmissionCompetence;
+        // Antes da admissão não há valor vigente a comparar: a mudança de salário recusa a vigência.
+        var current = requested is null ? shown : requested < admission ? null : employment.SalaryAt(requested);
+        if (current is not null && data.BaseSalary == current.BaseSalary.Amount
+            && data.JobTitle?.Trim() == current.JobTitle)
+        {
+            return admitted;
+        }
+
         return employment.ChangeSalary(
             requested ?? (today < admission ? admission : today),
             new Money(data.BaseSalary), data.JobTitle, null, author);
