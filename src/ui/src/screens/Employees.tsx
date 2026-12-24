@@ -1,7 +1,7 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ApiError, type Session } from '../api/client';
-import type { Company, Employee } from '../api/types';
-import { DataTable, Pager, type Action } from '../components/DataTable';
+import type { Company, Employee, SalaryHistory } from '../api/types';
+import { DataTable, hintOf, labelOf, Pager, type Action } from '../components/DataTable';
 import { ErrorText, Field } from '../components/Field';
 import { IconButton } from '../components/IconButton';
 import { ListView } from '../components/ListView';
@@ -9,7 +9,9 @@ import { usePage } from '../components/usePage';
 import { useSubmit } from '../components/useSubmit';
 import { Window } from '../components/Window';
 import { t } from '../i18n/pt-BR';
+import { errorMessage } from '../lib/errors';
 import { formatCpf, formatDate, formatMoney, parseMoney } from '../lib/format';
+import { isMonth } from '../lib/payslip';
 
 export function Employees({
   session,
@@ -30,8 +32,10 @@ export function Employees({
   const [editing, setEditing] = useState<Employee | 'new' | null>(null);
   const canCreate = permissions.has('registry.employees.create');
   const canEdit = permissions.has('registry.employees.edit');
+  const [history, setHistory] = useState<Employee | null>(null);
   const create = useCallback(() => setEditing('new'), []);
   const actions: Action<Employee>[] = canEdit ? [{ label: t.common.edit, icon: 'edit', keyHint: 'F2', run: setEditing }] : [];
+  actions.push({ label: t.employees.history, icon: 'history', run: setHistory, shortcut: 's' });
   if (permissions.has('payroll.payslips.view')) {
     actions.push({ label: t.payslip.action, icon: 'payslip', run: onOpenPayslip, shortcut: 'h' });
   }
@@ -66,6 +70,7 @@ export function Employees({
         />
       )}
       <Pager page={list.page} pages={list.pages} onChange={list.setPage} />
+      {history && <SalaryHistoryWindow session={session} employee={history} onClose={() => setHistory(null)} />}
       {editing && (
         <EmployeeForm
           session={session}
@@ -107,10 +112,10 @@ function EmployeeCard({ employee, actions }: { employee: Employee; actions: Acti
       <div className="buttons start">
         {actions.map((action) => (
           <IconButton
-            key={action.label}
-            label={action.label}
+            key={action.icon}
+            label={labelOf(action, employee)}
             icon={action.icon}
-            shortcut={action.keyHint ?? action.shortcut?.toUpperCase()}
+            shortcut={hintOf(action)}
             onClick={() => action.run(employee)}
           />
         ))}
@@ -140,9 +145,12 @@ function EmployeeForm({
     admissionDate: employee?.admissionDate ?? '',
     jobTitle: employee?.jobTitle ?? '',
     salary: employee ? formatMoney(employee.baseSalary) : '',
+    effectiveFrom: '',
   };
   const [form, setForm] = useState(initial);
   const set = (key: keyof typeof initial) => (value: string) => setForm((current) => ({ ...current, [key]: value }));
+  // Salário ou cargo diferentes pedem o mês a partir do qual valem: nada de presumir.
+  const changed = !!employee && (form.jobTitle !== initial.jobTitle || parseMoney(form.salary) !== employee.baseSalary);
   const dirty = (Object.keys(initial) as (keyof typeof initial)[]).some((key) => form[key] !== initial[key]);
 
   const { busy, error, setError, submit } = useSubmit(
@@ -153,10 +161,20 @@ function EmployeeForm({
         return;
       }
 
+      const effectiveFrom = form.effectiveFrom.trim();
+      if (changed && !isMonth(effectiveFrom)) {
+        setError(t.payslip.monthInvalid);
+        return;
+      }
+
       // A data do campo já é "AAAA-MM-DD": vai como veio, sem conversão de fuso.
       const data = { name: form.name, cpf: form.cpf, admissionDate: form.admissionDate, jobTitle: form.jobTitle, baseSalary };
       const saved = employee
-        ? await session.request<Employee>('PUT', `/employees/${employee.id}`, { ...data, version: employee.version })
+        ? await session.request<Employee>('PUT', `/employees/${employee.id}`, {
+            ...data,
+            version: employee.version,
+            ...(changed && { effectiveFrom }),
+          })
         : await session.request<Employee>('POST', '/employees', { companyId, ...data });
       onSaved(saved);
     },
@@ -180,6 +198,9 @@ function EmployeeForm({
           </div>
           <Field label={t.employees.jobTitle} value={form.jobTitle} onChange={set('jobTitle')} required maxLength={100} />
           <Field label={t.employees.baseSalary} hint={t.employees.salaryHint} value={form.salary} onChange={set('salary')} required inputMode="decimal" />
+          {changed && (
+            <Field label={t.employees.effectiveFrom} hint={t.employees.effectiveFromHint} value={form.effectiveFrom} onChange={set('effectiveFrom')} required maxLength={7} inputMode="numeric" className="code" />
+          )}
           <ErrorText message={error} />
           <div className="buttons">
             <button type="button" onClick={requestClose}>
@@ -190,6 +211,57 @@ function EmployeeForm({
             </button>
           </div>
         </form>
+      )}
+    </Window>
+  );
+}
+
+function SalaryHistoryWindow({ session, employee, onClose }: { session: Session; employee: Employee; onClose: () => void }) {
+  const [history, setHistory] = useState<SalaryHistory | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let current = true;
+    session.request<SalaryHistory>('GET', `/employees/${employee.id}/salary-history`).then(
+      (result) => current && setHistory(result),
+      (failure) => current && setError(errorMessage(failure)),
+    );
+    return () => {
+      current = false;
+    };
+  }, [session, employee.id]);
+
+  return (
+    <Window title={t.employees.historyOf(employee.name)} wide dirty={false} onClose={onClose}>
+      {() => (
+        <div className="window-body">
+          <ErrorText message={error} />
+          {!history && !error && <p role="status">{t.app.loading}</p>}
+          {history?.items.length === 0 && <p className="empty">{t.employees.historyEmpty}</p>}
+          {!!history?.items.length && (
+            <table>
+              <caption className="sr-only">{t.employees.history}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">{t.employees.effectiveFrom}</th>
+                  <th scope="col" className="number">{t.employees.baseSalary}</th>
+                  <th scope="col">{t.employees.jobTitle}</th>
+                  <th scope="col">{t.employees.reason}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {history.items.map((record) => (
+                  <tr key={record.id}>
+                    <td className="code">{record.effectiveFrom}</td>
+                    <td className="number">{formatMoney(record.baseSalary)}</td>
+                    <td>{record.jobTitle}</td>
+                    <td>{record.reason}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
       )}
     </Window>
   );
