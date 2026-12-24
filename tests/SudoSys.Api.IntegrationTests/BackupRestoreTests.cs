@@ -1,0 +1,206 @@
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+using SudoSys.Api.Backup;
+
+namespace SudoSys.Api.IntegrationTests;
+
+/// <summary>
+/// Ida e volta com <c>pg_dump</c> e <c>pg_restore</c> de verdade (OD-005). Eles não podem ser mais antigos que o
+/// servidor; fora do PATH, informe a pasta em <c>SUDOSYS_PG_BIN</c>.
+/// </summary>
+[Collection(PostgreSqlGroup.Name)]
+public sealed class BackupRestoreTests(PostgreSql database)
+{
+    private const string Password = "senha-do-backup-1";
+
+    private static readonly PgTools Tools = PgTools.FromEnvironment();
+
+    [Fact]
+    public async Task ABackupRestoredIntoANewDatabaseHasTheSameRows()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        await SeedAsync(app);
+        using var folder = new TempFolder();
+        var target = database.ReserveDatabaseName();
+
+        var written = await BackupAsync(app, folder.File);
+        var restored = await RestoreAsync(app, folder.File, target);
+
+        Assert.Equal(written.DumpSha256, restored.DumpSha256);
+        Assert.Equal(await FingerprintAsync(app.ConnectionString), await FingerprintAsync(target));
+        Assert.All(["identity", "registry", "payroll"], context => Assert.NotEmpty(written.Migrations[context]));
+        Assert.Equal([folder.File], Directory.GetFiles(folder.Path));
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(folder.File));
+        }
+    }
+
+    [Fact]
+    public async Task ADatabaseWithAnythingInItIsNotTouched()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        using var folder = new TempFolder();
+        await BackupAsync(app, folder.File);
+        var target = await database.CreateEmptyDatabaseAsync();
+        await PostgreSql.ExecuteAsync(target, "CREATE TABLE ja_existe (id int)");
+
+        var error = await Assert.ThrowsAsync<BackupException>(() => RestoreAsync(app, folder.File, target));
+
+        Assert.Contains("vazio", error.Message, StringComparison.Ordinal);
+        Assert.Equal("public.ja_existe:0:", await FingerprintAsync(target));
+    }
+
+    [Fact]
+    public async Task AnEmptyDatabaseIsAccepted()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        using var folder = new TempFolder();
+        await BackupAsync(app, folder.File);
+        var target = await database.CreateEmptyDatabaseAsync();
+
+        await RestoreAsync(app, folder.File, target);
+
+        Assert.Equal(await FingerprintAsync(app.ConnectionString), await FingerprintAsync(target));
+    }
+
+    [Fact]
+    public async Task ADamagedBackupOrWrongPasswordNeverCreatesTheDatabase()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        using var folder = new TempFolder();
+        await BackupAsync(app, folder.File);
+        var target = database.ReserveDatabaseName();
+
+        await Assert.ThrowsAsync<BackupException>(
+            () => RestoreAsync(app, folder.File, target, password: "outra-senha-qualquer"));
+        var bytes = await File.ReadAllBytesAsync(folder.File);
+        bytes[^1] ^= 1;
+        await File.WriteAllBytesAsync(folder.File, bytes);
+        await Assert.ThrowsAsync<BackupException>(() => RestoreAsync(app, folder.File, target));
+
+        var missing = await Assert.ThrowsAsync<PostgresException>(() => FingerprintAsync(target));
+        Assert.Equal(PostgresErrorCodes.InvalidCatalogName, missing.SqlState);
+    }
+
+    [Fact]
+    public async Task AnExistingFileIsNotOverwrittenAndAFailureLeavesNothingBehind()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        using var folder = new TempFolder();
+        await File.WriteAllTextAsync(folder.File, "outro");
+
+        await Assert.ThrowsAsync<BackupException>(() => BackupAsync(app, folder.File));
+        var other = Path.Combine(folder.Path, "novo.sudobkp");
+        await Assert.ThrowsAsync<BackupException>(() => BackupAsync(app, other, password: "curta"));
+
+        Assert.Equal("outro", await File.ReadAllTextAsync(folder.File));
+        Assert.Equal([folder.File], Directory.GetFiles(folder.Path));
+    }
+
+    [Fact]
+    public async Task APgDumpOlderThanTheServerIsRefused()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return; // O pg_dump falso é um script de shell.
+        }
+
+        await using var app = await ApiApp.StartAsync(database);
+        using var folder = new TempFolder();
+        using var bin = new TempFolder();
+        var fake = Path.Combine(bin.Path, "pg_dump");
+        await File.WriteAllTextAsync(fake, "#!/bin/sh\necho 'pg_dump (PostgreSQL) 9.6.24'\n");
+        File.SetUnixFileMode(fake, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+
+        var error = await Assert.ThrowsAsync<BackupException>(
+            () => BackupAsync(app, folder.File, tools: new PgTools(bin.Path)));
+
+        Assert.Contains("pg_dump 9 é mais antigo que o servidor", error.Message, StringComparison.Ordinal);
+        Assert.Empty(Directory.GetFiles(folder.Path));
+    }
+
+    [Fact]
+    public void ThePasswordGoesOnlyInTheEnvironmentOfTheChild()
+    {
+        var start = new PgTools(null).StartInfo(
+            "pg_dump", "Host=db;Port=5433;Database=d;Username=u;Password=segredo-do-banco;SSL Mode=VerifyFull",
+            ["--format=custom"]);
+
+        Assert.Equal("segredo-do-banco", start.Environment["PGPASSWORD"]);
+        Assert.Equal(["--format=custom"], start.ArgumentList);
+        Assert.Equal(("db", "5433", "d", "u", "verify-full"), (
+            start.Environment["PGHOST"], start.Environment["PGPORT"], start.Environment["PGDATABASE"],
+            start.Environment["PGUSER"], start.Environment["PGSSLMODE"]));
+        Assert.DoesNotContain(start.Environment.Keys, key =>
+            key.StartsWith("SUDOSYS_", StringComparison.Ordinal)
+            || key.StartsWith("ConnectionStrings", StringComparison.Ordinal));
+    }
+
+    private static async Task SeedAsync(ApiApp app)
+    {
+        var browser = await app.SignedInAsync();
+        using var company = await browser.PostAsync(
+            "/companies", new { legalName = "Empresa Fictícia ção", cnpj = "12.ABC.345/01DE-35" });
+        company.EnsureSuccessStatusCode();
+        using var employee = await browser.PostAsync("/employees", new
+        {
+            companyId = (await Browser.JsonAsync(company)).GetProperty("id").GetGuid(),
+            name = "Pessoa de Teste",
+            cpf = "123.456.789-09",
+            admissionDate = "2026-03-02",
+            baseSalary = 2500.50m,
+            jobTitle = "Auxiliar"
+        });
+        employee.EnsureSuccessStatusCode();
+    }
+
+    private static async Task<BackupManifest> BackupAsync(
+        ApiApp app, string file, string password = Password, PgTools? tools = null) =>
+        await DatabaseBackup.CreateAsync(app.Services, app.ConnectionString, file, password, tools ?? Tools);
+
+    private static Task<BackupManifest> RestoreAsync(
+        ApiApp app, string file, string target, string password = Password) =>
+        DatabaseRestore.RunAsync(app.Services, target, file, password, Tools);
+
+    /// <summary>Uma linha por tabela com a contagem e o resumo das linhas.</summary>
+    private static async Task<string> FingerprintAsync(string connectionString)
+    {
+        await using var connection = new NpgsqlConnection(
+            new NpgsqlConnectionStringBuilder(connectionString) { Pooling = false }.ConnectionString);
+        await connection.OpenAsync();
+        var tables = new List<string>();
+        await using (var list = new NpgsqlCommand(
+            """
+            SELECT format('%I.%I', schemaname, tablename) FROM pg_tables
+            WHERE schemaname NOT IN ('pg_catalog', 'information_schema') ORDER BY 1
+            """, connection))
+        await using (var reader = await list.ExecuteReaderAsync())
+        {
+            while (await reader.ReadAsync())
+            {
+                tables.Add(reader.GetString(0));
+            }
+        }
+
+        var lines = new List<string>();
+        foreach (var table in tables)
+        {
+            await using var command = new NpgsqlCommand(
+                $"SELECT count(*) || ':' || coalesce(md5(string_agg(t::text, ',' ORDER BY t::text)), '') FROM {table} t",
+                connection);
+            lines.Add($"{table}:{await command.ExecuteScalarAsync()}");
+        }
+
+        return string.Join('\n', lines);
+    }
+
+    private sealed class TempFolder : IDisposable
+    {
+        public string Path { get; } = Directory.CreateTempSubdirectory("sudosys-backup-").FullName;
+
+        public string File => System.IO.Path.Combine(Path, "copia.sudobkp");
+
+        public void Dispose() => Directory.Delete(Path, recursive: true);
+    }
+}
