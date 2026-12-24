@@ -23,6 +23,16 @@ public interface IAuthenticationStore : IAsyncDisposable
     /// <summary>O escritório desta unidade de trabalho, se existir.</summary>
     Task<Office?> FindOfficeAsync(CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<User>> ListUsersAsync(CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<Role>> ListRolesAsync(CancellationToken cancellationToken);
+
+    /// <summary>A versão lida de um usuário ou perfil desta unidade de trabalho.</summary>
+    string VersionOf(object aggregate);
+
+    /// <summary>Falso quando o nome de usuário já existe, e então nada é gravado.</summary>
+    Task<bool> TrySaveNewUserAsync(CancellationToken cancellationToken);
+
     void Add(Office office);
 
     void Add(Role role);

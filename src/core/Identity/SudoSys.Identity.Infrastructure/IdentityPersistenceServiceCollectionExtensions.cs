@@ -33,6 +33,7 @@ public static class IdentityPersistenceServiceCollectionExtensions
         services.AddScoped<AccessService>();
         services.AddScoped<SetupService>();
         services.AddScoped<RecoveryService>();
+        services.AddScoped<UserAdministrationService>();
         return services;
     }
 }

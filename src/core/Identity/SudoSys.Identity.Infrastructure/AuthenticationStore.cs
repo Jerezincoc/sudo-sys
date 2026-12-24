@@ -1,4 +1,5 @@
 using System.Data;
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using SudoSys.Identity.Application;
@@ -33,6 +34,32 @@ internal sealed class AuthenticationStore(IdentityDbContext context) : IAuthenti
     {
         var officeId = context.RequiredOfficeId;
         return context.Offices.SingleOrDefaultAsync(office => office.Id == officeId, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<User>> ListUsersAsync(CancellationToken cancellationToken) =>
+        await context.Users.OrderBy(user => user.UserName).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Role>> ListRolesAsync(CancellationToken cancellationToken) =>
+        await context.Roles.OrderBy(role => role.Name).ToListAsync(cancellationToken);
+
+    public string VersionOf(object aggregate) =>
+        ((uint)context.Entry(aggregate).Property("Version").CurrentValue!).ToString(CultureInfo.InvariantCulture);
+
+    public async Task<bool> TrySaveNewUserAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            TableName: "users"
+        })
+        {
+            return false;
+        }
     }
 
     public void Add(Office office) => context.Add(office);
