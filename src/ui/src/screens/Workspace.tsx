@@ -10,8 +10,11 @@ import { Companies } from './Companies';
 import { Employees } from './Employees';
 import { PayrollTab } from './PayrollTab';
 import { PayslipTab } from './PayslipTab';
+import { Users } from './Users';
+import { u } from '../i18n/pt-BR.users';
 
 const HOME = 'companies';
+const USERS = 'users';
 
 /** Abas de trabalho: cada uma continua montada e guarda o próprio estado ao trocar. */
 export function Workspace({
@@ -27,11 +30,13 @@ export function Workspace({
 }) {
   const [open, setOpen] = useState<OpenTab[]>([]);
   const [current, setCurrent] = useState(HOME);
+  const [usersOpen, setUsersOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const permissions = new Set(me.permissions);
   const tabs = [
     { id: HOME, label: t.companies.tab },
+    ...(usersOpen ? [{ id: USERS, label: u.tab }] : []),
     ...open.map(({ id, company, employee, payroll }) => ({
       id,
       label: employee
@@ -58,6 +63,10 @@ export function Workspace({
   function close(id: string) {
     const previous = tabs[tabs.findIndex((tab) => tab.id === id) - 1]!.id;
     setOpen((list) => list.filter((tab) => tab.id !== id));
+    if (id === USERS) {
+      setUsersOpen(false);
+    }
+
     if (current === id) {
       setCurrent(previous);
     }
@@ -112,6 +121,19 @@ export function Workspace({
             focusSoon(`panel-${HOME}`);
           }}
         />
+        {permissions.has('identity.users.view') && (
+          <IconButton
+            label={u.tab}
+            icon="users"
+            side="right"
+            aria-current={current === USERS ? 'page' : undefined}
+            onClick={() => {
+              setUsersOpen(true);
+              setCurrent(USERS);
+              focusSoon(`panel-${USERS}`);
+            }}
+          />
+        )}
         <div className="rail-end">
           <IconButton label={t.shell.changePassword} icon="password" side="right" onClick={onChangePassword} />
           <IconButton label={t.shell.logout} icon="logout" side="right" onClick={logout} />
@@ -153,6 +175,11 @@ export function Workspace({
             }}
           />
         </section>
+        {usersOpen && (
+          <section role="tabpanel" id={`panel-${USERS}`} aria-labelledby={`tab-${USERS}`} tabIndex={-1} hidden={current !== USERS}>
+            <Users session={session} permissions={permissions} active={current === USERS} />
+          </section>
+        )}
         {open.map(({ id, company, employee, payroll, stamp }) => (
           <section
             key={id}

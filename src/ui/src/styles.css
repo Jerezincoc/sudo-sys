@@ -237,3 +237,6 @@ select { font: inherit; color: inherit; background: var(--surface); border: 1px 
   .statusbar .who { display: none; }
   #content section { overflow-x: auto; }
 }
+
+/* Alternância entre usuários e perfis. */
+button[aria-pressed='true'] { background: var(--selection); border-color: var(--action); }
