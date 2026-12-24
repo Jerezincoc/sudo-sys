@@ -1,3 +1,4 @@
+using System.Globalization;
 using SudoSys.SharedKernel;
 
 namespace SudoSys.Registry.Domain;
@@ -76,6 +77,13 @@ public sealed class Employment
         var first = employment.ChangeSalary(employment.AdmissionCompetence, baseSalary, jobTitle, null, author);
         return first.IsFailure ? Result.Failure<Employment>(first.Error) : Result.Success(employment);
     }
+
+    public RecordSnapshot Snapshot() => new(
+        OfficeId, RecordType.Employment, Id.Value, CompanyId,
+        [
+            ("personId", PersonId.Value.ToString()),
+            ("admissionDate", AdmissionDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))
+        ]);
 
     /// <summary>Registro mais recente com início até a competência; antes do primeiro, o primeiro.</summary>
     public SalaryRecord SalaryAt(Competencia competence) =>
