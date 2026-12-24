@@ -168,6 +168,57 @@ public sealed class PayrollRunApiTests(PostgreSql database)
     }
 
     [Fact]
+    public async Task MostraOSalarioEOCargoVigentesNaCompetenciaDaFolha()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        var browser = await app.SignedInAsync();
+        var company = await CompanyAsync(browser, "12ABC34501DE35");
+        var employee = await HireAsync(browser, company, "Ana", "12345678909", "2025-03-10");
+        var history = await Browser.JsonAsync(await browser.GetAsync($"/employees/{employee}/salary-history"));
+        var raise = await browser.PostAsync($"/employees/{employee}/salary-changes", new
+        {
+            effectiveFrom = "02/2026",
+            baseSalary = 4000m,
+            jobTitle = "Analista",
+            version = Text(history, "version")
+        });
+        Assert.Equal(HttpStatusCode.OK, raise.StatusCode);
+
+        foreach (var (competence, salary, title) in new[]
+        {
+            ("01/2026", 3000m, "Auxiliar"), ("02/2026", 4000m, "Analista")
+        })
+        {
+            var run = await OpenAsync(browser, company, competence);
+            var listed = (await RowAsync(browser, run)).GetProperty("employment");
+            var saved = (await Browser.JsonAsync(await browser.PutAsync(
+                $"{Runs}/{run}/movements/{employee}", Movement()))).GetProperty("employment");
+
+            foreach (var shown in new[] { listed, saved })
+            {
+                Assert.Equal(
+                    (salary, title), (shown.GetProperty("baseSalary").GetDecimal(), Text(shown, "jobTitle")));
+            }
+        }
+    }
+
+    [Fact]
+    public async Task AvisaPorCodigoAoAbrirEListarAFolha()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        var browser = await app.SignedInAsync();
+        var company = await CompanyAsync(browser, "12ABC34501DE35");
+
+        var created = await Browser.JsonAsync(await browser.PostAsync(
+            Runs, new { companyId = company, competence = "02/2026", paymentMonth = "01/2026" }));
+        var listed = (await Browser.JsonAsync(await browser.GetAsync($"{Runs}?companyId={company}")))
+            .GetProperty("items")[0];
+
+        Assert.Equal(["payroll.payment_before_competence"], Codes(created, "warnings"));
+        Assert.Equal(["payroll.payment_before_competence"], Codes(listed, "warnings"));
+    }
+
+    [Fact]
     public async Task ExigePermissaoEEscopoPorEmpresa()
     {
         await using var app = await ApiApp.StartAsync(database);

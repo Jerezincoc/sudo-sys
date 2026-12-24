@@ -88,9 +88,13 @@ public sealed class RegistryService(IRegistryStore store, TimeProvider time)
                 access, cnpj.Value, await SaveAsync(() => View(company), cancellationToken), cancellationToken);
     }
 
+    /// <summary>
+    /// Com <paramref name="competence"/>, só quem foi admitido até o fim dela, com o salário e o cargo dela;
+    /// sem ela, todos, com os de hoje.
+    /// </summary>
     public async Task<Result<Page<EmployeeView>>> ListEmployeesAsync(
         CompanyAccess access, Guid? companyId, int page, int pageSize, CancellationToken cancellationToken,
-        DateOnly? admittedUpTo = null)
+        Competencia? competence = null)
     {
         if (!TrySkip(page, pageSize, out var skip))
         {
@@ -109,9 +113,13 @@ public sealed class RegistryService(IRegistryStore store, TimeProvider time)
             filter = company.Id;
         }
 
-        var (items, total) = await store.ListEmploymentsAsync(access, filter, admittedUpTo, skip, pageSize, cancellationToken);
+        DateOnly? admittedUpTo = competence is null
+            ? null
+            : new DateOnly(competence.Year, competence.Month, DateTime.DaysInMonth(competence.Year, competence.Month));
+        var (items, total) = await store.ListEmploymentsAsync(
+            access, filter, admittedUpTo, skip, pageSize, cancellationToken);
         return Result.Success(new Page<EmployeeView>(
-            [.. items.Select(item => View(item.Employment, item.Person))], total, page, pageSize));
+            [.. items.Select(item => View(item.Employment, item.Person, competence))], total, page, pageSize));
     }
 
     /// <summary>Um vínculo com a sua empresa; fora do alcance, é como se não existisse.</summary>

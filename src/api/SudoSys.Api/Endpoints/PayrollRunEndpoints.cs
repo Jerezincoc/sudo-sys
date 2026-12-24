@@ -81,7 +81,7 @@ public static class PayrollRunEndpoints
                     cancellationToken);
                 return run.IsFailure
                     ? Failure(run.Error)
-                    : Results.Created($"/payroll/runs/{run.Value.Id}", run.Value);
+                    : Results.Created($"/payroll/runs/{run.Value.Id}", Summary(run.Value));
             })
             .RequirePermission(PermissionCatalog.PayrollRunsEdit);
 
@@ -103,7 +103,7 @@ public static class PayrollRunEndpoints
                 }
 
                 var (items, total, number, size) = list.Value;
-                return Results.Ok(new { items, total, page = number, pageSize = size });
+                return Results.Ok(new { items = items.Select(Summary), total, page = number, pageSize = size });
             })
             .RequirePermission(PermissionCatalog.PayrollRunsView);
 
@@ -127,10 +127,7 @@ public static class PayrollRunEndpoints
 
                 var competence = Competencia.Parse(run.Competence).Value;
                 var employees = await registry.ListEmployeesAsync(
-                    access, run.CompanyId, page, pageSize, cancellationToken,
-                    new DateOnly(
-                        competence.Year, competence.Month,
-                        DateTime.DaysInMonth(competence.Year, competence.Month)));
+                    access, run.CompanyId, page, pageSize, cancellationToken, competence);
                 if (employees.IsFailure)
                 {
                     return Problems.Result(StatusCodes.Status400BadRequest, employees.Error);
@@ -167,7 +164,8 @@ public static class PayrollRunEndpoints
                 }
 
                 var employee = await registry.FindEmployeeAsync(
-                    http.CompanyAccess(), employmentId, cancellationToken);
+                    http.CompanyAccess(), employmentId, cancellationToken,
+                    Competencia.Parse(run.Value.Competence).Value);
                 if (employee.IsFailure)
                 {
                     return Problems.Result(StatusCodes.Status404NotFound, employee.Error);
@@ -200,6 +198,17 @@ public static class PayrollRunEndpoints
                         : StatusCodes.Status400BadRequest;
         return Problems.Result(status, error);
     }
+
+    private static object Summary(RunView run) => new
+    {
+        run.Id,
+        run.CompanyId,
+        run.Competence,
+        run.Kind,
+        run.PaymentMonth,
+        run.State,
+        warnings = Coded(run.Warnings)
+    };
 
     private static IEnumerable<object> Coded(IReadOnlyList<string> codes) => codes.Select(code => new { code });
 

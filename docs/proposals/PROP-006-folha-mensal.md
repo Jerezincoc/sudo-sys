@@ -12,7 +12,7 @@
 
 ## 2. API
 
-Permissões `payroll.runs.view` e `payroll.runs.edit`, com alcance por empresa. Fora do alcance, empresa e folha respondem como inexistentes. A folha mostra nome, CPF e salário cadastrado; como no holerite, não se exige também a permissão do Cadastro.
+Permissões `payroll.runs.view` e `payroll.runs.edit`, com alcance por empresa. Fora do alcance, empresa e folha respondem como inexistentes. A folha mostra nome, CPF e o salário e cargo vigentes na competência; como no holerite, não se exige também a permissão do Cadastro.
 
 | Rota | Uso |
 |---|---|
@@ -21,7 +21,7 @@ Permissões `payroll.runs.view` e `payroll.runs.edit`, com alcance por empresa. 
 | `GET /payroll/runs/{id}?page=&pageSize=` | Folha e uma linha por vínculo admitido até o fim da competência, por nome (`view`) |
 | `PUT /payroll/runs/{id}/movements/{employmentId}` | Grava o movimento inteiro (`edit`); `version` nula na primeira vez, depois a lida; divergente: 409 `payroll.movement.version_conflict` |
 
-Avisos (não bloqueiam): `payroll.movement.dependents_not_informed` e `payroll.payment_before_competence`. Impedimento (o cálculo não poderá rodar para a linha): `payroll.movement.month_salary_required`.
+Avisos (não bloqueiam, sempre `[{code}]`): `payroll.movement.dependents_not_informed` e `payroll.payment_before_competence`. Impedimento (o cálculo não poderá rodar para a linha): `payroll.movement.month_salary_required`.
 
 ## 3. Escolhas revisáveis
 
@@ -38,5 +38,5 @@ Avisos (não bloqueiam): `payroll.movement.dependents_not_informed` e `payroll.p
 3. **[ABERTO] Dependentes.** Hoje são um número no movimento. Falta decidir se vão para o Cadastro (com nome, parentesco e vigência) e se IRRF e salário-família usam contagens diferentes.
 4. **[ABERTO] Desligados.** O Cadastro não tem desligamento: quem saiu aparece e deve ser marcado **fora da folha** com o motivo, todo mês. Falta o desligamento no Cadastro e a rescisão.
 5. **[ABERTO] Mesmo CPF em dois vínculos.** São duas linhas independentes, cada uma com os seus dependentes. Falta decidir a apuração conjunta de INSS e IRRF e como evitar contar o dependente duas vezes.
-6. O salário cadastrado continua sem vigência (PROP-005 §5): a linha mostra o atual, mesmo em competência passada. O cálculo da folha precisará guardar o salário usado.
+6. A linha mostra o salário e o cargo com vigência na competência, lidos na hora: uma correção no histórico muda o que folhas passadas mostram. O cálculo da folha precisará guardar o salário usado.
 7. Não há consulta da trilha pela API, exclusão de folha ou de movimento, fechamento nem reabertura (PD-010 segue [ABERTO]).

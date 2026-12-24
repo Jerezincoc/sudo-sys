@@ -312,3 +312,13 @@ Regras:
 - Commit: HEAD desta entrada
 - Decisões/pendências: PROP-006 §4 (proporcional, mês de pagamento, dependentes, desligados, mesmo CPF em dois vínculos)
 - Próximo passo: revisão; tela do movimento; cálculo da folha
+
+## 2026-12-24T00:03:00+00:00 — Claude — integração do histórico salarial à folha mensal
+
+- Branch: `claude/project-thread-77gk7j-movimento`
+- Ação/tarefa: merge de `claude/project-thread-77gk7j-historico`; a folha mostra salário e cargo vigentes na competência; `warnings` como `[{code}]` ao abrir e listar folhas
+- Arquivos afetados: `src/core/Registry/SudoSys.Registry.Application`, `src/api`, `tests`, PROP-006 (folha mensal)
+- Testes/validações: `dotnet test` (506) e build Release sem avisos; `migrate` do zero e a partir da main com esquema idêntico; vitest e typecheck de `src/ui`. Local com SDK 10.0.116 (`global.json` ajustado só temporariamente)
+- Commit: HEAD desta entrada
+- Decisões/pendências: há dois documentos numerados PROP-006 (histórico salarial e folha mensal)
+- Próximo passo: revisão
