@@ -10,9 +10,17 @@ using SudoSys.Payroll.Infrastructure;
 using SudoSys.Registry.Infrastructure;
 using SudoSys.SharedKernel;
 
-// Verbos de linha de comando; o resto dos argumentos é configuração.
-var command = args.FirstOrDefault() is "migrate" or RecoverPasswordCommand.Name ? args[0] : null;
-var builder = WebApplication.CreateBuilder(command is null ? args : args[1..]);
+// Verbos de linha de comando (backup e restore pedem o arquivo); o resto dos argumentos é configuração.
+var command = args.FirstOrDefault() is "migrate" or RecoverPasswordCommand.Name
+    or BackupCommands.Backup or BackupCommands.Restore ? args[0] : null;
+var file = command is BackupCommands.Backup or BackupCommands.Restore ? args.ElementAtOrDefault(1) : null;
+if (command is BackupCommands.Backup or BackupCommands.Restore && (file is null || file.StartsWith('-')))
+{
+    Console.Error.WriteLine($"Uso: {command} <arquivo>");
+    return 2;
+}
+
+var builder = WebApplication.CreateBuilder(command is null ? args : args[(file is null ? 1 : 2)..]);
 
 var connectionString = builder.Configuration.GetConnectionString("SudoSys")
     ?? throw new InvalidOperationException("Set the ConnectionStrings__SudoSys environment variable.");
@@ -61,6 +69,11 @@ if (command == "migrate")
 if (command == RecoverPasswordCommand.Name)
 {
     return await RecoverPasswordCommand.RunAsync(app.Services);
+}
+
+if (file is not null)
+{
+    return await BackupCommands.RunAsync(app.Services, command!, file, connectionString);
 }
 
 // Chave curta ou ilegível impede subir, em vez de falhar no primeiro login.

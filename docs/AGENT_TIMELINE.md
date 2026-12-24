@@ -341,3 +341,33 @@ Regras:
 - Commit: HEAD desta entrada
 - Decisões/pendências: PROP-007 §4 e §5
 - Próximo passo: revisão; tela do cálculo e da conferência
+
+## 2026-12-24T02:29:11+00:00 — Claude — backup e restauração (início)
+
+- Branch: `claude/project-thread-77gk7j-backup`
+- Ação/tarefa: comandos `backup` e `restore` no host da API (OD-005/OD-006), com manifesto versionado, criptografia e verificação
+- Arquivos esperados: `src/api`, `tests/SudoSys.Api.IntegrationTests`, CI, README, PROP nova
+
+## 2026-12-24T02:35:02+00:00 — Claude — backup e restauração do banco
+
+- Branch: `claude/project-thread-77gk7j-backup`
+- Ação/tarefa: comandos `backup` e `restore` no host da API, com `pg_dump`/`pg_restore`, arquivo cifrado (AES-256-GCM, PBKDF2), manifesto versionado, verificação antes de restaurar e restauração só em banco novo ou vazio. CI passa a instalar o cliente do PostgreSQL 18. Nenhum item [ABERTO] fechado
+- Arquivos afetados: `src/api`, `tests/SudoSys.Api.IntegrationTests`, `.github/workflows/ci.yml`, `.gitignore`, README, PROP-008
+- Testes/validações: `dotnet test -c Release` com PostgreSQL 16 (579 testes), ida e volta real incluída. O passo novo do CI ainda não rodou. Local com SDK 10.0.116 (`global.json` ajustado só temporariamente)
+- Commit: HEAD desta entrada
+- Decisões/pendências: PROP-008 §4 (agendamento e retenção, restauração periódica dos backups reais, gestão da senha, storage, `jwt.key`, backup exigido antes de migration destrutiva)
+- Próximo passo: revisão
+
+## 2026-12-24T02:39:38+00:00 — Claude — correções da revisão do backup
+
+- Branch: `claude/project-thread-77gk7j-backup` (PR 16)
+- Ação/tarefa: falha ao ler o backup não trava mais o `restore`; `SSL Mode=VerifyFull` sem certificado raiz funciona e `VerifyCA` explica o que falta; ferramentas em `LC_ALL=C`; conexão sem `Database` é recusada no início
+- Testes/validações: `dotnet test -c Release` com PostgreSQL 16 (585 testes). Sem servidor com TLS local: o caso TLS é testado só no ambiente passado ao processo filho
+- Commit: HEAD desta entrada
+
+## 2026-12-24T02:59:54+00:00 — Claude — backup de banco incompleto e interrupção
+
+- Branch: `claude/project-thread-77gk7j-backup` (PR 16)
+- Ação/tarefa: o backup funciona em banco vazio ou sem o esquema de um módulo (antes do `migrate`); SIGTERM, SIGINT e SIGHUP apagam o `.partial`; `.partial` órfão é explicado em pt-BR
+- Testes/validações: `dotnet test -c Release` com PostgreSQL 16 (589 testes), SIGTERM testado em processo real
+- Commit: HEAD desta entrada

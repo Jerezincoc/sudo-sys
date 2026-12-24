@@ -11,3 +11,6 @@ target/
 # Added by code-review-graph
 .code-review-graph/
 .artifacts/
+# Backups têm dados pessoais, mesmo cifrados.
+*.sudobkp
+*.sudobkp.partial
