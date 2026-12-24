@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using SudoSys.Api.Backup;
@@ -197,6 +199,101 @@ public sealed class BackupRestoreTests(PostgreSql database)
         Assert.Contains("Database", backup.Message, StringComparison.Ordinal);
         Assert.Contains("Database", restore.Message, StringComparison.Ordinal);
         Assert.Empty(Directory.GetFiles(folder.Path));
+    }
+
+    [Fact]
+    public async Task AnEmptyDatabaseCanBeBackedUpAndRestored()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        var empty = await database.CreateEmptyDatabaseAsync();
+        using var folder = new TempFolder();
+
+        var manifest = await DatabaseBackup.CreateAsync(app.Services, empty, folder.File, Password, Tools);
+        await RestoreAsync(app, folder.File, database.ReserveDatabaseName());
+
+        Assert.All(manifest.Migrations.Values, Assert.Empty);
+    }
+
+    [Fact]
+    public async Task ADatabaseMissingAModuleIsBackedUpBeforeTheMigrate()
+    {
+        // Como um banco de uma versão anterior à que criou o módulo, antes do migrate.
+        await using var app = await ApiApp.StartAsync(database);
+        await PostgreSql.ExecuteAsync(app.ConnectionString, "DROP SCHEMA payroll CASCADE");
+        using var folder = new TempFolder();
+        var target = database.ReserveDatabaseName();
+
+        var manifest = await BackupAsync(app, folder.File);
+        await RestoreAsync(app, folder.File, target);
+
+        Assert.Empty(manifest.Migrations["payroll"]);
+        Assert.NotEmpty(manifest.Migrations["identity"]);
+        Assert.NotEmpty(manifest.Migrations["registry"]);
+        Assert.Equal(await FingerprintAsync(app.ConnectionString), await FingerprintAsync(target));
+    }
+
+    [Fact]
+    public async Task ALeftoverPartialFileIsExplainedAndKept()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        using var folder = new TempFolder();
+        await File.WriteAllTextAsync(folder.File + ".partial", "sobra");
+
+        var error = await Assert.ThrowsAsync<BackupException>(() => BackupAsync(app, folder.File));
+
+        Assert.Contains(".partial", error.Message, StringComparison.Ordinal);
+        Assert.Contains("apague", error.Message, StringComparison.Ordinal);
+        Assert.Equal("sobra", await File.ReadAllTextAsync(folder.File + ".partial"));
+    }
+
+    [Fact]
+    public async Task ATerminatedBackupRemovesItsPartialFile()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return; // SIGTERM e o pg_dump falso são de Unix.
+        }
+
+        var connectionString = await database.CreateEmptyDatabaseAsync();
+        using var folder = new TempFolder();
+        using var bin = new TempFolder();
+        var fake = Path.Combine(bin.Path, "pg_dump");
+        await File.WriteAllTextAsync(
+            fake,
+            "#!/bin/sh\n[ \"$1\" = --version ] && echo 'pg_dump (PostgreSQL) 99.0' && exit 0\nexec sleep 60\n");
+        File.SetUnixFileMode(fake, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        var start = new ProcessStartInfo("dotnet", [typeof(Program).Assembly.Location, "backup", folder.File])
+        {
+            RedirectStandardError = true,
+            RedirectStandardOutput = true
+        };
+        start.Environment["ConnectionStrings__SudoSys"] = connectionString;
+        start.Environment["SUDOSYS_BACKUP_PASSWORD"] = Password;
+        start.Environment["SUDOSYS_PG_BIN"] = bin.Path;
+        using var api = Process.Start(start)!;
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        try
+        {
+            while (!File.Exists(folder.File + ".partial"))
+            {
+                Assert.False(api.HasExited);
+                await Task.Delay(50, limit.Token);
+            }
+
+            using var kill = Process.Start("kill", ["-TERM", api.Id.ToString(CultureInfo.InvariantCulture)]);
+            await api.WaitForExitAsync(limit.Token);
+        }
+        finally
+        {
+            if (!api.HasExited)
+            {
+                api.Kill(entireProcessTree: true);
+            }
+        }
+
+        Assert.Empty(Directory.GetFiles(folder.Path));
+        Assert.Equal(1, api.ExitCode);
+        Assert.Contains("Interrompido", await api.StandardError.ReadToEndAsync(), StringComparison.Ordinal);
     }
 
     private static async Task<(MemoryStream File, BackupManifest Manifest)> SmallBackupAsync()

@@ -9,6 +9,8 @@
 - Senha do arquivo em `SUDOSYS_BACKUP_PASSWORD`. Senha do banco só no ambiente do processo filho (`PGPASSWORD`), ou no `pgpass` quando a conexão não a traz; nunca em argumento nem em log. Das mensagens de erro do PostgreSQL saem `DETAIL` e `CONTEXT`, que podem trazer dados de pessoas.
 - TLS: com `SSL Mode=VerifyFull` sem `Root Certificate` (nem `PGSSLROOTCERT` ou `root.crt` padrão), o filho recebe `PGSSLROOTCERT=system` (libpq 16 ou mais nova); `VerifyCA` nesse caso é recusado com a explicação.
 - A conexão precisa informar `Database`.
+- Módulo que o banco ainda não tem (backup antes do `migrate` de uma versão nova, ou banco vazio) entra no manifesto sem migrations.
+- Ctrl+C, SIGTERM e SIGHUP apagam o `.partial`. Se o processo morrer sem poder limpar (queda de energia, SIGKILL), o próximo backup com o mesmo nome explica e pede para apagá-lo.
 - Versões: `pg_dump` mais antigo que o servidor é recusado; `pg_restore` mais antigo que o `pg_dump` do backup e servidor de destino mais antigo que o de origem também. Ferramenta de versão maior que a do servidor de destino pode ser recusada pelo próprio servidor; use a mesma versão maior.
 
 ## 2. Manifesto (versão 1)

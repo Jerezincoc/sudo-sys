@@ -364,3 +364,10 @@ Regras:
 - Ação/tarefa: falha ao ler o backup não trava mais o `restore`; `SSL Mode=VerifyFull` sem certificado raiz funciona e `VerifyCA` explica o que falta; ferramentas em `LC_ALL=C`; conexão sem `Database` é recusada no início
 - Testes/validações: `dotnet test -c Release` com PostgreSQL 16 (585 testes). Sem servidor com TLS local: o caso TLS é testado só no ambiente passado ao processo filho
 - Commit: HEAD desta entrada
+
+## 2026-12-24T02:59:54+00:00 — Claude — backup de banco incompleto e interrupção
+
+- Branch: `claude/project-thread-77gk7j-backup` (PR 16)
+- Ação/tarefa: o backup funciona em banco vazio ou sem o esquema de um módulo (antes do `migrate`); SIGTERM, SIGINT e SIGHUP apagam o `.partial`; `.partial` órfão é explicado em pt-BR
+- Testes/validações: `dotnet test -c Release` com PostgreSQL 16 (589 testes), SIGTERM testado em processo real
+- Commit: HEAD desta entrada

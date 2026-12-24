@@ -55,7 +55,18 @@ public static class DatabaseBackup
         }
 
         // Fora do try: um .partial que já exista é de outra execução e não é apagado.
-        var file = new FileStream(partial, options);
+        FileStream file;
+        try
+        {
+            file = new FileStream(partial, options);
+        }
+        catch (IOException) when (File.Exists(partial))
+        {
+            throw new BackupException(
+                $"Já existe {partial}, de um backup em andamento ou interrompido. Se nenhum outro backup estiver " +
+                "rodando, apague esse arquivo e tente de novo.");
+        }
+
         try
         {
             await using (file)

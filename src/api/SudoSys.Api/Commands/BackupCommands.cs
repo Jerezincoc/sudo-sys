@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Npgsql;
 using SudoSys.Api.Backup;
 
@@ -21,13 +22,11 @@ public static class BackupCommands
             return 1;
         }
 
-        // Ctrl+C encerra o pg_dump ou o pg_restore e apaga o arquivo incompleto.
+        // Ctrl+C, SIGTERM e terminal fechado encerram o pg_dump ou o pg_restore e apagam o arquivo incompleto.
         using var cancel = new CancellationTokenSource();
-        Console.CancelKeyPress += (_, pressed) =>
-        {
-            pressed.Cancel = true;
-            cancel.Cancel();
-        };
+        using var interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, Stop);
+        using var terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, Stop);
+        using var hangUp = PosixSignalRegistration.Create(PosixSignal.SIGHUP, Stop);
 
         try
         {
@@ -58,6 +57,12 @@ public static class BackupCommands
         {
             await Console.Error.WriteLineAsync("Interrompido.");
             return 1;
+        }
+
+        void Stop(PosixSignalContext signal)
+        {
+            signal.Cancel = true;
+            cancel.Cancel();
         }
     }
 }
