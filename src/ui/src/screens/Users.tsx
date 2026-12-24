@@ -10,6 +10,7 @@ import { Window } from '../components/Window';
 import { t } from '../i18n/pt-BR';
 import { u } from '../i18n/pt-BR.users';
 import { errorMessage } from '../lib/errors';
+import { allPages } from '../lib/pages';
 
 interface User {
   id: string;
@@ -58,23 +59,23 @@ export function Users(props: Props) {
   );
 }
 
-/** Carrega uma lista inteira; `reload` busca de novo. */
-function useList<T>(session: Session, path: string | null, pick: (body: unknown) => T[] = (body) => body as T[]) {
+/** Carrega uma lista inteira; `reload` busca de novo. `load` precisa ser estável. */
+function useList<T>(load: (() => Promise<T[]>) | null) {
   const [items, setItems] = useState<T[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((current) => current + 1), []);
 
   useEffect(() => {
-    if (!path) {
+    if (!load) {
       return;
     }
 
     let current = true;
-    session.request<unknown>('GET', path).then(
-      (body) => {
+    load().then(
+      (result) => {
         if (current) {
-          setItems(pick(body));
+          setItems(result);
           setError(null);
         }
       },
@@ -83,21 +84,22 @@ function useList<T>(session: Session, path: string | null, pick: (body: unknown)
     return () => {
       current = false;
     };
-    // `pick` só muda junto com o caminho.
-  }, [session, path, version]);
+  }, [load, version]);
 
   return { items, error, reload };
 }
 
 function UserList({ session, permissions, active }: Props) {
   const list = usePage<User>(session, '/users');
-  const roles = useList<Role>(session, permissions.has('identity.roles.view') ? '/roles' : null);
-  // Só as primeiras 100 empresas aparecem na escolha do escopo.
-  const companies = useList<Company>(
-    session,
-    permissions.has('registry.companies.view') ? '/companies?pageSize=100' : null,
-    (body) => (body as Page<Company>).items,
+  const canSeeRoles = permissions.has('identity.roles.view');
+  const canSeeCompanies = permissions.has('registry.companies.view');
+  const loadRoles = useCallback(() => session.request<Role[]>('GET', '/roles'), [session]);
+  const loadCompanies = useCallback(
+    () => allPages((page) => session.request<Page<Company>>('GET', `/companies?page=${page}&pageSize=100`)),
+    [session],
   );
+  const roles = useList(canSeeRoles ? loadRoles : null);
+  const companies = useList(canSeeCompanies ? loadCompanies : null);
   const [editing, setEditing] = useState<User | 'new' | null>(null);
   const [resetting, setResetting] = useState<User | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -356,8 +358,10 @@ function ResetForm({
 }
 
 function RoleList({ session, permissions, active }: Props) {
-  const roles = useList<Role>(session, '/roles');
-  const catalog = useList<string>(session, '/permissions');
+  const loadRoles = useCallback(() => session.request<Role[]>('GET', '/roles'), [session]);
+  const loadCatalog = useCallback(() => session.request<string[]>('GET', '/permissions'), [session]);
+  const roles = useList(loadRoles);
+  const catalog = useList(loadCatalog);
   const [editing, setEditing] = useState<Role | 'new' | null>(null);
   const canManage = permissions.has('identity.roles.manage');
   const create = useCallback(() => setEditing('new'), []);
