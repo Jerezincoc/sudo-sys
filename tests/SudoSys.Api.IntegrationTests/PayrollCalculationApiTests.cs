@@ -515,6 +515,95 @@ public sealed class PayrollCalculationApiTests(PostgreSql database)
     private static List<string?> Codes(JsonElement row, string name) =>
         row.GetProperty(name).EnumerateArray().Select(item => Text(item, "code")).ToList();
 
+    [Fact]
+    public async Task HoleritesDaFolhaLeemOResultadoGravadoEMarcamOQueNaoPodeSerImpresso()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        var sheet = await SheetAsync(app,
+            ("Ana", "12345678909", "2025-03-10"), ("Bia", "52998224725", "2025-03-10"),
+            ("Caio", "11144477735", "2026-01-12"));
+        var (ana, bia) = (sheet.Employees[0], sheet.Employees[1]);
+        await sheet.Browser.PutAsync($"{Runs}/{sheet.Run}/movements/{ana}", new
+        {
+            dependents = 1,
+            offPayroll = false,
+            monthSalary = 3000m,
+            monthSalaryReason = "Meio período",
+            entries = new object[]
+            {
+                new { description = "Hora extra", type = "earning", amount = 500m, inss = true, irrf = true, fgts = true },
+                new { description = "Vale", type = "deduction", amount = 100m, inss = false, irrf = false, fgts = false }
+            }
+        });
+        await CalculateAsync(sheet);
+        var id = (Guid)(await ValueAsync(
+            app, $"SELECT id FROM payroll.calculations WHERE employment_id = '{ana}'"))!;
+        await sheet.Browser.PutAsync($"/payroll/calculations/{id}/check", new { });
+        await SaveMovementAsync(sheet, bia, dependents: 2);
+        var path = $"{Runs}/{sheet.Run}/payslips";
+
+        var all = await Browser.JsonAsync(await sheet.Browser.GetAsync(path));
+        var items = all.GetProperty("items").EnumerateArray().ToList();
+
+        Assert.Equal(("01/2026", "01/2026"), (Text(all, "competence"), Text(all, "paymentMonth")));
+        Assert.Equal("Empresa Fictícia", Text(all.GetProperty("company"), "legalName"));
+        Assert.Equal(["current", "outdated", "blocked"], items.Select(item => Text(item, "situation")));
+        Assert.True(items[0].GetProperty("checked").GetBoolean());
+        var payslip = items[0].GetProperty("payslip");
+        Assert.Equal(id, payslip.GetProperty("calculationId").GetGuid());
+        Assert.Equal((3000m, true, 1), (payslip.GetProperty("salary").GetDecimal(),
+            payslip.GetProperty("monthSalaryInformed").GetBoolean(), payslip.GetProperty("dependents").GetInt32()));
+        Assert.Equal(3500m, payslip.GetProperty("bases").GetProperty("fgts").GetDecimal());
+        Assert.Equal(0.08m, payslip.GetProperty("fgtsRate").GetDecimal());
+        Assert.Equal(280m, payslip.GetProperty("totals").GetProperty("fgts").GetDecimal());
+        Assert.Equal(
+            ["salary", "earning", "deduction", "inss", "irrf"],
+            payslip.GetProperty("lines").EnumerateArray().Select(line => Text(line, "kind")));
+        Assert.Equal("Hora extra", Text(payslip.GetProperty("lines")[1], "description"));
+        Assert.False(payslip.GetProperty("tables")[0].GetProperty("officiallyVerified").GetBoolean());
+        // O desatualizado vem com o resultado gravado, sem recalcular; o impedido vem sem holerite.
+        Assert.Equal(0, items[1].GetProperty("payslip").GetProperty("dependents").GetInt32());
+        Assert.Equal(JsonValueKind.Null, items[2].GetProperty("payslip").ValueKind);
+        Assert.Equal(
+            "payroll.movement.month_salary_required", Text(items[2].GetProperty("impediments")[0], "code"));
+        // Os totais somam só o que pode ser impresso.
+        Assert.Equal(
+            payslip.GetProperty("totals").GetProperty("net").GetDecimal(),
+            all.GetProperty("totals").GetProperty("net").GetDecimal());
+
+        var one = await Browser.JsonAsync(await sheet.Browser.GetAsync($"{path}?employmentId={bia}"));
+        Assert.Equal("Bia", Text(Assert.Single(one.GetProperty("items").EnumerateArray()).GetProperty("employment"), "name"));
+        await Refused(
+            await sheet.Browser.GetAsync($"{path}?employmentId={Guid.NewGuid()}"),
+            HttpStatusCode.NotFound, "payroll.employment_not_in_run");
+        Assert.Equal(2L, await ScalarAsync(app, "SELECT count(*) FROM payroll.calculations"));
+    }
+
+    [Fact]
+    public async Task HoleritesDaFolhaExigemAsDuasPermissoesEOAlcance()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        var sheet = await SheetAsync(app, ("Ana", "12345678909", "2025-03-10"));
+        await CalculateAsync(sheet);
+        var elsewhere = await CompanyAsync(sheet.Browser, "11222333000181");
+        await AddUserAsync(app, "soFolha", CompanyScope.All(), PermissionCatalog.PayrollRunsView);
+        await AddUserAsync(app, "soHolerite", CompanyScope.All(), PermissionCatalog.PayrollPayslipsView);
+        await AddUserAsync(app, "outra", CompanyScope.Specific([CompanyId.From(elsewhere).Value]).Value,
+            PermissionCatalog.PayrollRunsView, PermissionCatalog.PayrollPayslipsView);
+        var path = $"{Runs}/{sheet.Run}/payslips";
+
+        foreach (var user in new[] { "soFolha", "soHolerite" })
+        {
+            var browser = app.NewBrowser();
+            await browser.LoginAsync(user);
+            Assert.Equal(HttpStatusCode.Forbidden, (await browser.GetAsync(path)).StatusCode);
+        }
+
+        var outsider = app.NewBrowser();
+        await outsider.LoginAsync("outra");
+        await Refused(await outsider.GetAsync(path), HttpStatusCode.NotFound, "payroll.run.not_found");
+    }
+
     private static async Task<JsonElement> MemoryAsync(Sheet sheet, Guid id) =>
         await Browser.JsonAsync(await sheet.Browser.GetAsync($"/payroll/calculations/{id}"));
 

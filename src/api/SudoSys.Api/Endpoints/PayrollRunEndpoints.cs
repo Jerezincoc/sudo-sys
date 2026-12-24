@@ -172,6 +172,45 @@ public static class PayrollRunEndpoints
             })
             .RequirePermission(PermissionCatalog.PayrollRunsView);
 
+        // Leitura para imprimir holerites e resumo: só o que está gravado, nada é recalculado nem alterado.
+        runs.MapGet("/{id:guid}/payslips", async (
+                Guid id, RegistryService registry, PayrollRunService payroll, PayrollCalculationService calculation,
+                HttpContext http, CancellationToken cancellationToken, Guid? employmentId = null) =>
+            {
+                var found = await payroll.FindAsync(Scope(http), id, cancellationToken);
+                if (found.IsFailure)
+                {
+                    return Failure(found.Error);
+                }
+
+                var run = found.Value;
+                var company = await registry.GetCompanyAsync(http.CompanyAccess(), run.CompanyId, cancellationToken);
+                if (company.IsFailure)
+                {
+                    return Problems.Result(StatusCodes.Status404NotFound, company.Error);
+                }
+
+                var everyone = await AllEmployeesAsync(registry, http, run, cancellationToken);
+                if (everyone.IsFailure)
+                {
+                    return Problems.Result(StatusCodes.Status404NotFound, everyone.Error);
+                }
+
+                List<EmployeeView> shown =
+                    [.. everyone.Value.Where(employee => employmentId is null || employee.Id == employmentId)];
+                if (employmentId is not null && shown.Count == 0)
+                {
+                    return Failure(RunErrors.EmploymentNotInRun);
+                }
+
+                // A folha inteira mesmo para um só: o CPF repetido depende de todos.
+                var results = await calculation.ResultsAsync(
+                    run.Id, [.. everyone.Value.Select(Subject)], cancellationToken);
+                return Results.Ok(PayrollPayslips.Response(run, company.Value, shown, results));
+            })
+            .RequirePermission(PermissionCatalog.PayrollRunsView)
+            .RequirePermission(PermissionCatalog.PayrollPayslipsView);
+
         runs.MapPut("/{id:guid}/movements/{employmentId:guid}", async (
                 Guid id, Guid employmentId, MovementBody body, RegistryService registry, PayrollRunService payroll,
                 HttpContext http, CancellationToken cancellationToken) =>
@@ -290,7 +329,7 @@ public static class PayrollRunEndpoints
         warnings = Coded(run.Warnings)
     };
 
-    private static IEnumerable<object> Coded(IReadOnlyList<string> codes) => codes.Select(code => new { code });
+    internal static IEnumerable<object> Coded(IReadOnlyList<string> codes) => codes.Select(code => new { code });
 
     private static object SheetRow(EmployeeView employee, MovementLine line, LineStatus status) => new
     {
@@ -298,17 +337,19 @@ public static class PayrollRunEndpoints
         movement = Movement(line),
         warnings = Coded([.. line.Warnings.Union(status.Warnings)]),
         impediments = Coded([.. line.Impediments.Union(status.Impediment is { } code ? [code] : [])]),
-        situation = status.Situation switch
-        {
-            LineSituation.NotCalculated => "not_calculated",
-            LineSituation.Blocked => "blocked",
-            LineSituation.Current => "current",
-            LineSituation.Outdated => "outdated",
-            _ => throw new InvalidOperationException("Unknown situation.")
-        },
+        situation = SituationName(status.Situation),
         status.CalculationId,
         @checked = status.Checked,
         totals = status.Totals is null ? null : Totals(status.Totals)
+    };
+
+    internal static string SituationName(LineSituation situation) => situation switch
+    {
+        LineSituation.NotCalculated => "not_calculated",
+        LineSituation.Blocked => "blocked",
+        LineSituation.Current => "current",
+        LineSituation.Outdated => "outdated",
+        _ => throw new InvalidOperationException("Unknown situation.")
     };
 
     private static object Row(EmployeeView employee, MovementLine line) => new
