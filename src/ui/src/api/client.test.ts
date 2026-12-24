@@ -50,6 +50,19 @@ describe('sessão', () => {
     expect(me!['Authorization']).toBe(`Bearer ${api.state.access}`);
   });
 
+  it('manda um arquivo como está, com o tipo dele', async () => {
+    const api = fakeApi();
+    const session = sessionOf(api);
+    await session.login('ana', 'senha');
+    const file = new Blob(['nome;cpf'], { type: 'text/csv' });
+
+    await session.request('POST', '/companies/1/employee-imports', file);
+
+    const sent = api.state.calls.at(-1)!;
+    expect(sent.body).toBe(file);
+    expect((sent.headers as Record<string, string>)['Content-Type']).toBe('text/csv');
+  });
+
   it('renova uma única vez para várias requisições recusadas juntas', async () => {
     const api = fakeApi();
     const session = sessionOf(api);

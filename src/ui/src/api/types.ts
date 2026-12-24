@@ -33,6 +33,27 @@ export interface Employee {
   terminationReason?: string | null;
 }
 
+export interface ImportError {
+  column: string | null;
+  code: string;
+}
+
+export interface ImportRow {
+  line: number;
+  name: string;
+  cpf: string;
+  admission: string;
+  salary: string;
+  jobTitle: string;
+  errors: ImportError[];
+}
+
+export interface EmployeeImport {
+  rows: ImportRow[];
+  invalid: number;
+  imported: number;
+}
+
 export interface PayslipPreview {
   competence: string;
   paymentMonth: string;
