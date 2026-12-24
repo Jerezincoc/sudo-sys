@@ -163,6 +163,8 @@ async function run(browser, url, setupCode, shots) {
   // Fora da folha, com motivo.
   await line('Larissa Monteiro').focus();
   await page.keyboard.press('Enter');
+  // Dependentes que ninguém informou abrem vazios.
+  await field('Dependentes').fill('0');
   await page.getByRole('checkbox', { name: 'Fora da folha nesta competência' }).check();
   await field('Motivo').fill('Desligada em novembro');
   await page.getByRole('button', { name: 'Salvar e calcular' }).click();
@@ -207,6 +209,7 @@ async function run(browser, url, setupCode, shots) {
   // Admitido no meio do mês: informa o salário do mês e calcula.
   await line('Marcos Nunes').focus();
   await page.keyboard.press('Enter');
+  await field('Dependentes').fill('0');
   await field('Salário do mês (R$)').fill('1.190,00');
   await field('Justificativa do salário do mês').fill('17 dias de dezembro');
   await page.getByRole('button', { name: 'Salvar e calcular' }).click();

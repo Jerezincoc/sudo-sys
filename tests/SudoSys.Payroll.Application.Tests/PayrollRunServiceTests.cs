@@ -1,4 +1,5 @@
 using SudoSys.Payroll.Domain.Runs;
+using SudoSys.Payroll.Domain.Tests;
 using SudoSys.SharedKernel;
 
 namespace SudoSys.Payroll.Application.Tests;
@@ -11,7 +12,7 @@ public class PayrollRunServiceTests
     private readonly FakeStore _store = new();
     private readonly PayrollRunService _service;
 
-    public PayrollRunServiceTests() => _service = new PayrollRunService(_store, TimeProvider.System);
+    public PayrollRunServiceTests() => _service = new PayrollRunService(_store, new Legal(), TimeProvider.System);
 
     [Fact]
     public async Task CriaUmaFolhaPorEmpresaECompetencia()
@@ -41,6 +42,22 @@ public class PayrollRunServiceTests
         var run = await _service.CreateAsync(RunScope.All, Company, competence, paymentMonth, default);
 
         Assert.Equal(code, run.Error.Code);
+    }
+
+    [Fact]
+    public async Task RecusaMesDePagamentoSemTabelaDeIrrfSemPrenderACompetencia()
+    {
+        var refused = await _service.CreateAsync(RunScope.All, Company, "03/2026", "03/2025", default);
+        var run = await CreateAsync("03/2026", "03/2026");
+
+        Assert.Equal("payroll.irrf_table_not_found", refused.Error.Code);
+        Assert.Equal("03/2026", run.PaymentMonth);
+    }
+
+    internal sealed class Legal : ILegalTableStore
+    {
+        public Task<LegalTables> LoadAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(new LegalTables(OfficialTables.All, []));
     }
 
     [Fact]

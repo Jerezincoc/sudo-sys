@@ -159,7 +159,12 @@ public sealed record MovementContent
     private static bool IsAmount(decimal amount) =>
         amount > 0 && amount <= MaxAmount && decimal.Round(amount, 2) == amount;
 
-    private static string? Clean(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+    // Caractere de controle não se digita num campo de uma linha, e o nulo o banco recusa (erro 500).
+    private static string? Clean(string? text)
+    {
+        var clean = string.Concat((text ?? string.Empty).Where(character => !char.IsControl(character))).Trim();
+        return clean.Length == 0 ? null : clean;
+    }
 
     private static Result<MovementContent> Fail(string code, string message) =>
         Result.Failure<MovementContent>(new Error($"payroll.movement.{code}", message));

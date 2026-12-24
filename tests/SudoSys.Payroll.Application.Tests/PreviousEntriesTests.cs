@@ -14,7 +14,8 @@ public class PreviousEntriesTests
     private readonly PayrollRunServiceTests.FakeStore _store = new();
     private readonly PayrollRunService _service;
 
-    public PreviousEntriesTests() => _service = new PayrollRunService(_store, TimeProvider.System);
+    public PreviousEntriesTests() => _service = new PayrollRunService(
+        _store, new PayrollRunServiceTests.Legal(), TimeProvider.System);
 
     [Fact]
     public async Task PreviaListaQuemTinhaLancamentoEDizQuemSeraPulado()

@@ -11,6 +11,9 @@ public static class RunErrors
     public static Error RunExists { get; } =
         new("payroll.run.already_exists", "This company already has a payroll run for this competence.");
 
+    public static Error PaymentMonthWithoutTable { get; } =
+        new("payroll.irrf_table_not_found", "No irrf table is effective for the payment month.");
+
     public static Error EmploymentNotInRun { get; } = new(
         "payroll.employment_not_in_run", "This employee does not belong to this payroll run.");
 
