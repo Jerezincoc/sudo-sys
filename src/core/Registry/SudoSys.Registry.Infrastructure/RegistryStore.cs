@@ -143,6 +143,8 @@ internal sealed class RegistryStore(RegistryDbContext context) : IRegistryStore
 
     public void Add(Employment employment) => context.Add(employment);
 
+    public void Touch(Person person) => context.Entry(person).Property(loaded => loaded.Name).IsModified = true;
+
     public uint VersionOf(object entity) => (uint)context.Entry(entity).Property("Version").CurrentValue!;
 
     public async Task<SaveOutcome> SaveAsync(CancellationToken cancellationToken)

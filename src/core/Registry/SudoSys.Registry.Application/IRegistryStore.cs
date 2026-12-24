@@ -47,6 +47,11 @@ public interface IRegistryStore
 
     void Add(Employment employment);
 
+    /// <summary>
+    /// Regrava a pessoa sem mudar dados, para a versão dela avançar: quem a leu antes passa a conflitar.
+    /// </summary>
+    void Touch(Person person);
+
     /// <summary>Versão da linha, para recusar edição sobre leitura velha.</summary>
     uint VersionOf(object entity);
 

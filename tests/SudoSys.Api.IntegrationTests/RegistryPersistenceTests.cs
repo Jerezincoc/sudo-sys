@@ -1,3 +1,4 @@
+using System.Reflection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -112,6 +113,8 @@ public sealed class RegistryPersistenceTests(PostgreSql database)
         var employees = await registry.RunAsync(office, service => service.ListEmployeesAsync(limited, null, 1, 50, default));
         var create = await registry.RunAsync(office, service => service.CreateCompanyAsync(
             limited, new CompanyData("Nova", "11222333000181"), default));
+        // O segundo vínculo avançou a versão da pessoa: a edição parte da leitura atual.
+        shared = Assert.Single(employees.Value.Items);
         var rename = await registry.RunAsync(office, service => service.EditEmployeeAsync(
             limited, Actor, shared.Id, Employee with { Name = "Renomeada" }, shared.Version, default));
         var raise = await registry.RunAsync(office, service => service.EditEmployeeAsync(
@@ -173,6 +176,34 @@ public sealed class RegistryPersistenceTests(PostgreSql database)
         Assert.Equal(RegistryErrors.Conflict, stale.Error);
     }
 
+    [Fact]
+    public async Task RenamingAPersonConflictsWithAnEmploymentCreatedOutOfReachMeanwhile()
+    {
+        var registry = await NewDatabaseAsync();
+        var office = new Tenant(OfficeId.New());
+        Task<Result<CompanyView>> Create(string name, string cnpj) => registry.RunAsync(
+            office, service => service.CreateCompanyAsync(CompanyAccess.All, new CompanyData(name, cnpj), default));
+        var mine = (await Create("Minha", "12ABC34501DE35")).Value;
+        var other = (await Create("Alheia", "11222333000181")).Value;
+        var employee = (await registry.RunAsync(office, service => service.CreateEmployeeAsync(
+            CompanyAccess.All, Actor, mine.Id, Employee, default))).Value;
+        var limited = new CompanyAccess(new HashSet<CompanyId> { CompanyId.From(mine.Id).Value });
+        Result<EmployeeView>? hired = null;
+
+        // O outro usuário cria o vínculo depois de a edição ter conferido o alcance e antes de gravar.
+        var rename = await registry.RunInterleavedAsync(
+            office,
+            nameof(IRegistryStore.IsEmployedOutsideAsync),
+            async () => hired = await registry.RunAsync(office, service => service.CreateEmployeeAsync(
+                CompanyAccess.All, Actor, other.Id, Employee, default)),
+            service => service.EditEmployeeAsync(
+                limited, Actor, employee.Id, Employee with { Name = "Renomeada" }, employee.Version, default));
+
+        Assert.True(hired!.IsSuccess);
+        Assert.Equal(RegistryErrors.Conflict, rename.Error);
+        Assert.Equal(Employee.Name, hired.Value.Name);
+    }
+
     private async Task<Registry> NewDatabaseAsync()
     {
         var registry = new Registry(await database.CreateEmptyDatabaseAsync());
@@ -200,6 +231,43 @@ public sealed class RegistryPersistenceTests(PostgreSql database)
             await using var provider = services.BuildServiceProvider();
             await using var scope = provider.CreateAsyncScope();
             return await action(scope.ServiceProvider.GetRequiredService<RegistryService>());
+        }
+
+        /// <summary>Roda <paramref name="meanwhile"/> logo depois da consulta indicada da ação.</summary>
+        public async Task<T> RunInterleavedAsync<T>(
+            ITenantContext tenant, string after, Func<Task> meanwhile, Func<RegistryService, Task<T>> action)
+        {
+            var services = new ServiceCollection().AddScoped(_ => tenant).AddRegistry(ConnectionString);
+            await using var provider = services.BuildServiceProvider();
+            await using var scope = provider.CreateAsyncScope();
+            var store = DispatchProxy.Create<IRegistryStore, Interleaving>();
+            var proxy = (Interleaving)(object)store;
+            proxy.Target = scope.ServiceProvider.GetRequiredService<IRegistryStore>();
+            proxy.After = after;
+            proxy.Meanwhile = meanwhile;
+            return await action(new RegistryService(store, TimeProvider.System));
+        }
+    }
+
+    public class Interleaving : DispatchProxy
+    {
+        internal IRegistryStore Target { get; set; } = null!;
+
+        internal string After { get; set; } = string.Empty;
+
+        internal Func<Task> Meanwhile { get; set; } = null!;
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            var result = targetMethod!.Invoke(Target, args);
+            return targetMethod.Name == After ? ThenMeanwhileAsync((Task<bool>)result!) : result;
+        }
+
+        private async Task<bool> ThenMeanwhileAsync(Task<bool> query)
+        {
+            var value = await query;
+            await Meanwhile();
+            return value;
         }
     }
 }
