@@ -11,6 +11,8 @@ namespace SudoSys.Api.IntegrationTests;
 [Collection(PostgreSqlGroup.Name)]
 public sealed class RegistryPersistenceTests(PostgreSql database)
 {
+    private static readonly Guid Actor = Guid.NewGuid();
+
     private static readonly EmployeeData Employee =
         new("Pessoa de Teste", "12345678909", new DateOnly(2026, 3, 2), 2500.50m, "Auxiliar");
 
@@ -23,16 +25,16 @@ public sealed class RegistryPersistenceTests(PostgreSql database)
         var company = (await registry.RunAsync(first, service => service.CreateCompanyAsync(
             CompanyAccess.All, new CompanyData("Empresa Um", "12ABC34501DE35"), default))).Value;
         var employee = (await registry.RunAsync(first, service => service.CreateEmployeeAsync(
-            CompanyAccess.All, company.Id, Employee, default))).Value;
+            CompanyAccess.All, Actor, company.Id, Employee, default))).Value;
 
         var companies = await registry.RunAsync(second, service => service.ListCompaniesAsync(CompanyAccess.All, 1, 50, default));
         var employees = await registry.RunAsync(second, service => service.ListEmployeesAsync(CompanyAccess.All, null, 1, 50, default));
         var editCompany = await registry.RunAsync(second, service => service.EditCompanyAsync(
             CompanyAccess.All, company.Id, new CompanyData("Invasor", "12ABC34501DE35"), company.Version, default));
         var hire = await registry.RunAsync(second, service => service.CreateEmployeeAsync(
-            CompanyAccess.All, company.Id, Employee, default));
+            CompanyAccess.All, Actor, company.Id, Employee, default));
         var editEmployee = await registry.RunAsync(second, service => service.EditEmployeeAsync(
-            CompanyAccess.All, employee.Id, Employee, employee.Version, default));
+            CompanyAccess.All, Actor, employee.Id, Employee, employee.Version, default));
 
         Assert.Empty(companies.Value.Items);
         Assert.Empty(employees.Value.Items);
@@ -62,7 +64,7 @@ public sealed class RegistryPersistenceTests(PostgreSql database)
         var company = (await registry.RunAsync(first, service => service.CreateCompanyAsync(
             CompanyAccess.All, new CompanyData("Empresa Um", "12ABC34501DE35"), default))).Value;
         var employee = (await registry.RunAsync(first, service => service.CreateEmployeeAsync(
-            CompanyAccess.All, company.Id, Employee, default))).Value;
+            CompanyAccess.All, Actor, company.Id, Employee, default))).Value;
 
         var exception = await Assert.ThrowsAsync<PostgresException>(() => PostgreSql.ExecuteAsync(
             registry.ConnectionString,
@@ -79,7 +81,7 @@ public sealed class RegistryPersistenceTests(PostgreSql database)
         Task<Result<CompanyView>> Create(string name, string cnpj) => registry.RunAsync(
             office, service => service.CreateCompanyAsync(CompanyAccess.All, new CompanyData(name, cnpj), default));
         Task<Result<EmployeeView>> Hire(Guid company, EmployeeData data) => registry.RunAsync(
-            office, service => service.CreateEmployeeAsync(CompanyAccess.All, company, data, default));
+            office, service => service.CreateEmployeeAsync(CompanyAccess.All, Actor, company, data, default));
         var one = (await Create("Empresa Um", "12ABC34501DE35")).Value;
         var two = (await Create("Empresa Dois", "11222333000181")).Value;
 
@@ -102,8 +104,8 @@ public sealed class RegistryPersistenceTests(PostgreSql database)
         var mine = (await Create("Minha", "12ABC34501DE35")).Value;
         var other = (await Create("Alheia", "11222333000181")).Value;
         var shared = (await registry.RunAsync(office, service => service.CreateEmployeeAsync(
-            CompanyAccess.All, mine.Id, Employee, default))).Value;
-        await registry.RunAsync(office, service => service.CreateEmployeeAsync(CompanyAccess.All, other.Id, Employee, default));
+            CompanyAccess.All, Actor, mine.Id, Employee, default))).Value;
+        await registry.RunAsync(office, service => service.CreateEmployeeAsync(CompanyAccess.All, Actor, other.Id, Employee, default));
         var limited = new CompanyAccess(new HashSet<CompanyId> { CompanyId.From(mine.Id).Value });
 
         var companies = await registry.RunAsync(office, service => service.ListCompaniesAsync(limited, 1, 50, default));
@@ -111,9 +113,9 @@ public sealed class RegistryPersistenceTests(PostgreSql database)
         var create = await registry.RunAsync(office, service => service.CreateCompanyAsync(
             limited, new CompanyData("Nova", "11222333000181"), default));
         var rename = await registry.RunAsync(office, service => service.EditEmployeeAsync(
-            limited, shared.Id, Employee with { Name = "Renomeada" }, shared.Version, default));
+            limited, Actor, shared.Id, Employee with { Name = "Renomeada" }, shared.Version, default));
         var raise = await registry.RunAsync(office, service => service.EditEmployeeAsync(
-            limited, shared.Id, Employee with { BaseSalary = 3000m }, shared.Version, default));
+            limited, Actor, shared.Id, Employee with { BaseSalary = 3000m }, shared.Version, default));
 
         Assert.Equal([mine.Id], companies.Value.Items.Select(company => company.Id));
         Assert.Equal([shared.Id], employees.Value.Items.Select(employee => employee.Id));
@@ -130,7 +132,7 @@ public sealed class RegistryPersistenceTests(PostgreSql database)
         Task<Result<CompanyView>> Create(string name, string cnpj) => registry.RunAsync(
             office, service => service.CreateCompanyAsync(CompanyAccess.All, new CompanyData(name, cnpj), default));
         Task<Result<EmployeeView>> Hire(CompanyAccess access, Guid company, EmployeeData data) => registry.RunAsync(
-            office, service => service.CreateEmployeeAsync(access, company, data, default));
+            office, service => service.CreateEmployeeAsync(access, Actor, company, data, default));
         var mine = (await Create("Minha", "12ABC34501DE35")).Value;
         await Create("Alheia", "11222333000181");
         var other = (await registry.RunAsync(office, service => service.ListCompaniesAsync(CompanyAccess.All, 1, 50, default)))
@@ -142,7 +144,7 @@ public sealed class RegistryPersistenceTests(PostgreSql database)
 
         var mismatch = await Hire(limited, mine.Id, hidden with { Name = "Chute" });
         var cpfTaken = await registry.RunAsync(office, service => service.EditEmployeeAsync(
-            limited, visible.Id, Employee with { Cpf = hidden.Cpf }, visible.Version, default));
+            limited, Actor, visible.Id, Employee with { Cpf = hidden.Cpf }, visible.Version, default));
         var cnpjTaken = await registry.RunAsync(office, service => service.EditCompanyAsync(
             limited, mine.Id, new CompanyData("Minha", other.Cnpj), mine.Version, default));
         // O que está ao alcance continua com o erro específico.

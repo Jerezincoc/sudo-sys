@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { t } from '../i18n/pt-BR';
 import { ErrorText } from './Field';
+import { IconButton } from './IconButton';
 
 /** Moldura de uma aba de cadastro: barra de ferramentas, erro, conteúdo e atalho N. */
 export function ListView({
@@ -57,9 +58,7 @@ export function ListView({
           {summary}
         </span>
         {onCreate && (
-          <button type="button" className="primary" aria-keyshortcuts="n" onClick={onCreate}>
-            {createLabel} <kbd aria-hidden="true">N</kbd>
-          </button>
+          <IconButton label={createLabel} icon="add" shortcut="N" className="primary" aria-keyshortcuts="n" onClick={onCreate} />
         )}
       </div>
       <ErrorText message={error} />

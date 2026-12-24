@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { t } from '../i18n/pt-BR';
+import { IconButton } from './IconButton';
 
 /**
  * Janela contextual sobre a aba atual. O `dialog` nativo prende o foco; ao fechar, o foco volta a
@@ -9,9 +10,11 @@ export function Window({
   title,
   dirty,
   onClose,
+  wide,
   children,
 }: {
   title: string;
+  wide?: boolean;
   dirty: boolean;
   onClose: () => void;
   children: (requestClose: () => void) => ReactNode;
@@ -39,7 +42,7 @@ export function Window({
   return (
     <dialog
       ref={ref}
-      className="window"
+      className={wide ? 'window wide' : 'window'}
       aria-labelledby={titleId}
       onKeyDown={(event) => {
         // Tratado no keydown: no evento `cancel` o navegador fecha no segundo Esc mesmo se impedido.
@@ -55,9 +58,7 @@ export function Window({
     >
       <header className="window-title">
         <h2 id={titleId}>{title}</h2>
-        <button type="button" className="quiet" aria-label={t.common.close} onClick={requestClose}>
-          ×
-        </button>
+        <IconButton label={t.common.close} icon="close" shortcut="Esc" className="quiet" onClick={requestClose} />
       </header>
       {children(requestClose)}
     </dialog>

@@ -46,7 +46,7 @@ Para hospedar em rede (servidor próprio) é preciso configurar HTTPS, `urls` e 
 ## 5. Dívidas e pendências
 
 1. **Permissões do Cadastro estão no catálogo da Identidade.** O desejado é cada módulo declarar as suas em `Contracts` e a API juntar; o catálogo estático, usado pelo `Role`, precisa mudar antes.
-2. **Salário e cargo não têm vigência:** editar sobrescreve. OD-022 pede que dado histórico não seja reescrito; decidir o histórico salarial antes de ligar a folha.
+2. ~~Salário e cargo não têm vigência.~~ Resolvido em [PROP-006](PROP-006-historico-salarial.md).
 3. **Sem trilha de quem criou, editou ou consultou dados pessoais** (OD-015). A trilha atual é só de acesso.
 4. Sem exclusão, desligamento, endereço e demais dados cadastrais.
 5. Sem gestão de usuários e perfis pela API.
@@ -62,6 +62,6 @@ Escolhas técnicas, revisáveis; nada aqui fecha item [ABERTO] de UX ou de ambie
 - Direção do [UI_UX_DIRECTION](../UI_UX_DIRECTION.md): abas de trabalho (Empresas e uma por empresa aberta) e janelas contextuais sobre a aba, com o `dialog` nativo (modais; a regra modal × janela interna segue em aberto). **Painel lateral ainda não existe.** O protótipo da Proposta 2 não está no repositório; cores, fonte (a do sistema) e densidade são provisórias, em variáveis no `styles.css`.
 - Access token só em memória. Refresh, login, logout e troca de senha passam por um lock compartilhado entre abas (Web Locks). Se depois da renovação o usuário for outro, a aba volta para a entrada.
 - Teclado: setas, Home e End nas linhas e abas, Enter abre, F2 edita, N cria, Delete fecha a aba, Esc fecha a janela. Textos em `src/i18n/pt-BR.ts`.
-- A API serve o build em `wwwroot` (o `dotnet publish` compila a tela; `-p:SkipUiBuild=true` pula). Endereço desconhecido abre a tela, menos sob `/auth`, `/companies`, `/employees`, `/health`, `/me` e `/setup`. CSP `default-src 'self'` e cabeçalhos básicos em todas as respostas.
+- A API serve o build em `wwwroot` (o `dotnet publish` compila a tela; `-p:SkipUiBuild=true` pula). Endereço desconhecido abre a tela, menos sob `/auth`, `/companies`, `/employees`, `/health`, `/me`, `/payroll`, `/payslips` e `/setup`. CSP `default-src 'self'` e cabeçalhos básicos em todas as respostas.
 
 Faltam: seletor de tema e de densidade, persistência do workspace (depende de decisão), busca e filtros nas listas, e auditoria de acessibilidade com leitor de tela.

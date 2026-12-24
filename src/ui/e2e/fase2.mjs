@@ -2,67 +2,19 @@
  * Ponta a ponta contra a API publicada (com a tela) e um banco temporário:
  * primeiro acesso → entrar → empresa → empregado → holerite → sair.
  *
- * Precisa de PostgreSQL (SUDOSYS_TEST_PG, sem Database), `psql`, .NET SDK e do Playwright instalado
- * na máquina (não é dependência do projeto). SCREENSHOT_DIR escolhe onde gravar as capturas e
- * PAYSLIP_SCREENSHOT_DIR, as do holerite.
+ * Requisitos em `harness.mjs`. PAYSLIP_SCREENSHOT_DIR escolhe onde gravar as capturas do holerite.
  */
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
+import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { chromium, withApp } from './harness.mjs';
 
-const { chromium } = createRequire(import.meta.url)('playwright');
+await withApp(5177, run);
 
-const root = fileURLToPath(new URL('../../../', import.meta.url));
-const server = process.env.SUDOSYS_TEST_PG;
-assert(server, 'Defina SUDOSYS_TEST_PG (Host, Port, Username e Password).');
-const pg = Object.fromEntries(server.split(';').filter(Boolean).map((part) => part.split('=')));
-const database = `sudosys_e2e_${Date.now()}`;
-const url = 'http://localhost:5177';
-const work = mkdtempSync(join(tmpdir(), 'sudosys-e2e-'));
-const shots = process.env.SCREENSHOT_DIR ?? join(work, 'capturas');
-const payslipShots = process.env.PAYSLIP_SCREENSHOT_DIR ?? shots;
-mkdirSync(shots, { recursive: true });
-mkdirSync(payslipShots, { recursive: true });
-
-const app = join(work, 'app');
-const env = {
-  ...process.env,
-  ConnectionStrings__SudoSys: `${server};Database=${database}`,
-  SudoSys__DataDirectory: join(work, 'dados'),
-  ASPNETCORE_ENVIRONMENT: 'Production',
-};
-
-let api;
-let browser;
-try {
-  execFileSync('dotnet', ['publish', 'src/api/SudoSys.Api', '-c', 'Release', '-o', app], { cwd: root, stdio: 'inherit' });
-  execFileSync('dotnet', ['SudoSys.Api.dll', 'migrate'], { cwd: app, env, stdio: 'inherit' });
-  api = spawn('dotnet', ['SudoSys.Api.dll', '--urls', url], { cwd: app, env, stdio: ['ignore', 'pipe', 'inherit'] });
-  const setupCode = await readSetupCode(api);
-  await waitForHealth();
-  await run(setupCode);
-  console.log(`OK. Capturas em ${shots}`);
-} finally {
-  await browser?.close();
-  api?.kill();
-  try {
-    execFileSync('psql', ['-h', pg.Host, '-p', pg.Port, '-U', pg.Username, '-d', 'postgres', '-c',
-      `DROP DATABASE IF EXISTS ${database} WITH (FORCE)`], { env: { ...process.env, PGPASSWORD: pg.Password } });
-  } catch (error) {
-    console.error(`Não removi o banco ${database}: ${error.message}`);
-  }
-
-  if (process.env.SCREENSHOT_DIR) {
-    rmSync(work, { recursive: true, force: true });
-  }
-}
-
-async function run(setupCode) {
-  browser = await chromium.launch();
+async function run({ url, setupCode, shots }) {
+  const payslipShots = process.env.PAYSLIP_SCREENSHOT_DIR ?? shots;
+  mkdirSync(payslipShots, { recursive: true });
+  const browser = await chromium.launch();
   const context = await browser.newContext({ deviceScaleFactor: 2, viewport: { width: 1280, height: 720 }, locale: 'pt-BR' });
   const page = await context.newPage();
   const problems = [];
@@ -141,6 +93,8 @@ async function run(setupCode) {
   await page.getByText('Informe um valor maior que zero').waitFor();
   await shot('07-editar-empregado');
   await field('Salário base (R$)').fill('2.500,01');
+  // Mudou o salário: a tela pede a partir de que mês vale.
+  await field('Vale a partir de').fill('01/2026');
   await field('Salário base (R$)').press('Enter');
   await page.getByRole('cell', { name: '2.500,01' }).waitFor();
 
@@ -167,6 +121,7 @@ async function run(setupCode) {
   await page.reload();
   await page.getByRole('heading', { name: 'Entrar' }).waitFor();
   assert.deepEqual(problems, []);
+  await browser.close();
 
   async function payslip() {
     const shot = (name, options) =>
@@ -225,6 +180,7 @@ async function run(setupCode) {
     await page.getByRole('row', { name: /João/ }).focus();
     await page.keyboard.press('F2');
     await field('Salário base (R$)').fill('3.000,00');
+    await field('Vale a partir de').fill('01/2026');
     await field('Salário base (R$)').press('Enter');
     await page.getByRole('cell', { name: '3.000,00' }).waitFor();
     await payslipTab.click();
@@ -251,27 +207,4 @@ async function run(setupCode) {
     await field('Salário base (R$)').fill(salary);
     await field('Salário base (R$)').press('Enter');
   }
-}
-
-function readSetupCode(child) {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('A API não imprimiu o código de primeiro acesso.')), 30_000);
-    child.stdout.on('data', (chunk) => {
-      const match = /código ([A-Z0-9]{4}(?:-[A-Z0-9]{4}){4})/.exec(chunk.toString('utf8'));
-      if (match) {
-        clearTimeout(timer);
-        resolve(match[1]);
-      }
-    });
-    child.on('exit', (code) => reject(new Error(`A API saiu com ${code}.`)));
-  });
-}
-
-async function waitForHealth() {
-  for (let attempt = 0; attempt < 100; attempt++) {
-    if ((await fetch(`${url}/health`).catch(() => null))?.ok) return;
-    await new Promise((resolve) => setTimeout(resolve, 200));
-  }
-
-  throw new Error('A API não respondeu.');
 }

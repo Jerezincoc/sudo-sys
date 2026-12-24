@@ -30,7 +30,7 @@ public sealed class WebUiTests(PostgreSql database)
             Assert.Equal(HttpStatusCode.OK, script.StatusCode);
             Assert.True(script.Headers.CacheControl?.MaxAge > TimeSpan.FromDays(300));
 
-            foreach (var path in new[] { "/me", "/payslips/preview", "/companies", "/companies/x", "/employees", "/auth/x", "/assets/nada.js" })
+            foreach (var path in new[] { "/me", "/payslips/preview", "/payroll/runs", "/payroll/x", "/companies", "/companies/x", "/employees", "/auth/x", "/assets/nada.js" })
             {
                 using var api = await browser.GetAsync(path);
                 Assert.Equal(HttpStatusCode.Unauthorized, api.StatusCode);

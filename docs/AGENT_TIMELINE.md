@@ -292,3 +292,52 @@ Regras:
 - Commit: HEAD desta entrada
 - Decisões/pendências: conferir as tabelas no texto oficial; proporcional; histórico salarial; trilha de consulta (OD-015)
 - Próximo passo: revisão
+
+## 2026-12-23T23:56:13+00:00 — Claude — histórico salarial (backend)
+
+- Branch: `claude/project-thread-77gk7j-historico`
+- Ação/tarefa: salário e cargo do vínculo com vigência por competência, trilha de correções só de inserção, `salary-history`, `salary-changes`, PUT compatível e holerite pela competência. Nenhum item [ABERTO] fechado; `src/ui` não foi tocado
+- Arquivos afetados: `src/core/Registry` (migration `SalaryHistory`), `src/api`, `tests`, PROP-004, PROP-005, PROP-006
+- Testes/validações: `dotnet test` completo com PostgreSQL 16, incluindo a subida desde `InitialRegistry` com dados e a volta. Local com SDK 10.0.116 (`global.json` ajustado só temporariamente)
+- Commit: HEAD desta entrada
+- Decisões/pendências: PROP-006 §4
+- Próximo passo: tela
+
+## 2026-12-23T23:58:10+00:00 — Claude — folha mensal: movimento (backend)
+
+- Branch: `claude/project-thread-77gk7j-movimento`
+- Ação/tarefa: folha por empresa, competência e tipo; movimento por vínculo com lançamentos e trilha só de inserção; `/payroll/runs`; permissões `payroll.runs.view` e `payroll.runs.edit`. Sem tela e sem cálculo. Nenhum item [ABERTO] fechado
+- Arquivos afetados: `src/core/Payroll` (migration `PayrollRuns`), `src/core/Registry` (admitidos até uma data, consulta de empresa), `src/core/Identity` (catálogo), `src/api`, `tests`, PROP-005, PROP-007
+- Testes/validações: `dotnet test` com PostgreSQL 16 (479 testes; numa execução conjunta um teste de concorrência da Identidade falhou por limite de conexões do PostgreSQL local e passou ao repetir o projeto) e build Release sem avisos. Local com SDK 10.0.116 (`global.json` ajustado só temporariamente)
+- Commit: HEAD desta entrada
+- Decisões/pendências: PROP-007 §4 (proporcional, mês de pagamento, dependentes, desligados, mesmo CPF em dois vínculos)
+- Próximo passo: revisão; tela do movimento; cálculo da folha
+
+## 2026-12-24T00:03:00+00:00 — Claude — integração do histórico salarial à folha mensal
+
+- Branch: `claude/project-thread-77gk7j-movimento`
+- Ação/tarefa: merge de `claude/project-thread-77gk7j-historico`; a folha mostra salário e cargo vigentes na competência; `warnings` como `[{code}]` ao abrir e listar folhas
+- Arquivos afetados: `src/core/Registry/SudoSys.Registry.Application`, `src/api`, `tests`, PROP-007 (folha mensal)
+- Testes/validações: `dotnet test` (506) e build Release sem avisos; `migrate` do zero e a partir da main com esquema idêntico; vitest e typecheck de `src/ui`. Local com SDK 10.0.116 (`global.json` ajustado só temporariamente)
+- Commit: HEAD desta entrada
+- Decisões/pendências: a proposta da folha mensal passou a ser a PROP-007
+- Próximo passo: revisão
+## 2026-12-23 — Claude — lançamentos avulsos e bases por tributo
+
+- Branch: `claude/project-thread-77gk7j-bases`
+- Ação/tarefa: `PayslipCalculator` aceita lançamentos avulsos com incidências explícitas de INSS, IRRF e FGTS; base e composição por tributo; base negativa é recusada e líquido negativo é sinalizado. Só domínio. Nenhum item [ABERTO] fechado
+- Arquivos afetados: `src/core/Payroll/SudoSys.Payroll.Domain`, `tests/SudoSys.Payroll.Domain.Tests`, PROP-004
+- Testes/validações: `dotnet build` sem avisos e `dotnet test` completo com PostgreSQL 16. SDK 10.0.116 (`global.json` ajustado só temporariamente)
+- Commit: HEAD desta entrada
+- Decisões/pendências: PROP-004, "Lançamentos avulsos": INSS acima do rendimento de IRRF, dedutibilidade do INSS de verba sem IRRF, tratamento do líquido negativo
+- Próximo passo: revisão; levar os lançamentos à API e à tela
+
+## 2026-12-24T00:28:37+00:00 — Claude — folha mensal: cálculo e conferência (backend)
+
+- Branch: `claude/project-thread-77gk7j-folha`
+- Ação/tarefa: estados Calculando e Calculada; job persistido na requisição com lock do escopo, recuperação de órfão e idempotência; resultados, linhas, memória e conferências só de inclusão (migration `PayrollCalculation`); `calculate`, memória e `check`; situação, totais e alertas no GET da folha; permissões `payroll.runs.calculate` e `payroll.runs.check`. Sem tela. Nenhum item [ABERTO] fechado
+- Arquivos afetados: `src/core/Payroll`, `src/core/Identity` (catálogo), `src/api`, `tests`, PROP-007
+- Testes/validações: `dotnet test` completo com PostgreSQL 16 (552 testes). A primeira execução com os testes novos esgotou as conexões do PostgreSQL local; os testes da API passaram a liberar o pool de cada banco. Local com SDK 10.0.116 (`global.json` ajustado só temporariamente)
+- Commit: HEAD desta entrada
+- Decisões/pendências: PROP-007 §4 e §5
+- Próximo passo: revisão; tela do cálculo e da conferência

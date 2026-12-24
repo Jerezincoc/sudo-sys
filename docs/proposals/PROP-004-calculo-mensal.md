@@ -21,9 +21,30 @@
 - **Avisos, sem bloquear** (conformidade assistiva), na tela em destaque e no papel: tabela de INSS de ano anterior ao da competência, ou de IRRF de ano anterior ao do pagamento (as tabelas não têm fim de vigência); mês de pagamento anterior à competência (pode ser adiantamento). O FGTS não entra no aviso de ano.
 - Salvar o empregado ou a empresa descarta o resultado aberto (inclusive o pedido em voo) e atualiza a aba. Alterações feitas em outra sessão não são percebidas até calcular de novo.
 - Na impressão, toda página repete "Simulação", empresa, empregado, CPF e competência.
-- Usa o **salário atual** do cadastro, mesmo para competência passada (o Cadastro não guarda vigência salarial, PROP-005 §5).
+- Usa o salário e o cargo **vigentes na competência pedida** ([PROP-006](PROP-006-historico-salarial.md)).
 - A consulta não fica em trilha de acesso a dados pessoais (OD-015, mesma pendência do Cadastro).
 - Tela: aba "Holerite — nome", aberta pela ação na linha do empregado (tecla H), com aviso fixo e CSS de impressão.
+
+## Lançamentos avulsos e bases por tributo (domínio)
+
+Só o domínio: a simulação, a API e a tela continuam calculando apenas o salário. **Não são rubricas** (PD-005): não há código, cadastro, vigência, fórmula nem proporcional.
+
+- `PayslipEntry`: descrição, tipo (provento ou desconto), valor positivo em `Money` e três incidências obrigatórias, sem padrão: INSS, IRRF e FGTS.
+- Base de cada tributo = salário + proventos que incidem nele − descontos que incidem nele. O salário incide nos três, como antes. A composição de cada base fica em `Payslip.Bases` (OD-020), com o desconto em negativo; lançamento sem incidência não aparece na base, só em `Payslip.Entries`.
+- O IRRF (desconto simplificado, base de cálculo e redução da Lei 15.270) usa o rendimento tributável de IRRF, isto é, a base de IRRF.
+- Líquido = proventos − descontos − INSS − IRRF. Pode ser negativo: `Payslip.HasNegativeNet` sinaliza, e quem apresentar deve alertar.
+- Recusas: `payroll.inss_base_negative`, `payroll.irrf_base_negative`, `payroll.fgts_base_negative` (base zero é aceita); `payroll.entry_description_required`, `payroll.entry_type_invalid`, `payroll.entry_amount_not_positive`, `payroll.entry_precision`.
+- Sem lançamentos, o resultado é o de antes (golden tests inalterados).
+
+Exemplo (testado), 01/2026: salário 6.000,00 e provento de 1.000,00 que incide só em INSS. Bases: INSS 7.000,00; IRRF e FGTS 6.000,00. INSS 781,51; IRRF 346,60; FGTS 480,00; líquido 5.871,89.
+
+### [ABERTO], a confirmar por Jeremias
+
+1. **INSS maior que o rendimento de IRRF** (há provento ou desconto que muda só uma das bases): o cálculo segue, deduz o INSS inteiro e a base de cálculo do IRRF zera.
+2. **INSS sobre verba sem IRRF:** o INSS descontado é deduzido por inteiro no IRRF, mesmo a parte gerada por provento que não incide em IRRF. Confirmar se é dedutível ou se deve ser separado.
+3. **Líquido negativo:** hoje só sinaliza; como tratar (saldo para o mês seguinte, por exemplo) não foi definido.
+4. **Desconto que reduz base:** quais descontos podem reduzir cada base fica a critério de quem lança; não há sugestão nem validação (PD-005, catálogo e homologação).
+5. **Antes de levar à API e à tela:** a resposta atual mostra `Gross` como linha de salário e como base do FGTS e não soma `Discounts`; com lançamentos, precisa usar `Salary`, `Bases.Fgts` e listar `Entries`.
 
 ## Fontes
 
@@ -105,4 +126,4 @@ Total 641,5144 → **641,51**.
 
 ## Fora de escopo
 
-Rubricas e incidências, fórmulas, movimento, pensão alimentícia e outras deduções, proporcionalidade (admissão, faltas), aprendiz e outras alíquotas de FGTS, férias, 13º, rescisão, múltiplos vínculos, encargos patronais de INSS e gravação do resultado. Salário com fração de centavo é recusado.
+Rubricas (cadastro, vigência e catálogo de incidências), fórmulas, movimento, pensão alimentícia e outras deduções, proporcionalidade (admissão, faltas), aprendiz e outras alíquotas de FGTS, férias, 13º, rescisão, múltiplos vínculos, encargos patronais de INSS e gravação do resultado. Salário com fração de centavo é recusado.

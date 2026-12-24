@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 using SudoSys.Api.Commands;
 using SudoSys.Api.Security;
 
@@ -26,6 +27,7 @@ internal sealed class ApiApp : WebApplicationFactory<Program>, ILoggerProvider
 {
     public const string RemoteIpHeader = "X-Test-Remote-Ip";
     public const string Password = "senha-do-master-1";
+    public const string LogSql = "Tests:LogSql";
 
     private readonly Dictionary<string, string> _settings;
 
@@ -97,6 +99,13 @@ internal sealed class ApiApp : WebApplicationFactory<Program>, ILoggerProvider
 
         builder.ConfigureLogging(logging => logging.SetMinimumLevel(LogLevel.Trace).AddFilter((_, _) => true)
             .AddProvider(this));
+        // O appsettings esconde o SQL; o teste que conta consultas pede para vê-lo.
+        if (_settings.ContainsKey(LogSql))
+        {
+            builder.ConfigureLogging(logging => logging.AddFilter<ApiApp>(
+                "Microsoft.EntityFrameworkCore.Database.Command", LogLevel.Information));
+        }
+
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<TimeProvider>(Time);
@@ -107,7 +116,18 @@ internal sealed class ApiApp : WebApplicationFactory<Program>, ILoggerProvider
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
-        if (disposing && Directory.Exists(DataDirectory))
+        if (!disposing)
+        {
+            return;
+        }
+
+        // Cada teste usa um banco próprio: conexões ociosas no pool esgotariam o limite do PostgreSQL.
+        using (var connection = new NpgsqlConnection(ConnectionString))
+        {
+            NpgsqlConnection.ClearPool(connection);
+        }
+
+        if (Directory.Exists(DataDirectory))
         {
             Directory.Delete(DataDirectory, recursive: true);
         }
@@ -169,6 +189,8 @@ internal sealed class Browser(HttpClient client)
         SendAsync(HttpMethod.Post, path, body);
 
     public Task<HttpResponseMessage> PutAsync(string path, object body) => SendAsync(HttpMethod.Put, path, body);
+
+    public Task<HttpResponseMessage> DeleteAsync(string path) => SendAsync(HttpMethod.Delete, path, null);
 
     public Task<HttpResponseMessage> GetAsync(string path) => SendAsync(HttpMethod.Get, path, null);
 

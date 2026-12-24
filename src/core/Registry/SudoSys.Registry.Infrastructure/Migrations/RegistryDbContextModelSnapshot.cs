@@ -70,20 +70,9 @@ namespace SudoSys.Registry.Infrastructure.Migrations
                         .HasColumnType("date")
                         .HasColumnName("admission_date");
 
-                    b.Property<decimal>("BaseSalary")
-                        .HasPrecision(14, 2)
-                        .HasColumnType("numeric(14,2)")
-                        .HasColumnName("base_salary");
-
                     b.Property<Guid>("CompanyId")
                         .HasColumnType("uuid")
                         .HasColumnName("company_id");
-
-                    b.Property<string>("JobTitle")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)")
-                        .HasColumnName("job_title");
 
                     b.Property<Guid>("OfficeId")
                         .HasColumnType("uuid")
@@ -92,6 +81,10 @@ namespace SudoSys.Registry.Infrastructure.Migrations
                     b.Property<Guid>("PersonId")
                         .HasColumnType("uuid")
                         .HasColumnName("person_id");
+
+                    b.Property<int>("SalaryRevision")
+                        .HasColumnType("integer")
+                        .HasColumnName("salary_revision");
 
                     b.Property<uint>("Version")
                         .IsConcurrencyToken()
@@ -107,10 +100,7 @@ namespace SudoSys.Registry.Infrastructure.Migrations
                         .IsUnique()
                         .HasDatabaseName("ux_employments_office_company_person_admission");
 
-                    b.ToTable("employments", "registry", t =>
-                        {
-                            t.HasCheckConstraint("ck_employments_base_salary", "base_salary > 0");
-                        });
+                    b.ToTable("employments", "registry");
                 });
 
             modelBuilder.Entity("SudoSys.Registry.Domain.Person", b =>
@@ -150,6 +140,137 @@ namespace SudoSys.Registry.Infrastructure.Migrations
                     b.ToTable("people", "registry");
                 });
 
+            modelBuilder.Entity("SudoSys.Registry.Domain.SalaryCorrection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("changed_at");
+
+                    b.Property<Guid>("ChangedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("changed_by");
+
+                    b.Property<DateOnly>("EffectiveFromAfter")
+                        .HasColumnType("date")
+                        .HasColumnName("effective_from_after");
+
+                    b.Property<DateOnly>("EffectiveFromBefore")
+                        .HasColumnType("date")
+                        .HasColumnName("effective_from_before");
+
+                    b.Property<Guid>("EmploymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("employment_id");
+
+                    b.Property<string>("JobTitleAfter")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("job_title_after");
+
+                    b.Property<string>("JobTitleBefore")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("job_title_before");
+
+                    b.Property<Guid>("OfficeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("office_id");
+
+                    b.Property<string>("ReasonAfter")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason_after");
+
+                    b.Property<string>("ReasonBefore")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason_before");
+
+                    b.Property<decimal>("SalaryAfter")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("base_salary_after");
+
+                    b.Property<decimal>("SalaryBefore")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("base_salary_before");
+
+                    b.Property<Guid>("SalaryRecordId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("salary_record_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OfficeId", "EmploymentId");
+
+                    b.HasIndex("OfficeId", "SalaryRecordId");
+
+                    b.ToTable("salary_corrections", "registry");
+                });
+
+            modelBuilder.Entity("SudoSys.Registry.Domain.SalaryRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("BaseSalary")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("base_salary");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateOnly>("EffectiveFrom")
+                        .HasColumnType("date")
+                        .HasColumnName("effective_from");
+
+                    b.Property<Guid>("EmploymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("employment_id");
+
+                    b.Property<string>("JobTitle")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("job_title");
+
+                    b.Property<Guid>("OfficeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("office_id");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OfficeId", "EmploymentId", "EffectiveFrom")
+                        .IsUnique()
+                        .HasDatabaseName("ux_salary_records_office_employment_month");
+
+                    b.ToTable("salary_records", "registry", t =>
+                        {
+                            t.HasCheckConstraint("ck_salary_records_base_salary", "base_salary > 0");
+
+                            t.HasCheckConstraint("ck_salary_records_month", "EXTRACT(DAY FROM effective_from) = 1");
+                        });
+                });
+
             modelBuilder.Entity("SudoSys.Registry.Domain.Employment", b =>
                 {
                     b.HasOne("SudoSys.Registry.Domain.Company", null)
@@ -165,6 +286,40 @@ namespace SudoSys.Registry.Infrastructure.Migrations
                         .HasPrincipalKey("OfficeId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("SudoSys.Registry.Domain.SalaryCorrection", b =>
+                {
+                    b.HasOne("SudoSys.Registry.Domain.Employment", null)
+                        .WithMany("Corrections")
+                        .HasForeignKey("OfficeId", "EmploymentId")
+                        .HasPrincipalKey("OfficeId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SudoSys.Registry.Domain.SalaryRecord", null)
+                        .WithMany()
+                        .HasForeignKey("OfficeId", "SalaryRecordId")
+                        .HasPrincipalKey("OfficeId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SudoSys.Registry.Domain.SalaryRecord", b =>
+                {
+                    b.HasOne("SudoSys.Registry.Domain.Employment", null)
+                        .WithMany("Salaries")
+                        .HasForeignKey("OfficeId", "EmploymentId")
+                        .HasPrincipalKey("OfficeId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SudoSys.Registry.Domain.Employment", b =>
+                {
+                    b.Navigation("Corrections");
+
+                    b.Navigation("Salaries");
                 });
 #pragma warning restore 612, 618
         }

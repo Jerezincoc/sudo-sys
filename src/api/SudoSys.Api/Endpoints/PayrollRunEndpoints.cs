@@ -1,0 +1,350 @@
+using SudoSys.Api.Security;
+using SudoSys.Identity.Domain;
+using SudoSys.Payroll.Application;
+using SudoSys.Payroll.Domain.Runs;
+using SudoSys.Registry.Application;
+using SudoSys.SharedKernel;
+
+namespace SudoSys.Api.Endpoints;
+
+public sealed class PayrollRunBody
+{
+    public Guid CompanyId { get; init; }
+
+    public string? Competence { get; init; }
+
+    public string? PaymentMonth { get; init; }
+}
+
+public sealed class MovementEntryBody
+{
+    public string? Description { get; init; }
+
+    /// <summary><c>earning</c> ou <c>deduction</c>.</summary>
+    public string? Type { get; init; }
+
+    public decimal Amount { get; init; }
+
+    public bool? Inss { get; init; }
+
+    public bool? Irrf { get; init; }
+
+    public bool? Fgts { get; init; }
+
+    internal EntryData Data() => new(
+        Description,
+        Type switch { "earning" => EntryType.Earning, "deduction" => EntryType.Deduction, _ => null },
+        Amount, Inss, Irrf, Fgts);
+}
+
+public sealed class MovementBody
+{
+    public int? Dependents { get; init; }
+
+    public decimal? MonthSalary { get; init; }
+
+    public string? MonthSalaryReason { get; init; }
+
+    public bool? OffPayroll { get; init; }
+
+    public string? OffPayrollReason { get; init; }
+
+    public List<MovementEntryBody?>? Entries { get; init; }
+
+    /// <summary>A versão lida; nula na primeira gravação.</summary>
+    public string? Version { get; init; }
+
+    internal MovementData Data() => new(
+        Dependents, MonthSalary, MonthSalaryReason, OffPayroll, OffPayrollReason,
+        Entries?.Select(entry => (entry ?? new MovementEntryBody()).Data()).ToList());
+}
+
+public sealed class CalculateBody
+{
+    /// <summary>Gerada pela tela, uma por intenção de calcular; repetida, não calcula de novo.</summary>
+    public string? IdempotencyKey { get; init; }
+
+    /// <summary>Nulo calcula todos os vínculos da folha.</summary>
+    public List<Guid>? EmploymentIds { get; init; }
+}
+
+/// <summary>A API compõe Cadastro e Folha; um módulo não conhece o outro (OD-013).</summary>
+public static class PayrollRunEndpoints
+{
+    public static void MapPayrollRuns(this IEndpointRouteBuilder routes)
+    {
+        var runs = routes.MapGroup("/payroll/runs");
+
+        runs.MapPost("", async (
+                PayrollRunBody body, RegistryService registry, PayrollRunService payroll, HttpContext http,
+                CancellationToken cancellationToken) =>
+            {
+                var company = await registry.GetCompanyAsync(http.CompanyAccess(), body.CompanyId, cancellationToken);
+                if (company.IsFailure)
+                {
+                    return Problems.Result(StatusCodes.Status404NotFound, company.Error);
+                }
+
+                var run = await payroll.CreateAsync(
+                    Scope(http), CompanyId.From(company.Value.Id).Value, body.Competence, body.PaymentMonth,
+                    cancellationToken);
+                return run.IsFailure
+                    ? Failure(run.Error)
+                    : Results.Created($"/payroll/runs/{run.Value.Id}", Summary(run.Value));
+            })
+            .RequirePermission(PermissionCatalog.PayrollRunsEdit);
+
+        runs.MapGet("", async (
+                RegistryService registry, PayrollRunService payroll, HttpContext http,
+                CancellationToken cancellationToken, Guid companyId, int page = 1, int pageSize = 50) =>
+            {
+                // Empresa inexistente não é o mesmo que empresa sem folhas.
+                var company = await registry.GetCompanyAsync(http.CompanyAccess(), companyId, cancellationToken);
+                if (company.IsFailure)
+                {
+                    return Problems.Result(StatusCodes.Status404NotFound, company.Error);
+                }
+
+                var list = await payroll.ListAsync(Scope(http), companyId, page, pageSize, cancellationToken);
+                if (list.IsFailure)
+                {
+                    return Failure(list.Error);
+                }
+
+                var (items, total, number, size) = list.Value;
+                return Results.Ok(new { items = items.Select(Summary), total, page = number, pageSize = size });
+            })
+            .RequirePermission(PermissionCatalog.PayrollRunsView);
+
+        runs.MapGet("/{id:guid}", async (
+                Guid id, RegistryService registry, PayrollRunService payroll, PayrollCalculationService calculation,
+                HttpContext http, CancellationToken cancellationToken, int page = 1, int pageSize = 50) =>
+            {
+                var found = await payroll.FindAsync(Scope(http), id, cancellationToken);
+                if (found.IsFailure)
+                {
+                    return Failure(found.Error);
+                }
+
+                var run = found.Value;
+                var access = http.CompanyAccess();
+                var company = await registry.GetCompanyAsync(access, run.CompanyId, cancellationToken);
+                if (company.IsFailure)
+                {
+                    return Problems.Result(StatusCodes.Status404NotFound, company.Error);
+                }
+
+                if (page < 1 || pageSize is < 1 or > PayrollRunService.MaxPageSize
+                    || page > int.MaxValue / PayrollRunService.MaxPageSize)
+                {
+                    return Problems.Result(StatusCodes.Status400BadRequest, RegistryErrors.InvalidPage);
+                }
+
+                // Uma leitura só: a página é um recorte dela, e os totais, da folha inteira.
+                var everyone = await AllEmployeesAsync(registry, http, run, cancellationToken);
+                if (everyone.IsFailure)
+                {
+                    return Problems.Result(StatusCodes.Status404NotFound, everyone.Error);
+                }
+
+                List<EmployeeView> shown = [.. everyone.Value.Skip((page - 1) * pageSize).Take(pageSize)];
+                var lines = await payroll.LinesAsync(run, [.. shown.Select(Facts)], cancellationToken);
+                var sheet = await calculation.SheetAsync(
+                    run.Id, [.. everyone.Value.Select(Subject)], cancellationToken);
+                return Results.Ok(new
+                {
+                    run.Id,
+                    run.CompanyId,
+                    run.Competence,
+                    run.Kind,
+                    run.PaymentMonth,
+                    run.State,
+                    warnings = Coded(run.Warnings),
+                    company = new { company.Value.LegalName, company.Value.Cnpj },
+                    totals = Totals(sheet.Totals),
+                    counts = sheet.Counts,
+                    items = shown.Zip(lines, (employee, line) =>
+                        SheetRow(employee, line, sheet.Lines[employee.Id])),
+                    total = everyone.Value.Count,
+                    page,
+                    pageSize
+                });
+            })
+            .RequirePermission(PermissionCatalog.PayrollRunsView);
+
+        runs.MapPut("/{id:guid}/movements/{employmentId:guid}", async (
+                Guid id, Guid employmentId, MovementBody body, RegistryService registry, PayrollRunService payroll,
+                HttpContext http, CancellationToken cancellationToken) =>
+            {
+                var run = await payroll.FindAsync(Scope(http), id, cancellationToken);
+                if (run.IsFailure)
+                {
+                    return Failure(run.Error);
+                }
+
+                var employee = await registry.FindEmployeeAsync(
+                    http.CompanyAccess(), employmentId, cancellationToken,
+                    Competencia.Parse(run.Value.Competence).Value);
+                if (employee.IsFailure)
+                {
+                    return Problems.Result(StatusCodes.Status404NotFound, employee.Error);
+                }
+
+                var saved = await payroll.SaveMovementAsync(
+                    Scope(http), id, Facts(employee.Value.Employee), body.Data(), body.Version,
+                    http.RequiredAccess().UserId.Value, cancellationToken);
+                return saved.IsFailure
+                    ? Failure(saved.Error)
+                    : Results.Ok(Row(employee.Value.Employee, saved.Value));
+            })
+            .RequirePermission(PermissionCatalog.PayrollRunsEdit);
+
+        // Sem o token da requisição de propósito: a desconexão do cliente não cancela o cálculo.
+        runs.MapPost("/{id:guid}/calculate", async (
+                Guid id, CalculateBody body, RegistryService registry, PayrollRunService payroll,
+                PayrollCalculationService calculation, HttpContext http) =>
+            {
+                var run = await payroll.FindAsync(Scope(http), id, CancellationToken.None);
+                if (run.IsFailure)
+                {
+                    return Failure(run.Error);
+                }
+
+                var calculated = await calculation.CalculateAsync(
+                    Scope(http), id,
+                    async () =>
+                    {
+                        var employees = await AllEmployeesAsync(registry, http, run.Value, CancellationToken.None);
+                        return employees.IsFailure
+                            ? Result.Failure<IReadOnlyList<CalculationSubject>>(RunErrors.CompanyNotFound)
+                            : Result.Success<IReadOnlyList<CalculationSubject>>(
+                                [.. employees.Value.Select(Subject)]);
+                    },
+                    body.EmploymentIds, body.IdempotencyKey, http.UserId());
+                if (calculated.IsFailure)
+                {
+                    return Failure(calculated.Error);
+                }
+
+                var summary = calculated.Value;
+                return Results.Ok(new
+                {
+                    summary.JobId,
+                    summary.RunId,
+                    summary.State,
+                    summary.Replayed,
+                    summary.Counts.Calculated,
+                    summary.Counts.Unchanged,
+                    summary.Counts.Blocked,
+                    summary.Counts.OffPayroll
+                });
+            })
+            .RequirePermission(PermissionCatalog.PayrollRunsCalculate);
+    }
+
+    // Todos os vínculos admitidos até o fim da competência, com o salário dela, na ordem da folha.
+    private static Task<Result<IReadOnlyList<EmployeeView>>> AllEmployeesAsync(
+        RegistryService registry, HttpContext http, RunView run, CancellationToken cancellationToken) =>
+        registry.ListAllEmployeesAsync(
+            http.CompanyAccess(), run.CompanyId, Competencia.Parse(run.Competence).Value, cancellationToken);
+
+    internal static CalculationSubject Subject(EmployeeView employee) => new(
+        employee.Id, CompanyId.From(employee.CompanyId).Value, employee.AdmissionDate, new Money(employee.BaseSalary),
+        employee.Cpf);
+
+    internal static object Totals(CalculationTotals totals) => new
+    {
+        earnings = totals.Earnings.Amount,
+        deductions = totals.Deductions.Amount,
+        inss = totals.Inss.Amount,
+        irrf = totals.Irrf.Amount,
+        net = totals.Net.Amount,
+        fgts = totals.Fgts.Amount
+    };
+
+    private static RunScope Scope(HttpContext http) => new(http.CompanyAccess().Only);
+
+    private static EmploymentFacts Facts(EmployeeView employee) =>
+        new(employee.Id, CompanyId.From(employee.CompanyId).Value, employee.AdmissionDate);
+
+    private static IResult Failure(Error error)
+    {
+        var status = error == RunErrors.CompanyNotFound || error == RunErrors.RunNotFound
+            || error == RunErrors.EmploymentNotInRun
+                ? StatusCodes.Status404NotFound
+                : error == RunErrors.RunExists || error == RunErrors.VersionConflict
+                    || error == CalculationErrors.InProgress || error == CalculationErrors.KeyReused
+                    ? StatusCodes.Status409Conflict
+                    : StatusCodes.Status400BadRequest;
+        return Problems.Result(status, error);
+    }
+
+    private static object Summary(RunView run) => new
+    {
+        run.Id,
+        run.CompanyId,
+        run.Competence,
+        run.Kind,
+        run.PaymentMonth,
+        run.State,
+        warnings = Coded(run.Warnings)
+    };
+
+    private static IEnumerable<object> Coded(IReadOnlyList<string> codes) => codes.Select(code => new { code });
+
+    private static object SheetRow(EmployeeView employee, MovementLine line, LineStatus status) => new
+    {
+        employment = Employment(employee),
+        movement = Movement(line),
+        warnings = Coded([.. line.Warnings.Union(status.Warnings)]),
+        impediments = Coded([.. line.Impediments.Union(status.Impediment is { } code ? [code] : [])]),
+        situation = status.Situation switch
+        {
+            LineSituation.NotCalculated => "not_calculated",
+            LineSituation.Blocked => "blocked",
+            LineSituation.Current => "current",
+            LineSituation.Outdated => "outdated",
+            _ => throw new InvalidOperationException("Unknown situation.")
+        },
+        status.CalculationId,
+        @checked = status.Checked,
+        totals = status.Totals is null ? null : Totals(status.Totals)
+    };
+
+    private static object Row(EmployeeView employee, MovementLine line) => new
+    {
+        employment = Employment(employee),
+        movement = Movement(line),
+        warnings = Coded(line.Warnings),
+        impediments = Coded(line.Impediments)
+    };
+
+    private static object Employment(EmployeeView employee) => new
+    {
+        employee.Id,
+        employee.Name,
+        employee.Cpf,
+        employee.JobTitle,
+        employee.AdmissionDate,
+        employee.BaseSalary
+    };
+
+    private static object Movement(MovementLine line) => new
+    {
+        line.Version,
+        line.Content.Dependents,
+        monthSalary = line.Content.MonthSalary?.Amount,
+        line.Content.MonthSalaryReason,
+        line.Content.OffPayroll,
+        line.Content.OffPayrollReason,
+        entries = line.Content.Entries.Select(entry => new
+        {
+            entry.Description,
+            type = entry.Type == EntryType.Earning ? "earning" : "deduction",
+            amount = entry.Amount.Amount,
+            entry.Inss,
+            entry.Irrf,
+            entry.Fgts
+        })
+    };
+}

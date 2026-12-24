@@ -93,6 +93,8 @@ app.MapSetup();
 app.MapAuth();
 app.MapRegistry();
 app.MapPayroll();
+app.MapPayrollRuns();
+app.MapPayrollCalculations();
 app.MapWebUiFallback();
 
 await SetupCode.AnnounceIfNeededAsync(app.Services, Console.Out);

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Microsoft.Extensions.DependencyInjection;
 using SudoSys.Payroll.Application;
+using SudoSys.SharedKernel;
 
 namespace SudoSys.Payroll.Infrastructure;
 
@@ -20,6 +21,10 @@ public static class PayrollPersistence
         services.AddDbContext<PayrollDbContext>(options => options.UsePayrollNpgsql(connectionString));
         services.AddScoped<ILegalTableStore, LegalTableStore>();
         services.AddScoped<PayslipPreviewService>();
+        services.AddScoped<IRunStore, RunStore>();
+        services.AddScoped<PayrollRunService>();
+        services.AddScoped<ICalculationStore, CalculationStore>();
+        services.AddScoped<PayrollCalculationService>();
         return services;
     }
 }
@@ -30,6 +35,11 @@ public sealed class PayrollDbContextFactory : IDesignTimeDbContextFactory<Payrol
     {
         var options = new DbContextOptionsBuilder<PayrollDbContext>();
         options.UsePayrollNpgsql(args.FirstOrDefault() ?? "Host=localhost;Database=sudosys_design;Username=postgres");
-        return new PayrollDbContext(options.Options);
+        return new PayrollDbContext(options.Options, new NoTenantContext());
+    }
+
+    private sealed class NoTenantContext : ITenantContext
+    {
+        public OfficeId? OfficeId => null;
     }
 }

@@ -16,6 +16,8 @@ public static class Access
     public static AccessContext RequiredAccess(this HttpContext http) =>
         http.FindAccess() ?? throw new InvalidOperationException("The request is not authenticated.");
 
+    public static Guid UserId(this HttpContext http) => http.RequiredAccess().UserId.Value;
+
     public static CompanyAccess CompanyAccess(this HttpContext http)
     {
         var scope = http.RequiredAccess().CompanyScope;

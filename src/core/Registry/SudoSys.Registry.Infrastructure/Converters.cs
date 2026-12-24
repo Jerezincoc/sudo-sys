@@ -16,4 +16,8 @@ internal sealed class CnpjConverter() : ValueConverter<Cnpj, string>(cnpj => cnp
 
 internal sealed class CpfConverter() : ValueConverter<Cpf, string>(cpf => cpf.Value, value => Cpf.Create(value).Value);
 
+internal sealed class CompetenciaConverter() : ValueConverter<Competencia, DateOnly>(
+    competence => new DateOnly(competence.Year, competence.Month, 1),
+    date => Competencia.Create(date.Year, date.Month).Value);
+
 internal sealed class MoneyConverter() : ValueConverter<Money, decimal>(money => money.Amount, value => new Money(value));
