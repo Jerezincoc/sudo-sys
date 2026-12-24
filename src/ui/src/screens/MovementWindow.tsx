@@ -155,6 +155,7 @@ export function MovementWindow({
                 </tbody>
               </table>
             )}
+            {form.entries.some((entry) => entry.type === 'deduction') && <p className="hint">{p.discountIncidence}</p>}
             <IconButton label={p.addEntry} icon="add" onClick={() => set({ entries: [...form.entries, emptyEntry()] })} />
           </fieldset>
 

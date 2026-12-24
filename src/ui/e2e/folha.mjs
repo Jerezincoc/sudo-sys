@@ -148,6 +148,7 @@ async function run(browser, url, setupCode, shots) {
     await field(`Incide no ${tax} do lançamento 2`).selectOption('no');
   }
 
+  await window_.getByText('“Incide: Sim” reduz a base').waitFor();
   await shot('02-movimento');
   await window_.getByRole('button', { name: 'Salvar e calcular' }).click();
   await window_.waitFor({ state: 'detached' });
@@ -180,6 +181,7 @@ async function run(browser, url, setupCode, shots) {
   await page.keyboard.press(' ');
   await sheet.getByText('só dá para conferir uma linha calculada e atualizada').waitFor();
   assert(await line('Ana Beatriz Nogueira').evaluate((row) => row === document.activeElement), 'não desce sem conferir');
+  await sheet.getByRole('rowheader', { name: 'Totais da folha (9 calculadas, 1 desatualizada)' }).waitFor();
   await shot('03-folha-conferencia-desatualizada-impedida');
 
   await sheet.getByRole('button', { name: 'Desatualizadas (1)' }).click();

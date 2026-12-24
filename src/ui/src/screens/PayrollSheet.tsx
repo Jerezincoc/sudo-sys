@@ -10,6 +10,7 @@ import { errorMessage } from '../lib/errors';
 import { formatCnpj, formatCpf, formatMoney } from '../lib/format';
 import { latestOnly } from '../lib/latest';
 import { calculationKeys, canCheck, loadAllLines, markChecked, matchesFilter, MAX_PAGE_SIZE, type Filter } from '../lib/payroll';
+import { calculationNotice, lineTotals } from '../lib/sheet';
 import { MemoryPanel } from './MemoryPanel';
 import { MovementWindow } from './MovementWindow';
 import { PayrollPrint, type PrintTarget } from './PayrollPrint';
@@ -111,8 +112,7 @@ export function PayrollSheet({
     [session, runId, keys],
   );
 
-  const report = (summary: CalculationSummary) =>
-    setNotice(p.calculated(summary.calculated, summary.unchanged, summary.blocked, summary.offPayroll));
+  const report = (summary: CalculationSummary) => setNotice(calculationNotice(summary));
 
   async function run(employmentIds: string[] | null) {
     if (busyRef.current) {
@@ -261,12 +261,12 @@ export function PayrollSheet({
       ),
     },
     amount(p.salary, (line) => line.movement.monthSalary ?? line.employment.baseSalary),
-    amount(p.earnings, (line) => line.totals?.earnings),
-    amount(p.deductions, (line) => line.totals?.deductions),
-    amount(p.inss, (line) => line.totals?.inss),
-    amount(p.irrf, (line) => line.totals?.irrf),
-    amount(p.net, (line) => line.totals?.net, true),
-    amount(p.fgts, (line) => line.totals?.fgts),
+    amount(p.earnings, (line) => lineTotals(line)?.earnings),
+    amount(p.deductions, (line) => lineTotals(line)?.deductions),
+    amount(p.inss, (line) => lineTotals(line)?.inss),
+    amount(p.irrf, (line) => lineTotals(line)?.irrf),
+    amount(p.net, (line) => lineTotals(line)?.net, true),
+    amount(p.fgts, (line) => lineTotals(line)?.fgts),
     {
       header: p.alerts,
       cell: (line) => {
@@ -356,7 +356,7 @@ export function PayrollSheet({
           }
           footer={
             <tr>
-              <th scope="row" colSpan={3}>{p.totals(counts.current + counts.outdated)}</th>
+              <th scope="row" colSpan={3}>{p.totals(counts.current, counts.outdated)}</th>
               {(['earnings', 'deductions', 'inss', 'irrf', 'net', 'fgts'] as const).map((key) => (
                 <td key={key} className={key === 'net' ? 'number money' : 'number'}>{formatMoney(totals[key])}</td>
               ))}

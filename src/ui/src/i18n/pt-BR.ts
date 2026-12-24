@@ -258,7 +258,12 @@ export const t = {
     net: 'Líquido',
     fgts: 'FGTS',
     alerts: 'Alertas',
-    totals: (lines: number) => `Totais da folha (${lines} ${lines === 1 ? 'calculada' : 'calculadas'})`,
+    totals: (current: number, outdated: number) =>
+      `Totais da folha (${current} ${current === 1 ? 'calculada' : 'calculadas'}${
+        outdated ? `, ${outdated} ${outdated === 1 ? 'desatualizada' : 'desatualizadas'}` : ''
+      })`,
+    replayed: 'Este pedido de cálculo já tinha sido atendido: nada foi calculado agora. Confira a situação das linhas.',
+    discountIncidence: 'No desconto, “Incide: Sim” reduz a base daquele tributo (o valor é subtraído dela).',
     situations: {
       current: 'Calculada, a conferir',
       checked: 'Conferida',

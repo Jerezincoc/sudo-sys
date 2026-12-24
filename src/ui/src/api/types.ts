@@ -131,6 +131,8 @@ export interface CalculationSummary {
   unchanged: number;
   blocked: number;
   offPayroll: number;
+  /** A chave já tinha concluído este pedido: nada foi calculado agora. */
+  replayed: boolean;
 }
 
 export interface Calculation {
