@@ -53,6 +53,22 @@ public sealed record SheetResults(
     SheetStatus Sheet, IReadOnlyDictionary<Guid, CalculationDetail> Calculations,
     IReadOnlyCollection<(string Tax, Competencia EffectiveFrom)> VerifiedTables);
 
+public enum PreviousStatus
+{
+    /// <summary>Não há folha da empresa na competência anterior.</summary>
+    Missing,
+
+    /// <summary>A folha existe, mas não tem nenhum resultado gravado.</summary>
+    NotCalculated,
+
+    Available
+}
+
+/// <summary>A folha comparada com a da competência anterior; sem ela, não há linhas.</summary>
+public sealed record RunComparison(
+    string PreviousCompetence, Guid? PreviousRunId, PreviousStatus PreviousStatus,
+    IReadOnlyList<ComparisonLine> Lines);
+
 /// <summary>Um resultado com a folha a que pertence.</summary>
 public sealed record FoundCalculation(RunView Run, CalculationDetail Calculation);
 
@@ -194,6 +210,74 @@ public sealed class PayrollCalculationService(
         var legal = await legalTables.LoadAsync(cancellationToken);
         return new SheetResults(sheet, calculations, legal.Verified);
     }
+
+    /// <summary>
+    /// Compara com a folha da competência anterior, da mesma empresa e tipo, pelos resultados gravados. Nada é
+    /// recalculado nem alterado.
+    /// </summary>
+    /// <param name="subjects">Todos os vínculos desta folha, na ordem dela.</param>
+    /// <param name="earlierSubjects">Todos os vínculos da folha anterior, com o salário daquela competência.</param>
+    public async Task<RunComparison> CompareAsync(
+        Guid runId, IReadOnlyList<CalculationSubject> subjects, IReadOnlyList<CalculationSubject> earlierSubjects,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(subjects);
+        ArgumentNullException.ThrowIfNull(earlierSubjects);
+        var run = await runs.FindRunAsync(runId, cancellationToken)
+            ?? throw new InvalidOperationException("The payroll run no longer exists.");
+        var competence = run.Competence.Previous();
+        var earlier = await runs.FindRunAsync(run.CompanyId, competence, run.Kind, cancellationToken);
+        if (earlier is null)
+        {
+            return new RunComparison(competence.ToString(), null, PreviousStatus.Missing, []);
+        }
+
+        // Os mesmos vínculos que cada folha mostra.
+        async Task<SheetStatus> MembersSheetAsync(PayrollRun of, IReadOnlyList<CalculationSubject> all)
+        {
+            var members = await PayrollRunService.MembersAsync(
+                runs, of, [.. all.Select(subject => (subject.EmploymentId, subject.TerminationDate))],
+                cancellationToken);
+            return await SheetAsync(
+                of.Id, [.. all.Where(subject => members.Contains(subject.EmploymentId))], cancellationToken);
+        }
+
+        var sheet = await MembersSheetAsync(run, subjects);
+        var before = await MembersSheetAsync(earlier, earlierSubjects);
+        var stored = await store.FindManyAsync(
+            [.. sheet.Lines.Values.Concat(before.Lines.Values)
+                .Where(line => line.CalculationId is not null).Select(line => line.CalculationId!.Value)],
+            cancellationToken);
+        // Quem saiu antes da competência não está na folha, ainda que conste nela pelo que já tinha gravado.
+        var departedNow = Departed(run, subjects);
+        var departedBefore = Departed(earlier, earlierSubjects);
+        ComparisonInput? Input(SheetStatus status, HashSet<Guid> departed, Guid employmentId) =>
+            departed.Contains(employmentId)
+                ? new ComparisonInput(LineSituation.NotCalculated, false, null, Terminated: true)
+                : status.Lines.TryGetValue(employmentId, out var line)
+                    ? new ComparisonInput(
+                        line.Situation, line.OffPayroll,
+                        line.CalculationId is { } id ? stored[id].Data : null)
+                    : null;
+        List<ComparisonLine> lines =
+        [
+            .. subjects.Select(subject => subject.EmploymentId)
+                .Union(earlierSubjects.Select(subject => subject.EmploymentId))
+                .Select(id => PayrollComparison.Line(
+                    id, Input(sheet, departedNow, id), Input(before, departedBefore, id)))
+                .OfType<ComparisonLine>()
+        ];
+        return new RunComparison(
+            competence.ToString(), earlier.Id,
+            before.Lines.Values.Any(line => line.CalculationId is not null)
+                ? PreviousStatus.Available
+                : PreviousStatus.NotCalculated,
+            lines);
+    }
+
+    private static HashSet<Guid> Departed(PayrollRun run, IReadOnlyList<CalculationSubject> subjects) =>
+        subjects.Where(subject => PayrollEvaluator.Departed(run, subject.TerminationDate))
+            .Select(subject => subject.EmploymentId).ToHashSet();
 
     private static LineStatus Status(LineEvaluation line, StoredCalculation? stored, bool repeatedCpf)
     {

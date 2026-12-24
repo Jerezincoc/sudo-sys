@@ -199,6 +199,67 @@ export interface RunPayslips {
   items: RunPayslipItem[];
 }
 
+export type ComparisonState = 'current' | 'outdated' | 'not_calculated' | 'off_payroll' | 'terminated' | 'absent';
+
+/** Os valores são nulos quando não há resultado gravado. */
+export interface ComparisonSide {
+  state: ComparisonState;
+  salary: number | null;
+  monthSalaryInformed: boolean;
+  dependents: number | null;
+  net: number | null;
+}
+
+export interface ComparisonDifference {
+  amount: number;
+  /** Nulo quando o anterior é zero. */
+  percent: number | null;
+}
+
+export interface ComparisonLine {
+  employment: { id: string; name: string; cpf: string };
+  membership: 'stayed' | 'entered' | 'left';
+  /** Nulo quando não dá para afirmar. */
+  changed: boolean | null;
+  current: ComparisonSide;
+  previous: ComparisonSide;
+  salaryDifference: ComparisonDifference | null;
+  netDifference: ComparisonDifference | null;
+  dependentsChanged: boolean | null;
+  entries: {
+    type: MovementEntry['type'];
+    description: string;
+    before: number | null;
+    after: number | null;
+    incidencesChanged: boolean;
+  }[];
+}
+
+export interface RunComparison {
+  runId: string;
+  competence: string;
+  previous: { competence: string; runId: string | null; status: 'missing' | 'not_calculated' | 'available' };
+  items: ComparisonLine[];
+}
+
+export type CopySkip = 'has_movement' | 'previous_off_payroll' | 'source_changed' | 'nothing_to_copy';
+
+export interface PreviousEntries {
+  previousCompetence: string;
+  previousRunId: string | null;
+  items: {
+    employment: { id: string; name: string; cpf: string };
+    entries: MovementEntry[];
+    sourceVersion: string;
+    skip: CopySkip | null;
+  }[];
+}
+
+export interface CopyOutcome {
+  copied: string[];
+  skipped: { employmentId: string; reason: CopySkip }[];
+}
+
 export interface SalaryHistory {
   version: string;
   items: {

@@ -35,6 +35,35 @@ public sealed record MovementLine(
     IReadOnlyList<string> Warnings,
     IReadOnlyList<string> Impediments);
 
+public enum CopySkip
+{
+    /// <summary>Já há movimento gravado nesta folha: copiar o sobrescreveria.</summary>
+    HasMovement,
+
+    /// <summary>Na folha anterior estava fora da folha: aqueles lançamentos não entraram nela.</summary>
+    PreviousOffPayroll,
+
+    /// <summary>O movimento de origem mudou depois da prévia.</summary>
+    SourceChanged,
+
+    /// <summary>Não há lançamento para copiar.</summary>
+    NothingToCopy
+}
+
+/// <summary>Os lançamentos de um vínculo na folha anterior; <see cref="Skip"/> diz por que não podem vir.</summary>
+public sealed record PreviousEntriesItem(
+    Guid EmploymentId, IReadOnlyList<EntryContent> Entries, string SourceVersion, CopySkip? Skip);
+
+public sealed record PreviousEntries(
+    string PreviousCompetence, Guid? PreviousRunId, IReadOnlyList<PreviousEntriesItem> Items);
+
+/// <summary>Um escolhido, com a versão do movimento de origem que foi mostrada a quem escolheu.</summary>
+public sealed record CopySelection(Guid EmploymentId, string? SourceVersion);
+
+public sealed record SkippedCopy(Guid EmploymentId, CopySkip Reason);
+
+public sealed record CopyOutcome(IReadOnlyList<Guid> Copied, IReadOnlyList<SkippedCopy> Skipped);
+
 public sealed class PayrollRunService(IRunStore store, TimeProvider time)
 {
     public const int MaxPageSize = 200;
@@ -219,6 +248,123 @@ public sealed class PayrollRunService(IRunStore store, TimeProvider time)
 
         return Result.Success(Line(run, employment, movement.Content, Version(movement), informed: true));
     }
+
+    /// <summary>
+    /// Prévia da cópia: quem, entre os vínculos informados, tinha lançamento na folha da competência anterior.
+    /// Nada é gravado.
+    /// </summary>
+    public async Task<Result<PreviousEntries>> PreviousEntriesAsync(
+        RunScope scope, Guid runId, IReadOnlyList<EmploymentFacts> employments, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(employments);
+        var run = await FindRunAsync(scope, runId, cancellationToken);
+        if (run is null)
+        {
+            return Result.Failure<PreviousEntries>(RunErrors.RunNotFound);
+        }
+
+        var competence = run.Competence.Previous();
+        var earlier = await store.FindRunAsync(run.CompanyId, competence, run.Kind, cancellationToken);
+        if (earlier is null)
+        {
+            return Result.Success(new PreviousEntries(competence.ToString(), null, []));
+        }
+
+        var ids = Receivers(run, employments).Select(item => item.Id).ToList();
+        var source = (await store.ListMovementsAsync(earlier.Id, ids, cancellationToken))
+            .ToDictionary(movement => movement.EmploymentId);
+        var saved = (await store.ListMovementsAsync(run.Id, ids, cancellationToken))
+            .Select(movement => movement.EmploymentId).ToHashSet();
+        List<PreviousEntriesItem> items = [];
+        foreach (var id in ids)
+        {
+            if (source.TryGetValue(id, out var movement) && movement.Entries.Count > 0)
+            {
+                CopySkip? skip = saved.Contains(id) ? CopySkip.HasMovement
+                    : movement.OffPayroll ? CopySkip.PreviousOffPayroll
+                    : null;
+                items.Add(new PreviousEntriesItem(id, movement.Content.Entries, Version(movement), skip));
+            }
+        }
+
+        return Result.Success(new PreviousEntries(competence.ToString(), earlier.Id, items));
+    }
+
+    /// <summary>
+    /// Copia os lançamentos dos escolhidos pelo mesmo caminho de quem digita, com trilha e versão. Salário do
+    /// mês e "fora da folha" são fatos de um mês só e nunca vêm junto.
+    /// </summary>
+    public async Task<Result<CopyOutcome>> CopyPreviousEntriesAsync(
+        RunScope scope, Guid runId, IReadOnlyList<EmploymentFacts> employments,
+        IReadOnlyList<CopySelection> selections, Guid authorId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(selections);
+        var preview = await PreviousEntriesAsync(scope, runId, employments, cancellationToken);
+        if (preview.IsFailure)
+        {
+            return Result.Failure<CopyOutcome>(preview.Error);
+        }
+
+        if (selections.Count == 0)
+        {
+            return Result.Failure<CopyOutcome>(CalculationErrors.SelectionEmpty);
+        }
+
+        var run = await FindRunAsync(scope, runId, cancellationToken)
+            ?? throw new InvalidOperationException("The payroll run no longer exists.");
+        var people = Receivers(run, employments).ToDictionary(item => item.Id);
+        var chosen = selections.DistinctBy(selection => selection.EmploymentId).ToList();
+        // Antes de gravar qualquer um: um estranho na lista recusa o pedido inteiro.
+        if (chosen.Exists(selection => !people.ContainsKey(selection.EmploymentId)))
+        {
+            return Result.Failure<CopyOutcome>(RunErrors.EmploymentNotInRun);
+        }
+
+        var available = preview.Value.Items.ToDictionary(item => item.EmploymentId);
+        List<Guid> copied = [];
+        List<SkippedCopy> skipped = [];
+        foreach (var selection in chosen)
+        {
+            var id = selection.EmploymentId;
+            var item = available.GetValueOrDefault(id);
+            var skip = item is null ? CopySkip.NothingToCopy
+                : item.Skip ?? (item.SourceVersion == selection.SourceVersion ? null : CopySkip.SourceChanged);
+            if (skip is { } reason)
+            {
+                skipped.Add(new SkippedCopy(id, reason));
+                continue;
+            }
+
+            var dependents = (await ContentsAsync(store, run, [id], cancellationToken))[id].Content.Dependents;
+            var data = new MovementData(
+                dependents, null, null, false, null,
+                [.. item!.Entries.Select(entry => new EntryData(
+                    entry.Description, entry.Type, entry.Amount.Amount, entry.Inss, entry.Irrf, entry.Fgts))]);
+            var written = await SaveMovementAsync(
+                scope, runId, people[id], data, version: null, authorId, cancellationToken);
+            if (written.IsSuccess)
+            {
+                copied.Add(id);
+            }
+            else if (written.Error == RunErrors.VersionConflict)
+            {
+                // Alguém gravou no meio do caminho: agora tem movimento.
+                skipped.Add(new SkippedCopy(id, CopySkip.HasMovement));
+            }
+            else
+            {
+                return Result.Failure<CopyOutcome>(written.Error);
+            }
+        }
+
+        return Result.Success(new CopyOutcome(copied, skipped));
+    }
+
+    // Quem pode receber cópia: os vínculos da folha menos os que saíram antes da competência. Esses só ficam
+    // nela pelo registro que já têm, e nada novo é lançado para eles.
+    private static IEnumerable<EmploymentFacts> Receivers(PayrollRun run, IReadOnlyList<EmploymentFacts> employments) =>
+        employments.Where(item => item.CompanyId == run.CompanyId && item.AdmissionDate <= run.LastDayOfCompetence
+            && !PayrollEvaluator.Departed(run, item.TerminationDate));
 
     private static MovementLine Line(
         PayrollRun run, EmploymentFacts employment, MovementContent content, string? version, bool informed)

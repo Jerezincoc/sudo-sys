@@ -78,7 +78,7 @@ export const t = {
     savedAt: (time: string) => `Salvo às ${time}`,
     closeTab: (name: string) => `Fechar a aba ${name}`,
     keys: '↑ ↓ escolher linha · Enter abrir · F2 editar · F folha · H holerite · S histórico salarial · D desligar · N novo registro · Delete fechar aba · Esc fechar janela',
-    payrollKeys: '↑ ↓ escolher linha · Espaço conferir e descer · Enter movimento · M memória · C calcular a linha · Delete fechar aba · Esc fechar',
+    payrollKeys: '↑ ↓ escolher linha · Espaço conferir e descer · Enter movimento · M memória · C calcular a linha · A comparar com o mês anterior · L copiar lançamentos · Delete fechar aba · Esc fechar',
   },
   companies: {
     tab: 'Empresas',
@@ -252,6 +252,7 @@ export const t = {
     calculateLine: 'Calcular esta linha',
     reload: 'Atualizar',
     otherRun: 'Escolher outra folha',
+    otherBack: 'Voltar à folha',
     calculated: (calculated: number, unchanged: number, blocked: number, offPayroll: number) =>
       `Cálculo concluído: ${calculated} calculadas, ${unchanged} sem mudança, ${blocked} impedidas, ${offPayroll} fora da folha.`,
     filters: 'Filtros',
@@ -346,6 +347,66 @@ export const t = {
       incidences: 'Incide em',
       bases: 'Base',
       rounding: (decimals: number) => `Arredondamento em ${decimals} casas, provisório.`,
+    },
+  },
+  comparison: {
+    action: 'Comparar com o mês anterior',
+    title: 'Comparação com o mês anterior',
+    subtitle: (current: string, previous: string) => `${current} comparada com ${previous}`,
+    back: 'Voltar à folha',
+    changedOnly: 'Mudou ou sem comparação',
+    minPercent: 'Diferença mínima no líquido (%)',
+    percentInvalid: 'Percentual inválido. Exemplo: 5 ou 7,5.',
+    missing: (month: string) => `Não há folha de ${month} para esta empresa: não há com o que comparar.`,
+    notCalculated: (month: string) => `A folha de ${month} não foi calculada: não há valores do mês anterior.`,
+    outdatedLines: (month: string, count: number) =>
+      `${month}: ${count} ${count === 1 ? 'linha com resultado desatualizado' : 'linhas com resultado desatualizado'}. Os dados mudaram depois do cálculo.`,
+    notCalculatedLines: (month: string, count: number) =>
+      `${month}: ${count} ${count === 1 ? 'linha' : 'linhas'} sem cálculo.`,
+    showing: (shown: number, total: number) => `${shown} de ${total} linhas`,
+    withoutPercent: (count: number) =>
+      count === 1
+        ? '1 linha sem percentual não aparece neste filtro.'
+        : `${count} linhas sem percentual não aparecem neste filtro.`,
+    of: (name: string, month: string) => `${name} ${month}`,
+    difference: 'Diferença do líquido (R$)',
+    percent: 'Diferença (%)',
+    memberships: { stayed: 'Nas duas', entered: 'Entrou', left: 'Saiu' },
+    changed: 'Mudou',
+    same: 'Sem mudança',
+    unknown: 'Sem como comparar',
+    noDifference: '—',
+    none: 'não havia',
+    sameEntries: 'Iguais',
+    incidencesChanged: 'incidências mudaram',
+    states: {
+      current: 'Calculado',
+      outdated: 'Desatualizado',
+      not_calculated: 'Não calculado',
+      off_payroll: 'Fora da folha',
+      terminated: 'Desligado',
+      absent: 'Não admitido',
+    },
+  },
+  copyEntries: {
+    action: 'Copiar lançamentos do mês anterior',
+    title: 'Copiar lançamentos',
+    from: (month: string) => `Lançamentos da folha de ${month}`,
+    warning:
+      'Só os lançamentos são copiados: salário do mês e "fora da folha" não vêm. Quem já tem movimento nesta folha é pulado. Confira os valores e calcule depois de copiar.',
+    nothing: (month: string) => `Ninguém tem lançamento em ${month} para copiar.`,
+    choose: 'Copiar',
+    pick: (name: string) => `Copiar os lançamentos de ${name}`,
+    all: (count: number) => `Selecionar todos (${count})`,
+    ready: 'Pode copiar',
+    apply: (count: number) => (count === 1 ? 'Copiar de 1 empregado' : `Copiar de ${count} empregados`),
+    done: (count: number) =>
+      count === 1 ? 'Lançamentos copiados para 1 empregado.' : `Lançamentos copiados para ${count} empregados.`,
+    skips: {
+      has_movement: 'Já tem movimento nesta folha',
+      previous_off_payroll: 'Estava fora da folha no mês anterior',
+      source_changed: 'O movimento de origem mudou depois da prévia',
+      nothing_to_copy: 'Sem lançamento para copiar',
     },
   },
   errors: {
