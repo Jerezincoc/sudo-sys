@@ -59,6 +59,19 @@ public sealed class MovementBody
         Entries?.Select(entry => (entry ?? new MovementEntryBody()).Data()).ToList());
 }
 
+public sealed class CopyEntriesBody
+{
+    public List<CopySelectionBody?>? Items { get; init; }
+}
+
+public sealed class CopySelectionBody
+{
+    public Guid EmploymentId { get; init; }
+
+    /// <summary>A versão do movimento de origem mostrada na prévia.</summary>
+    public string? SourceVersion { get; init; }
+}
+
 public sealed class CalculateBody
 {
     /// <summary>Gerada pela tela, uma por intenção de calcular; repetida, não calcula de novo.</summary>
@@ -245,6 +258,83 @@ public static class PayrollRunEndpoints
             })
             .RequirePermission(PermissionCatalog.PayrollRunsView);
 
+        // Prévia: os lançamentos da competência anterior que podem vir para esta folha.
+        runs.MapGet("/{id:guid}/previous-entries", async (
+                Guid id, RegistryService registry, PayrollRunService payroll, HttpContext http,
+                CancellationToken cancellationToken) =>
+            {
+                var found = await payroll.FindAsync(Scope(http), id, cancellationToken);
+                if (found.IsFailure)
+                {
+                    return Failure(found.Error);
+                }
+
+                var everyone = await AllEmployeesAsync(registry, http, found.Value, cancellationToken);
+                if (everyone.IsFailure)
+                {
+                    return Problems.Result(StatusCodes.Status404NotFound, everyone.Error);
+                }
+
+                var preview = await payroll.PreviousEntriesAsync(
+                    Scope(http), id, [.. everyone.Value.Select(Facts)], cancellationToken);
+                if (preview.IsFailure)
+                {
+                    return Failure(preview.Error);
+                }
+
+                var people = everyone.Value.ToDictionary(employee => employee.Id);
+                return Results.Ok(new
+                {
+                    preview.Value.PreviousCompetence,
+                    preview.Value.PreviousRunId,
+                    items = preview.Value.Items.Select(item => new
+                    {
+                        employment = new
+                        {
+                            people[item.EmploymentId].Id,
+                            people[item.EmploymentId].Name,
+                            people[item.EmploymentId].Cpf
+                        },
+                        entries = item.Entries.Select(Entry),
+                        item.SourceVersion,
+                        skip = item.Skip is { } reason ? SkipName(reason) : null
+                    })
+                });
+            })
+            .RequirePermission(PermissionCatalog.PayrollRunsView);
+
+        runs.MapPost("/{id:guid}/previous-entries", async (
+                Guid id, CopyEntriesBody body, RegistryService registry, PayrollRunService payroll,
+                HttpContext http, CancellationToken cancellationToken) =>
+            {
+                var found = await payroll.FindAsync(Scope(http), id, cancellationToken);
+                if (found.IsFailure)
+                {
+                    return Failure(found.Error);
+                }
+
+                var everyone = await AllEmployeesAsync(registry, http, found.Value, cancellationToken);
+                if (everyone.IsFailure)
+                {
+                    return Problems.Result(StatusCodes.Status404NotFound, everyone.Error);
+                }
+
+                var outcome = await payroll.CopyPreviousEntriesAsync(
+                    Scope(http), id, [.. everyone.Value.Select(Facts)],
+                    [.. (body.Items ?? []).OfType<CopySelectionBody>()
+                        .Select(item => new CopySelection(item.EmploymentId, item.SourceVersion))],
+                    http.RequiredAccess().UserId.Value, cancellationToken);
+                return outcome.IsFailure
+                    ? Failure(outcome.Error)
+                    : Results.Ok(new
+                    {
+                        outcome.Value.Copied,
+                        skipped = outcome.Value.Skipped.Select(item =>
+                            new { item.EmploymentId, reason = SkipName(item.Reason) })
+                    });
+            })
+            .RequirePermission(PermissionCatalog.PayrollRunsEdit);
+
         runs.MapPut("/{id:guid}/movements/{employmentId:guid}", async (
                 Guid id, Guid employmentId, MovementBody body, RegistryService registry, PayrollRunService payroll,
                 HttpContext http, CancellationToken cancellationToken) =>
@@ -412,14 +502,25 @@ public static class PayrollRunEndpoints
         line.Content.MonthSalaryReason,
         line.Content.OffPayroll,
         line.Content.OffPayrollReason,
-        entries = line.Content.Entries.Select(entry => new
-        {
-            entry.Description,
-            type = entry.Type == EntryType.Earning ? "earning" : "deduction",
-            amount = entry.Amount.Amount,
-            entry.Inss,
-            entry.Irrf,
-            entry.Fgts
-        })
+        entries = line.Content.Entries.Select(Entry)
+    };
+
+    private static object Entry(EntryContent entry) => new
+    {
+        entry.Description,
+        type = entry.Type == EntryType.Earning ? "earning" : "deduction",
+        amount = entry.Amount.Amount,
+        entry.Inss,
+        entry.Irrf,
+        entry.Fgts
+    };
+
+    private static string SkipName(CopySkip skip) => skip switch
+    {
+        CopySkip.HasMovement => "has_movement",
+        CopySkip.PreviousOffPayroll => "previous_off_payroll",
+        CopySkip.SourceChanged => "source_changed",
+        CopySkip.NothingToCopy => "nothing_to_copy",
+        _ => throw new InvalidOperationException("Unknown reason.")
     };
 }

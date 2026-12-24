@@ -78,7 +78,7 @@ export const t = {
     savedAt: (time: string) => `Salvo às ${time}`,
     closeTab: (name: string) => `Fechar a aba ${name}`,
     keys: '↑ ↓ escolher linha · Enter abrir · F2 editar · F folha · H holerite · S histórico salarial · N novo registro · Delete fechar aba · Esc fechar janela',
-    payrollKeys: '↑ ↓ escolher linha · Espaço conferir e descer · Enter movimento · M memória · C calcular a linha · A comparar com o mês anterior · Delete fechar aba · Esc fechar',
+    payrollKeys: '↑ ↓ escolher linha · Espaço conferir e descer · Enter movimento · M memória · C calcular a linha · A comparar com o mês anterior · L copiar lançamentos · Delete fechar aba · Esc fechar',
   },
   companies: {
     tab: 'Empresas',
@@ -241,6 +241,7 @@ export const t = {
     calculateLine: 'Calcular esta linha',
     reload: 'Atualizar',
     otherRun: 'Escolher outra folha',
+    otherBack: 'Voltar à folha',
     calculated: (calculated: number, unchanged: number, blocked: number, offPayroll: number) =>
       `Cálculo concluído: ${calculated} calculadas, ${unchanged} sem mudança, ${blocked} impedidas, ${offPayroll} fora da folha.`,
     filters: 'Filtros',
@@ -372,6 +373,27 @@ export const t = {
       not_calculated: 'Não calculado',
       off_payroll: 'Fora da folha',
       absent: 'Não admitido',
+    },
+  },
+  copyEntries: {
+    action: 'Copiar lançamentos do mês anterior',
+    title: 'Copiar lançamentos',
+    from: (month: string) => `Lançamentos da folha de ${month}`,
+    warning:
+      'Só os lançamentos são copiados: salário do mês e "fora da folha" não vêm. Quem já tem movimento nesta folha é pulado. Confira os valores e calcule depois de copiar.',
+    nothing: (month: string) => `Ninguém tem lançamento em ${month} para copiar.`,
+    choose: 'Copiar',
+    pick: (name: string) => `Copiar os lançamentos de ${name}`,
+    all: (count: number) => `Selecionar todos (${count})`,
+    ready: 'Pode copiar',
+    apply: (count: number) => (count === 1 ? 'Copiar de 1 empregado' : `Copiar de ${count} empregados`),
+    done: (count: number) =>
+      count === 1 ? 'Lançamentos copiados para 1 empregado.' : `Lançamentos copiados para ${count} empregados.`,
+    skips: {
+      has_movement: 'Já tem movimento nesta folha',
+      previous_off_payroll: 'Estava fora da folha no mês anterior',
+      source_changed: 'O movimento de origem mudou depois da prévia',
+      nothing_to_copy: 'Sem lançamento para copiar',
     },
   },
   errors: {

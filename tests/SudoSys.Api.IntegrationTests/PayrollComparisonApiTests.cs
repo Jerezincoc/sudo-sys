@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using SudoSys.Identity.Application;
 using SudoSys.Identity.Domain;
 using SudoSys.Identity.Infrastructure;
@@ -117,6 +118,56 @@ public sealed class PayrollComparisonApiTests(PostgreSql database)
         Assert.Equal(HttpStatusCode.Forbidden, (await denied.GetAsync($"{Runs}/{run}/comparison")).StatusCode);
         Assert.Equal((HttpStatusCode.NotFound, "payroll.run.not_found"),
             (hidden.StatusCode, Text(await Browser.JsonAsync(hidden), "code")));
+    }
+
+    [Fact]
+    public async Task CopiaOsLancamentosDoMesAnteriorComPreviaTrilhaESemSobrescrever()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        var browser = await app.SignedInAsync();
+        var company = await CompanyAsync(browser, "12ABC34501DE35");
+        var ana = await HireAsync(browser, company, "Ana", "12345678909", "2025-03-10");
+        var bia = await HireAsync(browser, company, "Bia", "52998224725", "2025-03-10");
+        var december = await OpenAsync(browser, company, "12/2025");
+        var january = await OpenAsync(browser, company, "01/2026");
+        var entry = new { description = "Hora extra", type = "earning", amount = 100m, inss = true, irrf = true, fgts = true };
+        await MoveAsync(browser, december, ana, dependents: 1, entries: entry);
+        await MoveAsync(browser, december, bia, entries: entry);
+        await MoveAsync(browser, january, bia);
+        await AddUserAsync(app, "soLeitura", CompanyScope.All(), PermissionCatalog.PayrollRunsView);
+        var reader = app.NewBrowser();
+        await reader.LoginAsync("soLeitura");
+        var path = $"{Runs}/{january}/previous-entries";
+
+        var preview = await Browser.JsonAsync(await reader.GetAsync(path));
+        var items = preview.GetProperty("items").EnumerateArray().ToList();
+        var chosen = new
+        {
+            items = items.Select(item => new { employmentId = Id(item), sourceVersion = Text(item, "sourceVersion") })
+        };
+        var denied = await reader.PostAsync(path, chosen);
+        var result = await Browser.JsonAsync(await browser.PostAsync(path, chosen));
+        var again = await Browser.JsonAsync(await browser.PostAsync(path, chosen));
+
+        Assert.Equal("12/2025", Text(preview, "previousCompetence"));
+        Assert.Equal([null, "has_movement"], items.Select(item => Text(item, "skip")));
+        Assert.Equal("Hora extra", Text(items[0].GetProperty("entries")[0], "description"));
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        Assert.Equal(ana, Assert.Single(result.GetProperty("copied").EnumerateArray()).GetGuid());
+        Assert.Equal("has_movement", Text(Assert.Single(result.GetProperty("skipped").EnumerateArray()), "reason"));
+        Assert.Empty(again.GetProperty("copied").EnumerateArray());
+        var line = (await Browser.JsonAsync(await browser.GetAsync($"{Runs}/{january}")))
+            .GetProperty("items")[0].GetProperty("movement");
+        Assert.Equal((1, 1), (line.GetProperty("dependents").GetInt32(), line.GetProperty("entries").GetArrayLength()));
+        Assert.NotNull(Text(line, "version"));
+        // A trilha registra a cópia como qualquer outra gravação.
+        await using var connection = new NpgsqlConnection(app.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(
+            "SELECT count(*) FROM payroll.movement_changes c JOIN payroll.runs r ON r.id = c.run_id "
+            + $"WHERE c.employment_id = '{ana}' AND r.competence = '2026-01-01' AND c.before_dependents IS NULL",
+            connection);
+        Assert.Equal(1L, await command.ExecuteScalarAsync());
     }
 
     private static Guid Id(JsonElement item) => item.GetProperty("employment").GetProperty("id").GetGuid();

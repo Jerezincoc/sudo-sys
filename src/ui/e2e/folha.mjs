@@ -385,6 +385,39 @@ async function run(browser, url, setupCode, shots) {
   await shot('23-comparacao-percentual');
   await page.keyboard.press('Escape');
   await comparison.waitFor({ state: 'detached' });
+
+  // Cópia dos lançamentos: prévia, seleção, e quem já tem movimento é pulado.
+  const december = (await api('GET', `/payroll/runs?companyId=${company.id}`)).items.find((run) => run.competence === '12/2026');
+  const january = await api('POST', '/payroll/runs', { companyId: company.id, competence: '01/2027', paymentMonth: '01/2027' });
+  await api('PUT', `/payroll/runs/${january.id}/movements/${ids['Ana Beatriz Nogueira']}`, { dependents: 0, offPayroll: false, entries: [] });
+  for (const [name, amount] of [['Ana Beatriz Nogueira', 90], ['Camila Duarte', 75.5]]) {
+    const current = (await api('GET', `/payroll/runs/${december.id}`)).items.find((item) => item.employment.id === ids[name]);
+    await api('PUT', `/payroll/runs/${december.id}/movements/${ids[name]}`, {
+      version: current.movement.version, dependents: 0, offPayroll: false,
+      entries: [{ description: 'Adicional fictício', type: 'earning', amount, inss: true, irrf: true, fgts: true }],
+    });
+  }
+
+  await sheet.getByRole('button', { name: 'Escolher outra folha' }).click();
+  await sheet.getByRole('row', { name: /01\/2027/ }).getByRole('button', { name: 'Abrir' }).click();
+  await line('Bruno Cardoso').focus();
+  await page.keyboard.press('l');
+  const copy = sheet.locator('.comparison');
+  await copy.locator('.subtitle', { hasText: 'Lançamentos da folha de 12/2026' }).waitFor();
+  assert(await copy.getByRole('checkbox', { name: 'Copiar os lançamentos de Ana Beatriz Nogueira' }).isDisabled(), 'já tem movimento');
+  assert(await copy.getByRole('button', { name: 'Copiar de 0 empregados' }).isDisabled(), 'nada vem marcado');
+  await copy.getByRole('checkbox', { name: 'Copiar os lançamentos de Camila Duarte' }).check();
+  await shot('24-copiar-lancamentos-previa');
+  await copy.getByRole('button', { name: 'Copiar de 1 empregado' }).click();
+  await copy.getByText('Lançamentos copiados para 1 empregado.').waitFor();
+  await copy.getByRole('row', { name: /Camila Duarte/ }).getByText('Já tem movimento nesta folha').waitFor();
+  await shot('25-copiar-lancamentos-feito');
+  await page.keyboard.press('Escape');
+  await copy.waitFor({ state: 'detached' });
+  await line('Camila Duarte').focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await field('Descrição do lançamento 1').inputValue(), 'Adicional fictício');
+  await page.keyboard.press('Escape');
   assert.deepEqual(problems, []);
 }
 

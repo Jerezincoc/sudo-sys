@@ -239,6 +239,24 @@ export interface RunComparison {
   items: ComparisonLine[];
 }
 
+export type CopySkip = 'has_movement' | 'previous_off_payroll' | 'source_changed' | 'nothing_to_copy';
+
+export interface PreviousEntries {
+  previousCompetence: string;
+  previousRunId: string | null;
+  items: {
+    employment: { id: string; name: string; cpf: string };
+    entries: MovementEntry[];
+    sourceVersion: string;
+    skip: CopySkip | null;
+  }[];
+}
+
+export interface CopyOutcome {
+  copied: string[];
+  skipped: { employmentId: string; reason: CopySkip }[];
+}
+
 export interface SalaryHistory {
   version: string;
   items: {

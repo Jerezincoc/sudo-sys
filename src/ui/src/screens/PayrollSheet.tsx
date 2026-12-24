@@ -14,6 +14,7 @@ import { calculationNotice, lineTotals } from '../lib/sheet';
 import { MemoryPanel } from './MemoryPanel';
 import { MovementWindow } from './MovementWindow';
 import { PayrollComparison } from './PayrollComparison';
+import { PayrollCopy } from './PayrollCopy';
 import { PayrollPrint, type PrintTarget } from './PayrollPrint';
 
 const p = t.payroll;
@@ -47,8 +48,8 @@ export function PayrollSheet({
   const canPrint = permissions.has('payroll.payslips.view');
   const [printing, setPrinting] = useState<PrintTarget | null>(null);
   const returnTo = useRef<string | null>(null);
-  const [comparing, setComparing] = useState(false);
-  const beforeComparing = useRef<HTMLElement | null>(null);
+  const [view, setView] = useState<'comparison' | 'copy' | null>(null);
+  const beforeView = useRef<HTMLElement | null>(null);
   const [page, setPage] = useState(1);
   const [filter, setFilter] = useState<Filter>('all');
   const [sheet, setSheet] = useState<SheetPage | null>(null);
@@ -80,7 +81,7 @@ export function PayrollSheet({
   }, [session, runId, page, filtered, latest]);
 
   // Ao voltar para a aba (ou da impressão), o cadastro pode ter mudado: a situação é recalculada na leitura.
-  const shownSheet = active && !printing && !comparing;
+  const shownSheet = active && !printing && !view;
   useEffect(() => {
     if (shownSheet) {
       void load();
@@ -94,17 +95,17 @@ export function PayrollSheet({
     }
   }, [printing]);
 
-  function compare() {
-    beforeComparing.current = document.activeElement as HTMLElement | null;
-    setComparing(true);
+  function open(next: 'comparison' | 'copy') {
+    beforeView.current = document.activeElement as HTMLElement | null;
+    setView(next);
   }
 
   useEffect(() => {
-    if (!comparing && beforeComparing.current) {
-      beforeComparing.current.focus();
-      beforeComparing.current = null;
+    if (!view && beforeView.current) {
+      beforeView.current.focus();
+      beforeView.current = null;
     }
-  }, [comparing]);
+  }, [view]);
 
   const calculate = useCallback(
     async (employmentIds: string[] | null) => {
@@ -220,10 +221,11 @@ export function PayrollSheet({
       return;
     }
 
-    if (event.key.toLowerCase() === 'a' && !event.ctrlKey && !event.metaKey && !event.altKey
-      && !target.closest('input, select, textarea, dialog')) {
+    const key = event.key.toLowerCase();
+    const next = key === 'a' ? 'comparison' : key === 'l' && canEdit ? 'copy' : null;
+    if (next && !event.ctrlKey && !event.metaKey && !event.altKey && !target.closest('input, select, textarea, dialog')) {
       event.preventDefault();
-      compare();
+      open(next);
       return;
     }
 
@@ -311,8 +313,12 @@ export function PayrollSheet({
     {printing && (
       <PayrollPrint session={session} runId={runId} target={printing} active={active} onBack={() => setPrinting(null)} />
     )}
-    {comparing && <PayrollComparison session={session} runId={runId} active={active} onBack={() => setComparing(false)} />}
-    <div className="payroll" hidden={!!printing || comparing} onKeyDown={onKeyDown}>
+    {view === 'comparison' && <PayrollComparison session={session} runId={runId} active={active} onBack={() => setView(null)} />}
+    {view === 'copy' && <PayrollCopy session={session} runId={runId} onCopied={() => {
+      keys.done();
+      void load();
+    }} onBack={() => setView(null)} />}
+    <div className="payroll" hidden={!!printing || !!view} onKeyDown={onKeyDown}>
       <div className="toolbar">
         <h1>
           {p.title}
@@ -343,7 +349,10 @@ export function PayrollSheet({
             <IconButton label={t.holerite.summary} icon="summary" onClick={() => setPrinting({ kind: 'summary' })} />
           </>
         )}
-        <IconButton label={t.comparison.action} icon="compare" shortcut="A" aria-keyshortcuts="a" onClick={compare} />
+        <IconButton label={t.comparison.action} icon="compare" shortcut="A" aria-keyshortcuts="a" onClick={() => open('comparison')} />
+        {canEdit && (
+          <IconButton label={t.copyEntries.action} icon="copy" shortcut="L" aria-keyshortcuts="l" onClick={() => open('copy')} />
+        )}
         <IconButton label={p.otherRun} icon="back" onClick={onBack} />
         <IconButton label={p.reload} icon="reload" onClick={() => void load()} />
         {canCalculate && (

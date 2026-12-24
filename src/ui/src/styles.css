@@ -184,6 +184,7 @@ button.icon-button[aria-pressed='true'] { background: var(--selection); border-c
 .comparison td:nth-child(2) { white-space: nowrap; }
 .comparison .stale-value { color: var(--warning-ink); font-weight: 600; }
 .comparison p.count { margin: 0.25rem 0; }
+.comparison > button.primary { margin-top: var(--space); }
 .line-detail { position: sticky; bottom: -1rem; background: var(--paper); border-top: 1px solid var(--line); padding: 0.35rem 0; margin: 0; }
 .memory-panel { flex: 0 1 26rem; max-height: calc(100vh - 11rem); overflow: auto; }
 .memory-panel header { display: flex; justify-content: space-between; align-items: center; gap: var(--space); }
