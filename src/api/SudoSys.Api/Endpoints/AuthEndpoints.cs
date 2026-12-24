@@ -1,3 +1,4 @@
+using System.Text;
 using SudoSys.Api.Security;
 using SudoSys.Identity.Application;
 
@@ -215,7 +216,23 @@ public static class AuthEndpoints
         Problems.Result(StatusCodes.Status401Unauthorized, "auth.invalid_credentials", "Invalid credentials.");
 
     private static bool IsPlausibleLogin(string? userName) =>
-        userName is { Length: > 0 and <= 64 } && !userName.Any(char.IsControl) && !userName.Any(char.IsSurrogate);
+        userName is { Length: > 0 and <= 64 } && !userName.Any(char.IsControl) && IsWellFormed(userName);
+
+    // Emoji é um par de surrogates e a criação o aceita; um surrogate solto não chega ao banco.
+    private static bool IsWellFormed(string value)
+    {
+        for (var index = 0; index < value.Length;)
+        {
+            if (!Rune.TryGetRuneAt(value, index, out var rune))
+            {
+                return false;
+            }
+
+            index += rune.Utf16SequenceLength;
+        }
+
+        return true;
+    }
 
     private static bool IsPlausiblePassword(string? password, AuthenticationOptions options) =>
         password is not null && password.Length <= options.MaximumPasswordLength;
