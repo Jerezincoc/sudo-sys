@@ -1,10 +1,12 @@
 import type { Company, Employee } from '../api/types';
 
-/** Uma aba aberta: os empregados de uma empresa ou o holerite de um empregado. */
+/** Uma aba aberta: os empregados ou a folha de uma empresa, ou o holerite de um empregado. */
 export interface OpenTab {
   id: string;
   company: Company;
   employee?: Employee;
+  /** Presente na aba da folha; a competência entra no nome depois de escolhida. */
+  payroll?: { competence?: string };
   /** Sobe quando um dado da aba é salvo: o que foi calculado antes não vale mais. */
   stamp: number;
 }

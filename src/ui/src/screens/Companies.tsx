@@ -15,12 +15,14 @@ export function Companies({
   permissions,
   active,
   onOpenEmployees,
+  onOpenPayroll,
   onSaved,
 }: {
   session: Session;
   permissions: ReadonlySet<string>;
   active: boolean;
   onOpenEmployees: (company: Company) => void;
+  onOpenPayroll: (company: Company) => void;
   onSaved: (company: Company) => void;
 }) {
   const list = usePage<Company>(session, '/companies');
@@ -32,6 +34,10 @@ export function Companies({
   const actions: Action<Company>[] = [];
   if (permissions.has('registry.employees.view')) {
     actions.push({ label: t.companies.employees, icon: 'employees', run: onOpenEmployees });
+  }
+
+  if (permissions.has('payroll.runs.view')) {
+    actions.push({ label: t.payroll.action, icon: 'payroll', run: onOpenPayroll, shortcut: 'f' });
   }
 
   if (canEdit) {

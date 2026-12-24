@@ -8,6 +8,7 @@ import { errorMessage } from '../lib/errors';
 import { afterCompanySaved, afterEmployeeSaved, type OpenTab } from '../lib/tabs';
 import { Companies } from './Companies';
 import { Employees } from './Employees';
+import { PayrollTab } from './PayrollTab';
 import { PayslipTab } from './PayslipTab';
 
 const HOME = 'companies';
@@ -31,9 +32,13 @@ export function Workspace({
   const permissions = new Set(me.permissions);
   const tabs = [
     { id: HOME, label: t.companies.tab },
-    ...open.map(({ id, company, employee }) => ({
+    ...open.map(({ id, company, employee, payroll }) => ({
       id,
-      label: employee ? t.payslip.tab(employee.name) : t.employees.tab(company.legalName),
+      label: employee
+        ? t.payslip.tab(employee.name)
+        : payroll
+          ? t.payroll.tab(company.legalName, payroll.competence)
+          : t.employees.tab(company.legalName),
     })),
   ];
 
@@ -141,13 +146,14 @@ export function Workspace({
             permissions={permissions}
             active={current === HOME}
             onOpenEmployees={(company) => openTab({ id: company.id, company })}
+            onOpenPayroll={(company) => openTab({ id: `payroll-${company.id}`, company, payroll: {} })}
             onSaved={(saved) => {
               markSaved();
               setOpen((list) => afterCompanySaved(list, saved));
             }}
           />
         </section>
-        {open.map(({ id, company, employee, stamp }) => (
+        {open.map(({ id, company, employee, payroll, stamp }) => (
           <section
             key={id}
             role="tabpanel"
@@ -158,6 +164,16 @@ export function Workspace({
           >
             {employee ? (
               <PayslipTab session={session} employee={employee} stamp={stamp} />
+            ) : payroll ? (
+              <PayrollTab
+                session={session}
+                permissions={permissions}
+                company={company}
+                active={current === id}
+                onCompetence={(competence) =>
+                  setOpen((list) => list.map((tab) => (tab.id === id ? { ...tab, payroll: { competence } } : tab)))
+                }
+              />
             ) : (
               <Employees
                 session={session}
@@ -176,7 +192,7 @@ export function Workspace({
       </main>
       <footer className="statusbar">
         <span role="status">{savedAt && t.shell.savedAt(savedAt)}</span>
-        <span>{t.shell.keys}</span>
+        <span>{open.some((tab) => tab.id === current && tab.payroll) ? t.shell.payrollKeys : t.shell.keys}</span>
         <span className="who">
           {t.app.name} · {me.displayName}
         </span>

@@ -153,6 +153,41 @@ td.money { font-size: 0.9375rem; font-weight: 700; }
 .statusbar span:empty { position: absolute; }
 .statusbar .who { margin-left: auto; }
 
+/* Folha: a conferência pinta a linha; desatualizada e impedida têm sinal próprio. */
+.signal { display: inline-flex; align-items: center; justify-content: center; min-width: 1.75rem; min-height: 1.75rem; border-radius: 0.25rem; color: var(--ink-muted); }
+.signal.current, .signal.checked { color: var(--action); }
+.signal.checked { color: #14532d; }
+.signal.outdated, .signal.alerts { color: var(--warning-ink); background: var(--warning-paper); }
+.signal.blocked { color: #fff; background: var(--danger); }
+.payroll th, .payroll td { padding-inline: 0.4rem; }
+.payroll td .name { display: block; font-weight: 600; }
+.payroll td small { color: var(--ink-muted); }
+.payroll tbody tr[data-checked], .payroll tbody tr[data-checked]:hover, .payroll tbody tr[data-checked]:focus-within { background: #ddf1df; color: #14532d; }
+.payroll tbody tr[data-checked] small, .payroll tbody tr[data-checked] .icon-button { color: #14532d; }
+.payroll tbody tr[data-checked][data-active] > :first-child { box-shadow: inset 0.3125rem 0 0 #14532d; }
+.payroll tbody tr[data-situation='outdated'] td.number { color: var(--warning-ink); font-style: italic; }
+.payroll tbody tr[data-situation='blocked'] { background: var(--danger-paper); }
+.payroll tbody tr[data-situation='offPayroll'] td { color: var(--ink-muted); }
+.payroll tfoot th, .payroll tfoot td { border-top: 2px solid var(--chrome); font-weight: 700; color: var(--ink); }
+.filters { display: flex; gap: 0.25rem; }
+.filter { display: inline-flex; align-items: center; gap: 0.1rem; color: var(--ink-muted); font-size: 0.75rem; }
+button.icon-button[aria-pressed='true'] { background: var(--selection); border-color: var(--action); }
+.line-detail { position: sticky; bottom: -1rem; background: var(--paper); border-top: 1px solid var(--line); padding: 0.35rem 0; margin: 0; }
+.memory-panel { flex: 0 1 28rem; max-height: calc(100vh - 11rem); overflow: auto; }
+.memory-panel header { display: flex; justify-content: space-between; align-items: center; gap: var(--space); }
+.memory-panel .memory th:not(:first-child) { width: auto; }
+.memory-panel th, .memory-panel td { padding-inline: 0.3rem; }
+.memory-panel ul { padding-left: 1.1rem; }
+.window.wide { width: min(64rem, calc(100vw - 2rem)); }
+.window-body { padding: 1rem; overflow-x: auto; }
+fieldset { border: 1px solid var(--line); border-radius: 0.25rem; margin: 0 0 0.75rem; padding: 0.5rem 0.75rem; min-width: 0; overflow-x: auto; }
+legend { font-weight: 600; }
+select { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 0.25rem; min-height: 2rem; padding: 0 0.25rem; }
+.entries th, .entries td { padding: 0.2rem; }
+.entries th { white-space: normal; }
+.entries input.amount { width: 7rem; text-align: right; }
+.entries select { width: 100%; }
+
 /* Holerite. */
 .payslip-tab { max-width: 56rem; }
 .payslip-form { display: flex; align-items: flex-start; gap: 0.75rem; flex-wrap: wrap; }
