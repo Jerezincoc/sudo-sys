@@ -9,7 +9,7 @@
     "build": "vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "e2e": "node e2e/fase2.mjs"
+    "e2e": "node e2e/fase2.mjs && node e2e/folha.mjs"
   },
   "dependencies": {
     "@fontsource/ibm-plex-sans": "5.3.1",
