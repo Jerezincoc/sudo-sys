@@ -1,6 +1,6 @@
 # PROP-006 — Histórico salarial do vínculo
 
-**Status:** implementado no backend; a tela ainda não mudou. Aplica [PD-004, PD-019](../PRODUCT_DECISIONS.md) e OD-022. As escolhas abaixo são técnicas e revisáveis; nada aqui fecha item [ABERTO].
+**Status:** implementado no backend e na tela. Aplica [PD-004, PD-019](../PRODUCT_DECISIONS.md) e OD-022. As escolhas abaixo são técnicas e revisáveis; nada aqui fecha item [ABERTO].
 
 ## 1. Regra
 
@@ -30,7 +30,7 @@
 
 ## 4. Pendências
 
-1. **Tela:** na edição, oferecer "vale a partir de (MM/AAAA)" e motivo quando salário ou cargo mudarem; mostrar o histórico do empregado; traduzir os três códigos novos.
+1. **Tela:** a edição pede "vale a partir de (MM/AAAA)" e mostra o histórico, mas não registra motivo: o `PUT` não o aceita.
 2. A trilha de correções é gravada, mas não tem consulta na API.
 3. `createdBy` é só o id: não há nome sem gestão de usuários na API.
 4. Não há como excluir um registro lançado na vigência errada; só corrigir os valores dele.

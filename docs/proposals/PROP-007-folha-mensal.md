@@ -1,6 +1,6 @@
 # PROP-007 — Folha mensal: movimento, cálculo e conferência
 
-**Status:** backend do movimento, do cálculo e da conferência implementado. Ainda não há fechamento nem tela. Os itens **[ABERTO]** abaixo aguardam Jeremias; o que o código faz neles é provisório.
+**Status:** movimento, cálculo e conferência implementados, na API e na tela. Ainda não há fechamento. Os itens **[ABERTO]** abaixo aguardam Jeremias; o que o código faz neles é provisório.
 
 ## 1. O que existe
 
