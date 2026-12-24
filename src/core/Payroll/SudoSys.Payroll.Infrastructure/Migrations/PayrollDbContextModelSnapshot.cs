@@ -192,6 +192,401 @@ namespace SudoSys.Payroll.Infrastructure.Migrations
                     b.ToTable("runs", "payroll");
                 });
 
+            modelBuilder.Entity("SudoSys.Payroll.Infrastructure.CalculationCheckRow", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("AtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at_utc");
+
+                    b.Property<Guid>("AuthorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("author_id");
+
+                    b.Property<Guid>("CalculationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("calculation_id");
+
+                    b.Property<bool>("Checked")
+                        .HasColumnType("boolean")
+                        .HasColumnName("checked");
+
+                    b.Property<Guid>("OfficeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("office_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OfficeId", "CalculationId");
+
+                    b.ToTable("checks", "payroll");
+                });
+
+            modelBuilder.Entity("SudoSys.Payroll.Infrastructure.CalculationJobRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Blocked")
+                        .HasColumnType("integer")
+                        .HasColumnName("blocked");
+
+                    b.Property<int>("Calculated")
+                        .HasColumnType("integer")
+                        .HasColumnName("calculated");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("error_code");
+
+                    b.Property<DateTimeOffset?>("FinishedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at_utc");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<int>("OffPayroll")
+                        .HasColumnType("integer")
+                        .HasColumnName("off_payroll");
+
+                    b.Property<Guid>("OfficeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("office_id");
+
+                    b.Property<string>("PreviousState")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("previous_state");
+
+                    b.Property<Guid>("RequestedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("requested_by");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("run_id");
+
+                    b.Property<string>("SelectionHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("selection_hash");
+
+                    b.Property<DateTimeOffset>("StartedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at_utc");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<int>("Unchanged")
+                        .HasColumnType("integer")
+                        .HasColumnName("unchanged");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OfficeId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_jobs_key");
+
+                    b.HasIndex("OfficeId", "RunId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_jobs_running")
+                        .HasFilter("status = 'Running'");
+
+                    b.ToTable("jobs", "payroll");
+                });
+
+            modelBuilder.Entity("SudoSys.Payroll.Infrastructure.CalculationLineRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid>("CalculationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("calculation_id");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("description");
+
+                    b.Property<bool?>("Fgts")
+                        .HasColumnType("boolean")
+                        .HasColumnName("fgts");
+
+                    b.Property<bool?>("Inss")
+                        .HasColumnType("boolean")
+                        .HasColumnName("inss");
+
+                    b.Property<bool?>("Irrf")
+                        .HasColumnType("boolean")
+                        .HasColumnName("irrf");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid>("OfficeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("office_id");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CalculationId");
+
+                    b.ToTable("calculation_lines", "payroll");
+                });
+
+            modelBuilder.Entity("SudoSys.Payroll.Infrastructure.CalculationRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateOnly>("AdmissionDate")
+                        .HasColumnType("date")
+                        .HasColumnName("admission_date");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<decimal>("Deductions")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("deductions");
+
+                    b.Property<int>("Dependents")
+                        .HasColumnType("integer")
+                        .HasColumnName("dependents");
+
+                    b.Property<decimal>("Earnings")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("earnings");
+
+                    b.Property<Guid>("EmploymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("employment_id");
+
+                    b.Property<string>("EngineVersion")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("engine_version");
+
+                    b.Property<decimal>("Fgts")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("fgts");
+
+                    b.Property<decimal>("FgtsBase")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("fgts_base");
+
+                    b.Property<DateOnly>("FgtsTableFrom")
+                        .HasColumnType("date")
+                        .HasColumnName("fgts_table_from");
+
+                    b.Property<string>("FgtsTableSource")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("fgts_table_source");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("fingerprint");
+
+                    b.Property<decimal>("Inss")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("inss");
+
+                    b.Property<decimal>("InssBase")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("inss_base");
+
+                    b.Property<DateOnly>("InssTableFrom")
+                        .HasColumnType("date")
+                        .HasColumnName("inss_table_from");
+
+                    b.Property<string>("InssTableSource")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("inss_table_source");
+
+                    b.Property<decimal>("Irrf")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("irrf");
+
+                    b.Property<decimal>("IrrfBase")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("irrf_base");
+
+                    b.Property<DateOnly>("IrrfTableFrom")
+                        .HasColumnType("date")
+                        .HasColumnName("irrf_table_from");
+
+                    b.Property<string>("IrrfTableSource")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("irrf_table_source");
+
+                    b.Property<Guid>("JobId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("job_id");
+
+                    b.Property<bool>("MonthSalaryInformed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("month_salary_informed");
+
+                    b.Property<decimal>("Net")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("net");
+
+                    b.Property<Guid>("OfficeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("office_id");
+
+                    b.Property<DateOnly>("PaymentMonth")
+                        .HasColumnType("date")
+                        .HasColumnName("payment_month");
+
+                    b.Property<DateTimeOffset?>("ReplacedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("replaced_at_utc");
+
+                    b.Property<int>("RoundingDecimals")
+                        .HasColumnType("integer")
+                        .HasColumnName("rounding_decimals");
+
+                    b.Property<string>("RoundingMode")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("rounding_mode");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("run_id");
+
+                    b.Property<decimal>("Salary")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("salary");
+
+                    b.Property<bool>("UsedSimplifiedDiscount")
+                        .HasColumnType("boolean")
+                        .HasColumnName("used_simplified_discount");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OfficeId", "JobId");
+
+                    b.HasIndex("OfficeId", "RunId", "EmploymentId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_calculations_current")
+                        .HasFilter("replaced_at_utc IS NULL");
+
+                    b.ToTable("calculations", "payroll");
+                });
+
+            modelBuilder.Entity("SudoSys.Payroll.Infrastructure.CalculationStepRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Base")
+                        .HasColumnType("numeric")
+                        .HasColumnName("base");
+
+                    b.Property<Guid>("CalculationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("calculation_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid>("OfficeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("office_id");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<int?>("Quantity")
+                        .HasColumnType("integer")
+                        .HasColumnName("quantity");
+
+                    b.Property<decimal?>("Rate")
+                        .HasColumnType("numeric")
+                        .HasColumnName("rate");
+
+                    b.Property<string>("Tax")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("tax");
+
+                    b.Property<decimal>("Value")
+                        .HasColumnType("numeric")
+                        .HasColumnName("value");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CalculationId");
+
+                    b.ToTable("calculation_steps", "payroll");
+                });
+
             modelBuilder.Entity("SudoSys.Payroll.Infrastructure.FgtsTableRow", b =>
                 {
                     b.Property<DateOnly>("EffectiveFrom")
@@ -522,6 +917,61 @@ namespace SudoSys.Payroll.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("SudoSys.Payroll.Infrastructure.CalculationCheckRow", b =>
+                {
+                    b.HasOne("SudoSys.Payroll.Infrastructure.CalculationRow", null)
+                        .WithMany()
+                        .HasForeignKey("OfficeId", "CalculationId")
+                        .HasPrincipalKey("OfficeId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SudoSys.Payroll.Infrastructure.CalculationJobRow", b =>
+                {
+                    b.HasOne("SudoSys.Payroll.Domain.Runs.PayrollRun", null)
+                        .WithMany()
+                        .HasForeignKey("OfficeId", "RunId")
+                        .HasPrincipalKey("OfficeId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SudoSys.Payroll.Infrastructure.CalculationLineRow", b =>
+                {
+                    b.HasOne("SudoSys.Payroll.Infrastructure.CalculationRow", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("CalculationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SudoSys.Payroll.Infrastructure.CalculationRow", b =>
+                {
+                    b.HasOne("SudoSys.Payroll.Infrastructure.CalculationJobRow", null)
+                        .WithMany()
+                        .HasForeignKey("OfficeId", "JobId")
+                        .HasPrincipalKey("OfficeId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SudoSys.Payroll.Domain.Runs.PayrollRun", null)
+                        .WithMany()
+                        .HasForeignKey("OfficeId", "RunId")
+                        .HasPrincipalKey("OfficeId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SudoSys.Payroll.Infrastructure.CalculationStepRow", b =>
+                {
+                    b.HasOne("SudoSys.Payroll.Infrastructure.CalculationRow", null)
+                        .WithMany("Steps")
+                        .HasForeignKey("CalculationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("SudoSys.Payroll.Infrastructure.InssBandRow", b =>
                 {
                     b.HasOne("SudoSys.Payroll.Infrastructure.InssTableRow", null)
@@ -562,6 +1012,13 @@ namespace SudoSys.Payroll.Infrastructure.Migrations
             modelBuilder.Entity("SudoSys.Payroll.Domain.Runs.Movement", b =>
                 {
                     b.Navigation("Entries");
+                });
+
+            modelBuilder.Entity("SudoSys.Payroll.Infrastructure.CalculationRow", b =>
+                {
+                    b.Navigation("Lines");
+
+                    b.Navigation("Steps");
                 });
 
             modelBuilder.Entity("SudoSys.Payroll.Infrastructure.InssTableRow", b =>

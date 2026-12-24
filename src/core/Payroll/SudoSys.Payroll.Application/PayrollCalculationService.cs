@@ -1,0 +1,140 @@
+using System.Security.Cryptography;
+using System.Text;
+using SudoSys.Payroll.Domain.Runs;
+using SudoSys.SharedKernel;
+
+namespace SudoSys.Payroll.Application;
+
+public sealed record CalculationSummary(Guid JobId, Guid RunId, string State, bool Replayed, JobCounts Counts);
+
+/// <summary>
+/// Cálculo da folha executado na própria requisição. Não recebe token de cancelamento de propósito: quem
+/// fecha a tela não deixa a folha pela metade.
+/// </summary>
+public sealed class PayrollCalculationService(
+    IRunStore runs, ICalculationStore store, ILegalTableStore legalTables, TimeProvider time)
+{
+    public const int MaxKeyLength = 100;
+
+    /// <param name="subjects">Todos os vínculos da folha, com o salário da competência.</param>
+    /// <param name="selection">Vínculos a calcular; nulo calcula todos.</param>
+    public async Task<Result<CalculationSummary>> CalculateAsync(
+        RunScope scope, Guid runId, IReadOnlyList<CalculationSubject> subjects, IReadOnlyList<Guid>? selection,
+        string? idempotencyKey, Guid userId)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(subjects);
+        var run = await runs.FindRunAsync(runId, CancellationToken.None);
+        if (run is null || !scope.Allows(run.CompanyId))
+        {
+            return Result.Failure<CalculationSummary>(RunErrors.RunNotFound);
+        }
+
+        var key = idempotencyKey?.Trim();
+        if (string.IsNullOrEmpty(key) || key.Length > MaxKeyLength)
+        {
+            return Result.Failure<CalculationSummary>(CalculationErrors.KeyInvalid);
+        }
+
+        var included = subjects
+            .Where(subject => subject.CompanyId == run.CompanyId && subject.AdmissionDate <= run.LastDayOfCompetence)
+            .ToDictionary(subject => subject.EmploymentId);
+        var chosen = selection?.Distinct().Order().ToList();
+        if (chosen is { Count: 0 })
+        {
+            return Result.Failure<CalculationSummary>(CalculationErrors.SelectionEmpty);
+        }
+
+        if (chosen?.Exists(id => !included.ContainsKey(id)) == true)
+        {
+            return Result.Failure<CalculationSummary>(RunErrors.EmploymentNotInRun);
+        }
+
+        await using var held = await store.TryLockAsync(run);
+        if (held is null)
+        {
+            return Result.Failure<CalculationSummary>(CalculationErrors.InProgress);
+        }
+
+        var start = await held.StartAsync(new JobRequest(key, SelectionHash(chosen), userId, time.GetUtcNow()));
+        if (start.Outcome == JobStartOutcome.KeyReused)
+        {
+            return Result.Failure<CalculationSummary>(CalculationErrors.KeyReused);
+        }
+
+        if (start.Outcome == JobStartOutcome.Replay)
+        {
+            return Result.Success(Summary(run.Id, start.JobId, start.Counts!, replayed: true));
+        }
+
+        try
+        {
+            var counts = await RunAsync(held, start.JobId, run, included, chosen, userId);
+            return Result.Success(Summary(run.Id, start.JobId, counts, replayed: false));
+        }
+        catch
+        {
+            await TryFailAsync(held, start.JobId);
+            throw;
+        }
+    }
+
+    private async Task<JobCounts> RunAsync(
+        ICalculationLock held, Guid jobId, PayrollRun run, Dictionary<Guid, CalculationSubject> included,
+        List<Guid>? chosen, Guid userId)
+    {
+        var ids = chosen ?? [.. included.Keys];
+        var contents = await PayrollRunService.ContentsAsync(runs, run, ids, CancellationToken.None);
+        var legal = await legalTables.LoadAsync(CancellationToken.None);
+        var current = await store.CurrentAsync(run.Id, ids, CancellationToken.None);
+
+        var results = new List<(Guid, CalculationData)>();
+        int unchanged = 0, blocked = 0, offPayroll = 0;
+        foreach (var id in ids)
+        {
+            var line = PayrollEvaluator.Evaluate(
+                run, included[id], contents[id].Content, legal, RoundingPolicy.Provisional);
+            if (line.OffPayroll)
+            {
+                offPayroll++;
+            }
+            else if (line.Calculation is not { } data)
+            {
+                blocked++;
+            }
+            else if (current.TryGetValue(id, out var stored) && stored.Fingerprint == data.Fingerprint)
+            {
+                // Mesmas entradas: não há resultado novo, e a conferência continua valendo.
+                unchanged++;
+            }
+            else
+            {
+                results.Add((id, data));
+            }
+        }
+
+        var counts = new JobCounts(results.Count, unchanged, blocked, offPayroll);
+        await held.CompleteAsync(jobId, results, counts, userId, time.GetUtcNow());
+        return counts;
+    }
+
+    // Se nem a falha puder ser gravada, o job fica órfão e o próximo cálculo o interrompe.
+    private async Task TryFailAsync(ICalculationLock held, Guid jobId)
+    {
+        try
+        {
+            await held.FailAsync(jobId, "internal_error", time.GetUtcNow());
+        }
+#pragma warning disable CA1031 // a exceção original é a que precisa subir
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+        }
+    }
+
+    private static CalculationSummary Summary(Guid runId, Guid jobId, JobCounts counts, bool replayed) =>
+        new(jobId, runId, PayrollRunService.StateName(RunState.Calculated), replayed, counts);
+
+    private static string SelectionHash(List<Guid>? chosen) => Convert.ToHexStringLower(SHA256.HashData(
+        Encoding.ASCII.GetBytes(chosen is null ? "all" : string.Join(',', chosen))));
+}

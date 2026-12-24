@@ -106,20 +106,37 @@ public sealed class PayrollRunService(IRunStore store, TimeProvider time)
         var run = await store.FindRunAsync(view.Id, cancellationToken)
             ?? throw new InvalidOperationException("The payroll run no longer exists.");
         var ids = employments.Select(employment => employment.Id).ToList();
-        var saved = (await store.ListMovementsAsync(run.Id, ids, cancellationToken))
-            .ToDictionary(movement => movement.EmploymentId);
-        var earlier = await store.EarlierDependentsAsync(run, ids, cancellationToken);
+        var contents = await ContentsAsync(store, run, ids, cancellationToken);
 
         return [.. employments.Select(employment =>
         {
-            if (saved.TryGetValue(employment.Id, out var movement))
+            var (content, movement, informed) = contents[employment.Id];
+            return Line(run, employment, content, movement is null ? null : Version(movement), informed);
+        })];
+    }
+
+    /// <summary>
+    /// O movimento que vale para cada vínculo: o gravado ou, sem ele, o inicial com os dependentes do mês
+    /// anterior. A leitura da folha e o cálculo precisam enxergar o mesmo.
+    /// </summary>
+    internal static async Task<IReadOnlyDictionary<Guid, (MovementContent Content, Movement? Saved, bool Informed)>>
+        ContentsAsync(
+            IRunStore store, PayrollRun run, IReadOnlyCollection<Guid> employmentIds,
+            CancellationToken cancellationToken)
+    {
+        var saved = (await store.ListMovementsAsync(run.Id, employmentIds, cancellationToken))
+            .ToDictionary(movement => movement.EmploymentId);
+        var earlier = await store.EarlierDependentsAsync(run, employmentIds, cancellationToken);
+        return employmentIds.ToDictionary(id => id, id =>
+        {
+            if (saved.TryGetValue(id, out var movement))
             {
-                return Line(run, employment, movement.Content, Version(movement), informed: true);
+                return (movement.Content, movement, true);
             }
 
-            var informed = earlier.TryGetValue(employment.Id, out var dependents);
-            return Line(run, employment, MovementContent.Initial(dependents), null, informed);
-        })];
+            var informed = earlier.TryGetValue(id, out var dependents);
+            return (MovementContent.Initial(dependents), (Movement?)null, informed);
+        });
     }
 
     /// <summary>Grava o movimento inteiro do vínculo; <paramref name="version"/> é nula na primeira vez.</summary>

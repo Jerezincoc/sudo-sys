@@ -1,0 +1,347 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+using SudoSys.Identity.Application;
+using SudoSys.Identity.Domain;
+using SudoSys.Identity.Infrastructure;
+using SudoSys.SharedKernel;
+
+namespace SudoSys.Api.IntegrationTests;
+
+[Collection(PostgreSqlGroup.Name)]
+public sealed class PayrollCalculationApiTests(PostgreSql database)
+{
+    private const string Runs = "/payroll/runs";
+
+    [Fact]
+    public async Task CalculaAFolhaEGuardaResultadoLinhasEMemoria()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        var sheet = await SheetAsync(app, ("Ana", "12345678909", "2025-03-10"), ("Bia", "52998224725", "2026-01-12"));
+
+        var response = await CalculateAsync(sheet);
+        var summary = await Browser.JsonAsync(response);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(("calculated", false), (Text(summary, "state"), summary.GetProperty("replayed").GetBoolean()));
+        Assert.Equal((1, 0, 1, 0), Counts(summary));
+        Assert.Equal("calculated", await StateAsync(app));
+        Assert.Equal(1L, await ScalarAsync(app,
+            "SELECT count(*) FROM payroll.calculations WHERE replaced_at_utc IS NULL AND salary = 6000 "
+            + "AND inss = 641.51 AND irrf = 385.10 AND net = 4973.39 AND fgts = 480 AND dependents = 0 "
+            + "AND payment_month = '2026-01-01' AND engine_version <> '' AND rounding_decimals = 2 "
+            + "AND inss_table_from = '2026-01-01' AND length(fingerprint) = 64"));
+        Assert.Equal(3L, await ScalarAsync(app, "SELECT count(*) FROM payroll.calculation_lines"));
+        Assert.Equal(1L, await ScalarAsync(app,
+            "SELECT count(*) FROM payroll.calculation_steps WHERE value = 121.575"));
+        Assert.Equal("Succeeded", await TextAsync(app, "SELECT status FROM payroll.jobs"));
+    }
+
+    [Fact]
+    public async Task RecalculoIgualNaoCriaResultadoEMudancaPreservaOHistorico()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        var sheet = await SheetAsync(app, ("Ana", "12345678909", "2025-03-10"), ("Bia", "52998224725", "2025-03-10"));
+        await CalculateAsync(sheet);
+
+        var same = await Browser.JsonAsync(await CalculateAsync(sheet));
+        await SaveMovementAsync(sheet, sheet.Employees[0], dependents: 1);
+        var changed = await Browser.JsonAsync(await CalculateAsync(sheet));
+
+        Assert.Equal((0, 2, 0, 0), Counts(same));
+        Assert.Equal((1, 1, 0, 0), Counts(changed));
+        Assert.Equal(3L, await ScalarAsync(app, "SELECT count(*) FROM payroll.calculations"));
+        Assert.Equal(1L, await ScalarAsync(app,
+            "SELECT count(*) FROM payroll.calculations WHERE replaced_at_utc IS NOT NULL AND dependents = 0"));
+
+        // O histórico não se reescreve nem direto no banco.
+        foreach (var sql in new[]
+        {
+            "UPDATE payroll.calculations SET net = 1", "DELETE FROM payroll.calculations",
+            "UPDATE payroll.calculations SET replaced_at_utc = now() WHERE replaced_at_utc IS NOT NULL",
+            "UPDATE payroll.calculation_lines SET amount = 1", "DELETE FROM payroll.calculation_steps"
+        })
+        {
+            await Assert.ThrowsAsync<PostgresException>(() => PostgreSql.ExecuteAsync(app.ConnectionString, sql));
+        }
+    }
+
+    [Fact]
+    public async Task CalculaSoOsEscolhidosEIgnoraQuemEstaForaDaFolha()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        var sheet = await SheetAsync(app, ("Ana", "12345678909", "2025-03-10"), ("Bia", "52998224725", "2025-03-10"));
+        var (ana, bia) = (sheet.Employees[0], sheet.Employees[1]);
+        await sheet.Browser.PutAsync($"{Runs}/{sheet.Run}/movements/{bia}",
+            new { dependents = 0, offPayroll = true, offPayrollReason = "Desligada", entries = Array.Empty<object>() });
+
+        var one = await Browser.JsonAsync(await CalculateAsync(sheet, employmentIds: [ana]));
+        var off = await Browser.JsonAsync(await CalculateAsync(sheet, employmentIds: [bia]));
+        var unknown = await CalculateAsync(sheet, employmentIds: [Guid.NewGuid()]);
+        var empty = await CalculateAsync(sheet, employmentIds: []);
+        var noKey = await sheet.Browser.PostAsync($"{Runs}/{sheet.Run}/calculate", new { });
+
+        Assert.Equal((1, 0, 0, 0), Counts(one));
+        Assert.Equal((0, 0, 0, 1), Counts(off));
+        Assert.Equal(1L, await ScalarAsync(app, "SELECT count(*) FROM payroll.calculations"));
+        await Refused(unknown, HttpStatusCode.NotFound, "payroll.employment_not_in_run");
+        await Refused(empty, HttpStatusCode.BadRequest, "payroll.calculation.selection_empty");
+        await Refused(noKey, HttpStatusCode.BadRequest, "payroll.calculation.idempotency_key_invalid");
+    }
+
+    [Fact]
+    public async Task ChaveRepetidaNaoCalculaDeNovoENaoServeParaOutroPedido()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        var sheet = await SheetAsync(app, ("Ana", "12345678909", "2025-03-10"));
+        var first = await Browser.JsonAsync(await CalculateAsync(sheet, "chave-1"));
+        await SaveMovementAsync(sheet, sheet.Employees[0], dependents: 1);
+
+        var again = await Browser.JsonAsync(await CalculateAsync(sheet, "chave-1"));
+        var other = await CalculateAsync(sheet, "chave-1", [sheet.Employees[0]]);
+
+        Assert.True(again.GetProperty("replayed").GetBoolean());
+        Assert.Equal(first.GetProperty("jobId").GetGuid(), again.GetProperty("jobId").GetGuid());
+        Assert.Equal((1, 0, 0, 0), Counts(again));
+        Assert.Equal(1L, await ScalarAsync(app, "SELECT count(*) FROM payroll.calculations"));
+        await Refused(other, HttpStatusCode.Conflict, "payroll.calculation.idempotency_key_reused");
+    }
+
+    [Fact]
+    public async Task DoisCalculosSimultaneosUmERecusado()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        var sheet = await SheetAsync(app, ("Ana", "12345678909", "2025-03-10"));
+        await SlowInsertsAsync(app, seconds: 2);
+
+        var first = CalculateAsync(sheet);
+        // O job em execução é visível de fora antes de o cálculo terminar.
+        await WaitAsync(app, "SELECT count(*) FROM payroll.jobs WHERE status = 'Running'", 1);
+        var during = await StateAsync(app);
+        var second = await CalculateAsync(sheet);
+        var finished = await first;
+
+        Assert.Equal("calculating", during);
+        await Refused(second, HttpStatusCode.Conflict, "payroll.calculation.in_progress");
+        Assert.Equal(HttpStatusCode.OK, finished.StatusCode);
+        Assert.Equal(1L, await ScalarAsync(app, "SELECT count(*) FROM payroll.jobs"));
+        Assert.Equal(1L, await ScalarAsync(app, "SELECT count(*) FROM payroll.calculations"));
+    }
+
+    [Fact]
+    public async Task JobOrfaoViraInterrompidoPorQuemObtiverOLock()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        var sheet = await SheetAsync(app, ("Ana", "12345678909", "2025-03-10"));
+        // Como fica quando o processo morre no meio do cálculo.
+        await PostgreSql.ExecuteAsync(app.ConnectionString, """
+            INSERT INTO payroll.jobs (id, office_id, run_id, idempotency_key, selection_hash, status,
+                previous_state, requested_by, started_at_utc, calculated, unchanged, blocked, off_payroll)
+            SELECT gen_random_uuid(), office_id, id, 'perdida', '', 'Running', 'Open', gen_random_uuid(), now(),
+                0, 0, 0, 0 FROM payroll.runs;
+            UPDATE payroll.runs SET state = 'Calculating';
+            """);
+
+        var response = await CalculateAsync(sheet);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("Interrupted", await TextAsync(app,
+            "SELECT status FROM payroll.jobs WHERE idempotency_key = 'perdida' AND finished_at_utc IS NOT NULL"));
+        Assert.Equal("calculated", await StateAsync(app));
+    }
+
+    [Fact]
+    public async Task FalhaNaoDeixaResultadoParcialEAMesmaChaveTentaDeNovo()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        var sheet = await SheetAsync(app, ("Ana", "12345678909", "2025-03-10"), ("Bia", "52998224725", "2025-03-10"));
+        await PostgreSql.ExecuteAsync(app.ConnectionString, $$"""
+            CREATE FUNCTION fail_one() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+                IF NEW.employment_id = '{{sheet.Employees[1]}}' THEN RAISE EXCEPTION 'falha induzida'; END IF;
+                RETURN NEW;
+            END $$;
+            CREATE TRIGGER fail_one BEFORE INSERT ON payroll.calculations FOR EACH ROW EXECUTE FUNCTION fail_one();
+            """);
+
+        var failed = await CalculateAsync(sheet, "chave-1");
+
+        Assert.Equal(HttpStatusCode.InternalServerError, failed.StatusCode);
+        Assert.Equal(0L, await ScalarAsync(app,
+            "SELECT (SELECT count(*) FROM payroll.calculations) + (SELECT count(*) FROM payroll.calculation_lines)"));
+        Assert.Equal("Failed", await TextAsync(app, "SELECT status FROM payroll.jobs"));
+        Assert.Equal("open", await StateAsync(app));
+
+        await PostgreSql.ExecuteAsync(app.ConnectionString, "DROP TRIGGER fail_one ON payroll.calculations");
+        var retried = await Browser.JsonAsync(await CalculateAsync(sheet, "chave-1"));
+
+        Assert.Equal((2, 0, 0, 0), Counts(retried));
+        Assert.Equal(1L, await ScalarAsync(app, "SELECT count(*) FROM payroll.jobs WHERE status = 'Succeeded'"));
+    }
+
+    [Fact]
+    public async Task DesconexaoDoClienteNaoCancelaOCalculo()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        var sheet = await SheetAsync(app, ("Ana", "12345678909", "2025-03-10"));
+        await SlowInsertsAsync(app, seconds: 2);
+        using var client = app.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"{Runs}/{sheet.Run}/calculate")
+        {
+            Content = JsonContent.Create(new { idempotencyKey = "abandonada" })
+        };
+        request.Headers.Add("X-SudoSys-Csrf", "1");
+        request.Headers.Authorization = new("Bearer", sheet.Browser.AccessToken);
+        using var leaving = new CancellationTokenSource();
+
+        var pending = client.SendAsync(request, leaving.Token);
+        await WaitAsync(app, "SELECT count(*) FROM payroll.jobs WHERE status = 'Running'", 1);
+        await leaving.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
+
+        await WaitAsync(app, "SELECT count(*) FROM payroll.jobs WHERE status = 'Succeeded'", 1);
+        Assert.Equal(1L, await ScalarAsync(app, "SELECT count(*) FROM payroll.calculations"));
+    }
+
+    [Fact]
+    public async Task ExigePermissaoDeCalcularEOAlcancePorEmpresa()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        var sheet = await SheetAsync(app, ("Ana", "12345678909", "2025-03-10"));
+        var elsewhere = await CompanyAsync(sheet.Browser, "11222333000181");
+        await AddUserAsync(app, "editor", CompanyScope.All(),
+            PermissionCatalog.PayrollRunsView, PermissionCatalog.PayrollRunsEdit, PermissionCatalog.PayrollRunsCheck);
+        await AddUserAsync(app, "outra", CompanyScope.Specific([CompanyId.From(elsewhere).Value]).Value,
+            PermissionCatalog.PayrollRunsCalculate);
+        var editor = app.NewBrowser();
+        await editor.LoginAsync("editor");
+        var outsider = app.NewBrowser();
+        await outsider.LoginAsync("outra");
+
+        Assert.Equal(
+            HttpStatusCode.Forbidden, (await CalculateAsync(sheet with { Browser = editor })).StatusCode);
+        await Refused(
+            await CalculateAsync(sheet with { Browser = outsider }),
+            HttpStatusCode.NotFound, "payroll.run.not_found");
+        Assert.Equal(0L, await ScalarAsync(app, "SELECT count(*) FROM payroll.jobs"));
+    }
+
+    private sealed record Sheet(Browser Browser, Guid Company, Guid Run, IReadOnlyList<Guid> Employees);
+
+    private static async Task<Sheet> SheetAsync(
+        ApiApp app, params (string Name, string Cpf, string Admission)[] people)
+    {
+        var browser = await app.SignedInAsync();
+        var company = await CompanyAsync(browser, "12ABC34501DE35");
+        var employees = new List<Guid>();
+        foreach (var (name, cpf, admission) in people)
+        {
+            employees.Add(await HireAsync(browser, company, name, cpf, admission));
+        }
+
+        var run = (await Browser.JsonAsync(await browser.PostAsync(
+            Runs, new { companyId = company, competence = "01/2026", paymentMonth = "01/2026" })))
+            .GetProperty("id").GetGuid();
+        return new Sheet(browser, company, run, employees);
+    }
+
+    private static Task<HttpResponseMessage> CalculateAsync(
+        Sheet sheet, string? key = null, Guid[]? employmentIds = null) => sheet.Browser.PostAsync(
+        $"{Runs}/{sheet.Run}/calculate",
+        new { idempotencyKey = key ?? Guid.NewGuid().ToString(), employmentIds });
+
+    private static async Task SaveMovementAsync(Sheet sheet, Guid employee, int dependents)
+    {
+        var response = await sheet.Browser.PutAsync(
+            $"{Runs}/{sheet.Run}/movements/{employee}",
+            new { dependents, offPayroll = false, entries = Array.Empty<object>() });
+        response.EnsureSuccessStatusCode();
+    }
+
+    private static (int, int, int, int) Counts(JsonElement summary) => (
+        summary.GetProperty("calculated").GetInt32(), summary.GetProperty("unchanged").GetInt32(),
+        summary.GetProperty("blocked").GetInt32(), summary.GetProperty("offPayroll").GetInt32());
+
+    private static async Task Refused(HttpResponseMessage response, HttpStatusCode status, string code) =>
+        Assert.Equal((status, code), (response.StatusCode, Text(await Browser.JsonAsync(response), "code")));
+
+    private static string? Text(JsonElement element, string name) => element.GetProperty(name).GetString();
+
+    private static Task<string> StateAsync(ApiApp app) =>
+        TextAsync(app, "SELECT lower(state) FROM payroll.runs");
+
+    // Alarga a janela entre gravar o job e concluir o cálculo.
+    private static Task SlowInsertsAsync(ApiApp app, int seconds) =>
+        PostgreSql.ExecuteAsync(app.ConnectionString, $$"""
+            CREATE FUNCTION slow_insert() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+                PERFORM pg_sleep({{seconds}});
+                RETURN NEW;
+            END $$;
+            CREATE TRIGGER slow_insert BEFORE INSERT ON payroll.calculations
+                FOR EACH ROW EXECUTE FUNCTION slow_insert();
+            """);
+
+    private static async Task WaitAsync(ApiApp app, string sql, long expected)
+    {
+        for (var attempt = 0; attempt < 200; attempt++)
+        {
+            if (await ScalarAsync(app, sql) == expected)
+            {
+                return;
+            }
+
+            await Task.Delay(50);
+        }
+
+        Assert.Fail($"Timed out waiting for: {sql}");
+    }
+
+    private static async Task<long> ScalarAsync(ApiApp app, string sql) => (long)(await ValueAsync(app, sql))!;
+
+    private static async Task<string> TextAsync(ApiApp app, string sql) => (string)(await ValueAsync(app, sql))!;
+
+    private static async Task<object?> ValueAsync(ApiApp app, string sql)
+    {
+        await using var connection = new NpgsqlConnection(app.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(sql, connection);
+        return await command.ExecuteScalarAsync();
+    }
+
+    private static async Task<Guid> CompanyAsync(Browser browser, string cnpj) =>
+        (await Browser.JsonAsync(await browser.PostAsync("/companies", new { legalName = "Empresa Fictícia", cnpj })))
+        .GetProperty("id").GetGuid();
+
+    private static async Task<Guid> HireAsync(
+        Browser browser, Guid companyId, string name, string cpf, string admissionDate) =>
+        (await Browser.JsonAsync(await browser.PostAsync("/employees", new
+        {
+            companyId,
+            name,
+            cpf,
+            admissionDate,
+            baseSalary = 6000m,
+            jobTitle = "Analista"
+        }))).GetProperty("id").GetGuid();
+
+    private static async Task AddUserAsync(
+        ApiApp app, string userName, CompanyScope scopeOfUser, params Permission[] permissions)
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        var officeId = (await scope.ServiceProvider.GetRequiredService<IOfficeDirectory>().FindOfficeIdAsync(default))!.Value;
+        var role = Role.CreateCustom(officeId, userName, permissions).Value;
+        var user = User.Create(officeId, userName, userName, role, scopeOfUser).Value;
+        Assert.True(user.ChangePassword(
+            scope.ServiceProvider.GetRequiredService<IPasswordHasher>().Hash(ApiApp.Password)).IsSuccess);
+        var options = scope.ServiceProvider.GetRequiredService<DbContextOptions<IdentityDbContext>>();
+        await using var context = new IdentityDbContext(options, new Tenant(officeId));
+        context.AddRange(role, user);
+        await context.SaveChangesAsync();
+    }
+
+    private sealed record Tenant(OfficeId? OfficeId) : ITenantContext;
+}

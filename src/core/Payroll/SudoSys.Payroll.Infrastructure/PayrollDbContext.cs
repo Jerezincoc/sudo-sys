@@ -91,11 +91,17 @@ public sealed class PayrollDbContext(
         });
 
         RunMapping.Map(modelBuilder);
+        CalculationMapping.Map(modelBuilder);
         modelBuilder.Entity<PayrollRun>().HasQueryFilter(run => run.OfficeId == RequiredOfficeId);
         modelBuilder.Entity<Movement>().HasQueryFilter(movement => movement.OfficeId == RequiredOfficeId);
         modelBuilder.Entity<MovementEntry>().HasQueryFilter(entry => entry.OfficeId == RequiredOfficeId);
         modelBuilder.Entity<MovementChangeRow>().HasQueryFilter(change => change.OfficeId == RequiredOfficeId);
         modelBuilder.Entity<MovementChangeEntryRow>().HasQueryFilter(entry => entry.OfficeId == RequiredOfficeId);
+        modelBuilder.Entity<CalculationJobRow>().HasQueryFilter(job => job.OfficeId == RequiredOfficeId);
+        modelBuilder.Entity<CalculationRow>().HasQueryFilter(row => row.OfficeId == RequiredOfficeId);
+        modelBuilder.Entity<CalculationLineRow>().HasQueryFilter(row => row.OfficeId == RequiredOfficeId);
+        modelBuilder.Entity<CalculationStepRow>().HasQueryFilter(row => row.OfficeId == RequiredOfficeId);
+        modelBuilder.Entity<CalculationCheckRow>().HasQueryFilter(row => row.OfficeId == RequiredOfficeId);
     }
 
     private void GuardWrites()
@@ -114,6 +120,12 @@ public sealed class PayrollDbContext(
                 throw new InvalidOperationException("The movement history is append-only.");
             }
 
+            if (entry.Entity is CalculationCheckRow or CalculationLineRow or CalculationStepRow or CalculationRow
+                && entry.State != EntityState.Added)
+            {
+                throw new InvalidOperationException("Calculation results and checks are append-only.");
+            }
+
             var officeId = entry.Entity switch
             {
                 PayrollRun run => run.OfficeId,
@@ -121,6 +133,11 @@ public sealed class PayrollDbContext(
                 MovementEntry line => line.OfficeId,
                 MovementChangeRow change => change.OfficeId,
                 MovementChangeEntryRow line => line.OfficeId,
+                CalculationJobRow job => job.OfficeId,
+                CalculationRow row => row.OfficeId,
+                CalculationLineRow row => row.OfficeId,
+                CalculationStepRow row => row.OfficeId,
+                CalculationCheckRow row => row.OfficeId,
                 // Entidade nova sem guarda não passa despercebida.
                 _ => throw new InvalidOperationException("Unguarded Payroll entity.")
             };

@@ -23,6 +23,8 @@ public static class PayrollPersistence
         services.AddScoped<PayslipPreviewService>();
         services.AddScoped<IRunStore, RunStore>();
         services.AddScoped<PayrollRunService>();
+        services.AddScoped<ICalculationStore, CalculationStore>();
+        services.AddScoped<PayrollCalculationService>();
         return services;
     }
 }

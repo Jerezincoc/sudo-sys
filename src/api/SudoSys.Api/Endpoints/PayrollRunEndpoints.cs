@@ -59,6 +59,15 @@ public sealed class MovementBody
         Entries?.Select(entry => (entry ?? new MovementEntryBody()).Data()).ToList());
 }
 
+public sealed class CalculateBody
+{
+    /// <summary>Gerada pela tela, uma por intenção de calcular; repetida, não calcula de novo.</summary>
+    public string? IdempotencyKey { get; init; }
+
+    /// <summary>Nulo calcula todos os vínculos da folha.</summary>
+    public List<Guid>? EmploymentIds { get; init; }
+}
+
 /// <summary>A API compõe Cadastro e Folha; um módulo não conhece o outro (OD-013).</summary>
 public static class PayrollRunEndpoints
 {
@@ -179,7 +188,75 @@ public static class PayrollRunEndpoints
                     : Results.Ok(Row(employee.Value.Employee, saved.Value));
             })
             .RequirePermission(PermissionCatalog.PayrollRunsEdit);
+
+        // Sem o token da requisição de propósito: a desconexão do cliente não cancela o cálculo.
+        runs.MapPost("/{id:guid}/calculate", async (
+                Guid id, CalculateBody body, RegistryService registry, PayrollRunService payroll,
+                PayrollCalculationService calculation, HttpContext http) =>
+            {
+                var run = await payroll.FindAsync(Scope(http), id, CancellationToken.None);
+                if (run.IsFailure)
+                {
+                    return Failure(run.Error);
+                }
+
+                var employees = await AllEmployeesAsync(registry, http, run.Value, CancellationToken.None);
+                if (employees.IsFailure)
+                {
+                    return Problems.Result(StatusCodes.Status404NotFound, employees.Error);
+                }
+
+                var calculated = await calculation.CalculateAsync(
+                    Scope(http), id, [.. employees.Value.Select(Subject)], body.EmploymentIds, body.IdempotencyKey,
+                    http.UserId());
+                if (calculated.IsFailure)
+                {
+                    return Failure(calculated.Error);
+                }
+
+                var summary = calculated.Value;
+                return Results.Ok(new
+                {
+                    summary.JobId,
+                    summary.RunId,
+                    summary.State,
+                    summary.Replayed,
+                    summary.Counts.Calculated,
+                    summary.Counts.Unchanged,
+                    summary.Counts.Blocked,
+                    summary.Counts.OffPayroll
+                });
+            })
+            .RequirePermission(PermissionCatalog.PayrollRunsCalculate);
     }
+
+    // Todos os vínculos admitidos até o fim da competência, com o salário dela, na ordem da folha.
+    private static async Task<Result<List<EmployeeView>>> AllEmployeesAsync(
+        RegistryService registry, HttpContext http, RunView run, CancellationToken cancellationToken)
+    {
+        var competence = Competencia.Parse(run.Competence).Value;
+        var all = new List<EmployeeView>();
+        for (var page = 1; ; page++)
+        {
+            var found = await registry.ListEmployeesAsync(
+                http.CompanyAccess(), run.CompanyId, page, PayrollRunService.MaxPageSize, cancellationToken,
+                competence);
+            if (found.IsFailure)
+            {
+                return Result.Failure<List<EmployeeView>>(found.Error);
+            }
+
+            all.AddRange(found.Value.Items);
+            if (found.Value.Items.Count == 0 || all.Count >= found.Value.Total)
+            {
+                return Result.Success(all);
+            }
+        }
+    }
+
+    private static CalculationSubject Subject(EmployeeView employee) => new(
+        employee.Id, CompanyId.From(employee.CompanyId).Value, employee.AdmissionDate, new Money(employee.BaseSalary),
+        employee.Cpf);
 
     private static RunScope Scope(HttpContext http) => new(http.CompanyAccess().Only);
 
@@ -192,6 +269,7 @@ public static class PayrollRunEndpoints
             || error == RunErrors.EmploymentNotInRun
                 ? StatusCodes.Status404NotFound
                 : error == RunErrors.RunExists || error == RunErrors.VersionConflict
+                    || error == CalculationErrors.InProgress || error == CalculationErrors.KeyReused
                     ? StatusCodes.Status409Conflict
                     : StatusCodes.Status400BadRequest;
         return Problems.Result(status, error);
