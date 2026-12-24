@@ -77,7 +77,7 @@ export const t = {
     modules: 'Módulos',
     savedAt: (time: string) => `Salvo às ${time}`,
     closeTab: (name: string) => `Fechar a aba ${name}`,
-    keys: '↑ ↓ escolher linha · Enter abrir · F2 editar · F folha · H holerite · S histórico salarial · N novo registro · Delete fechar aba · Esc fechar janela',
+    keys: '↑ ↓ escolher linha · Enter abrir · F2 editar · F folha · H holerite · S histórico salarial · D desligar · N novo registro · Delete fechar aba · Esc fechar janela',
     payrollKeys: '↑ ↓ escolher linha · Espaço conferir e descer · Enter movimento · M memória · C calcular a linha · Delete fechar aba · Esc fechar',
   },
   companies: {

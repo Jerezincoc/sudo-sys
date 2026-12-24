@@ -545,6 +545,10 @@ public sealed class PayrollCalculationApiTests(PostgreSql database)
     {
         var history = await Browser.JsonAsync(
             await sheet.Browser.GetAsync($"/employees/{employee}/salary-history"));
+        // Sem o campo da data, nada é removido nem registrado.
+        var omitted = await sheet.Browser.PutAsync($"/employees/{employee}/termination",
+            new { date, reason = "Pedido", version = Text(history, "version") });
+        Assert.Equal(HttpStatusCode.BadRequest, omitted.StatusCode);
         var saved = await sheet.Browser.PutAsync($"/employees/{employee}/termination",
             new { terminationDate = date, reason = "Pedido", version = Text(history, "version") });
         saved.EnsureSuccessStatusCode();

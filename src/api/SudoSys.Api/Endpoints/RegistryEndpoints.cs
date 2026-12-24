@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using SudoSys.Api.Security;
 using SudoSys.Identity.Domain;
 using SudoSys.Registry.Application;
@@ -60,7 +61,8 @@ public sealed class SalaryChangeRequest
 
 public sealed class TerminationRequest
 {
-    /// <summary>Nula remove o desligamento.</summary>
+    /// <summary>Nula remove o desligamento. O campo é obrigatório: omiti-lo não apaga nada.</summary>
+    [JsonRequired]
     public DateOnly? TerminationDate { get; init; }
 
     public string? Reason { get; init; }
