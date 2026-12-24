@@ -113,6 +113,32 @@ public sealed class PayrollCalculationApiTests(PostgreSql database)
     }
 
     [Fact]
+    public async Task GetDaFolhaLeOsVinculosNumaConsultaERecortaAPaginaDela()
+    {
+        await using var app = await ApiApp.StartAsync(database, (ApiApp.LogSql, "true"));
+        var sheet = await SheetAsync(
+            app, ("Caio", "11144477735", "2025-03-10"), ("Ana", "12345678909", "2025-03-10"),
+            ("Bia", "52998224725", "2025-03-10"));
+        app.Logs.Clear();
+
+        var page = await Browser.JsonAsync(
+            await sheet.Browser.GetAsync($"{Runs}/{sheet.Run}?page=2&pageSize=2"));
+        var queries = app.Logs.Count(line =>
+            line.Contains("Executed DbCommand", StringComparison.Ordinal)
+            && line.Contains("registry.people", StringComparison.Ordinal));
+        var invalid = await sheet.Browser.GetAsync($"{Runs}/{sheet.Run}?page=1&pageSize=201");
+
+        // Duas leituras paginadas à parte podem repetir ou perder um vínculo admitido entre elas.
+        Assert.Equal(1, queries);
+        Assert.Equal((3, 2, 2), (
+            page.GetProperty("total").GetInt32(), page.GetProperty("page").GetInt32(),
+            page.GetProperty("pageSize").GetInt32()));
+        Assert.Equal("Caio", Text(Assert.Single(page.GetProperty("items").EnumerateArray()).GetProperty("employment"), "name"));
+        Assert.Equal(3, page.GetProperty("counts").GetProperty("lines").GetInt32());
+        await Refused(invalid, HttpStatusCode.BadRequest, "registry.page.invalid");
+    }
+
+    [Fact]
     public async Task DoisCalculosSimultaneosUmERecusado()
     {
         await using var app = await ApiApp.StartAsync(database);

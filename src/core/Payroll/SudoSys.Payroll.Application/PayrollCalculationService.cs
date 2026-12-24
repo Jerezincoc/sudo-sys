@@ -57,14 +57,17 @@ public sealed class PayrollCalculationService(
 {
     public const int MaxKeyLength = 100;
 
-    /// <param name="subjects">Todos os vínculos da folha, com o salário da competência.</param>
+    /// <param name="loadSubjects">
+    /// Lê todos os vínculos da folha, com o salário da competência. Só é chamada com o lock obtido: um pedido
+    /// atrasado não grava o salário que leu antes por cima do que outro acabou de calcular.
+    /// </param>
     /// <param name="selection">Vínculos a calcular; nulo calcula todos.</param>
     public async Task<Result<CalculationSummary>> CalculateAsync(
-        RunScope scope, Guid runId, IReadOnlyList<CalculationSubject> subjects, IReadOnlyList<Guid>? selection,
-        string? idempotencyKey, Guid userId)
+        RunScope scope, Guid runId, Func<Task<Result<IReadOnlyList<CalculationSubject>>>> loadSubjects,
+        IReadOnlyList<Guid>? selection, string? idempotencyKey, Guid userId)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        ArgumentNullException.ThrowIfNull(subjects);
+        ArgumentNullException.ThrowIfNull(loadSubjects);
         var run = await runs.FindRunAsync(runId, CancellationToken.None);
         if (run is null || !scope.Allows(run.CompanyId))
         {
@@ -77,24 +80,30 @@ public sealed class PayrollCalculationService(
             return Result.Failure<CalculationSummary>(CalculationErrors.KeyInvalid);
         }
 
-        var included = subjects
-            .Where(subject => subject.CompanyId == run.CompanyId && subject.AdmissionDate <= run.LastDayOfCompetence)
-            .ToDictionary(subject => subject.EmploymentId);
         var chosen = selection?.Distinct().Order().ToList();
         if (chosen is { Count: 0 })
         {
             return Result.Failure<CalculationSummary>(CalculationErrors.SelectionEmpty);
         }
 
-        if (chosen?.Exists(id => !included.ContainsKey(id)) == true)
-        {
-            return Result.Failure<CalculationSummary>(RunErrors.EmploymentNotInRun);
-        }
-
         await using var held = await store.TryLockAsync(run);
         if (held is null)
         {
             return Result.Failure<CalculationSummary>(CalculationErrors.InProgress);
+        }
+
+        var subjects = await loadSubjects();
+        if (subjects.IsFailure)
+        {
+            return Result.Failure<CalculationSummary>(subjects.Error);
+        }
+
+        var included = subjects.Value
+            .Where(subject => subject.CompanyId == run.CompanyId && subject.AdmissionDate <= run.LastDayOfCompetence)
+            .ToDictionary(subject => subject.EmploymentId);
+        if (chosen?.Exists(id => !included.ContainsKey(id)) == true)
+        {
+            return Result.Failure<CalculationSummary>(RunErrors.EmploymentNotInRun);
         }
 
         var start = await held.StartAsync(new JobRequest(key, SelectionHash(chosen), userId, time.GetUtcNow()));

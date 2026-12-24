@@ -113,14 +113,35 @@ public sealed class RegistryService(IRegistryStore store, TimeProvider time)
             filter = company.Id;
         }
 
-        DateOnly? admittedUpTo = competence is null
-            ? null
-            : new DateOnly(competence.Year, competence.Month, DateTime.DaysInMonth(competence.Year, competence.Month));
+        var admittedUpTo = LastDayOf(competence);
         var (items, total) = await store.ListEmploymentsAsync(
             access, filter, admittedUpTo, skip, pageSize, cancellationToken);
         return Result.Success(new Page<EmployeeView>(
             [.. items.Select(item => View(item.Employment, item.Person, competence))], total, page, pageSize));
     }
+
+    /// <summary>
+    /// Todos os vínculos da empresa admitidos até o fim da competência, numa leitura só: paginar em
+    /// consultas separadas poderia repetir ou perder alguém admitido no meio.
+    /// </summary>
+    public async Task<Result<IReadOnlyList<EmployeeView>>> ListAllEmployeesAsync(
+        CompanyAccess access, Guid companyId, Competencia competence, CancellationToken cancellationToken)
+    {
+        var company = await FindCompanyAsync(access, companyId, cancellationToken);
+        if (company is null)
+        {
+            return Result.Failure<IReadOnlyList<EmployeeView>>(RegistryErrors.CompanyNotFound);
+        }
+
+        var items = await store.ListAllEmploymentsAsync(
+            access, company.Id, LastDayOf(competence), cancellationToken);
+        return Result.Success<IReadOnlyList<EmployeeView>>(
+            [.. items.Select(item => View(item.Employment, item.Person, competence))]);
+    }
+
+    private static DateOnly? LastDayOf(Competencia? competence) => competence is null
+        ? null
+        : new DateOnly(competence.Year, competence.Month, DateTime.DaysInMonth(competence.Year, competence.Month));
 
     /// <summary>Um vínculo com a sua empresa; fora do alcance, é como se não existisse.</summary>
     public async Task<Result<EmploymentDetails>> FindEmployeeAsync(

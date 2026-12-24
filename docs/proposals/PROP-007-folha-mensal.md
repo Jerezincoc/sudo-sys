@@ -32,6 +32,7 @@ Avisos (não bloqueiam, sempre `[{code}]`): `payroll.movement.dependents_not_inf
 
 - O cálculo roda na própria requisição. SignalR fica de fora: não há progresso, só a resposta.
 - `pg_try_advisory_xact_lock` por escritório, empresa, competência e tipo. Ocupado: 409 `payroll.calculation.in_progress`. Não há takeover.
+- Vínculos e salários são lidos (e a seleção validada) já com o lock, numa consulta só: um pedido atrasado não grava salário velho por cima do novo.
 - O job `Running` é gravado em `payroll.jobs` por outra conexão, junto com o estado Calculando. Resultados, job `Succeeded` e estado Calculada saem numa única transação.
 - Falha: nada de resultado parcial, job `Failed`, folha volta ao estado anterior. Processo morto no meio: o job fica `Running` até o próximo cálculo obter o lock, que o marca `Interrupted`. Até lá a folha aparece como Calculando.
 - `idempotencyKey` (até 100 caracteres) é única no escritório. Repetir um pedido concluído devolve as contagens dele com `replayed: true`; repetir um que falhou ou foi interrompido calcula de novo no mesmo job; usar a chave em outra folha ou outra seleção dá 409 `payroll.calculation.idempotency_key_reused`.

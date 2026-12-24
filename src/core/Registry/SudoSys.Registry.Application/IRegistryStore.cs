@@ -24,6 +24,10 @@ public interface IRegistryStore
         CompanyAccess access, CompanyId? companyId, DateOnly? admittedUpTo, int skip, int take,
         CancellationToken cancellationToken);
 
+    /// <summary>Todos, na mesma ordem da listagem, numa leitura só.</summary>
+    Task<IReadOnlyList<(Employment Employment, Person Person)>> ListAllEmploymentsAsync(
+        CompanyAccess access, CompanyId companyId, DateOnly? admittedUpTo, CancellationToken cancellationToken);
+
     Task<Company?> FindCompanyAsync(CompanyId id, CancellationToken cancellationToken);
 
     Task<(Employment Employment, Person Person)?> FindEmploymentAsync(

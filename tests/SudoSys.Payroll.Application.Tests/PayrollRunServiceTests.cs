@@ -159,7 +159,7 @@ public class PayrollRunServiceTests
         Guid run, EmploymentFacts employee, MovementData data, string? version, RunScope? scope = null) =>
         _service.SaveMovementAsync(scope ?? RunScope.All, run, employee, data, version, Author, default);
 
-    private sealed class FakeStore : IRunStore
+    internal sealed class FakeStore : IRunStore
     {
         private readonly List<PayrollRun> _runs = [];
         private readonly List<Movement> _movements = [];

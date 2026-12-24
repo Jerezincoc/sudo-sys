@@ -134,23 +134,21 @@ public static class PayrollRunEndpoints
                     return Problems.Result(StatusCodes.Status404NotFound, company.Error);
                 }
 
-                var competence = Competencia.Parse(run.Competence).Value;
-                var employees = await registry.ListEmployeesAsync(
-                    access, run.CompanyId, page, pageSize, cancellationToken, competence);
-                if (employees.IsFailure)
+                if (page < 1 || pageSize is < 1 or > PayrollRunService.MaxPageSize
+                    || page > int.MaxValue / PayrollRunService.MaxPageSize)
                 {
-                    return Problems.Result(StatusCodes.Status400BadRequest, employees.Error);
+                    return Problems.Result(StatusCodes.Status400BadRequest, RegistryErrors.InvalidPage);
                 }
 
-                var lines = await payroll.LinesAsync(
-                    run, [.. employees.Value.Items.Select(Facts)], cancellationToken);
-                // Totais e contagens são da folha inteira, não da página.
+                // Uma leitura só: a página é um recorte dela, e os totais, da folha inteira.
                 var everyone = await AllEmployeesAsync(registry, http, run, cancellationToken);
                 if (everyone.IsFailure)
                 {
                     return Problems.Result(StatusCodes.Status404NotFound, everyone.Error);
                 }
 
+                List<EmployeeView> shown = [.. everyone.Value.Skip((page - 1) * pageSize).Take(pageSize)];
+                var lines = await payroll.LinesAsync(run, [.. shown.Select(Facts)], cancellationToken);
                 var sheet = await calculation.SheetAsync(
                     run.Id, [.. everyone.Value.Select(Subject)], cancellationToken);
                 return Results.Ok(new
@@ -165,11 +163,11 @@ public static class PayrollRunEndpoints
                     company = new { company.Value.LegalName, company.Value.Cnpj },
                     totals = Totals(sheet.Totals),
                     counts = sheet.Counts,
-                    items = employees.Value.Items.Zip(lines, (employee, line) =>
+                    items = shown.Zip(lines, (employee, line) =>
                         SheetRow(employee, line, sheet.Lines[employee.Id])),
-                    total = employees.Value.Total,
-                    page = employees.Value.PageNumber,
-                    pageSize = employees.Value.PageSize
+                    total = everyone.Value.Count,
+                    page,
+                    pageSize
                 });
             })
             .RequirePermission(PermissionCatalog.PayrollRunsView);
@@ -212,15 +210,17 @@ public static class PayrollRunEndpoints
                     return Failure(run.Error);
                 }
 
-                var employees = await AllEmployeesAsync(registry, http, run.Value, CancellationToken.None);
-                if (employees.IsFailure)
-                {
-                    return Problems.Result(StatusCodes.Status404NotFound, employees.Error);
-                }
-
                 var calculated = await calculation.CalculateAsync(
-                    Scope(http), id, [.. employees.Value.Select(Subject)], body.EmploymentIds, body.IdempotencyKey,
-                    http.UserId());
+                    Scope(http), id,
+                    async () =>
+                    {
+                        var employees = await AllEmployeesAsync(registry, http, run.Value, CancellationToken.None);
+                        return employees.IsFailure
+                            ? Result.Failure<IReadOnlyList<CalculationSubject>>(RunErrors.CompanyNotFound)
+                            : Result.Success<IReadOnlyList<CalculationSubject>>(
+                                [.. employees.Value.Select(Subject)]);
+                    },
+                    body.EmploymentIds, body.IdempotencyKey, http.UserId());
                 if (calculated.IsFailure)
                 {
                     return Failure(calculated.Error);
@@ -243,28 +243,10 @@ public static class PayrollRunEndpoints
     }
 
     // Todos os vínculos admitidos até o fim da competência, com o salário dela, na ordem da folha.
-    private static async Task<Result<List<EmployeeView>>> AllEmployeesAsync(
-        RegistryService registry, HttpContext http, RunView run, CancellationToken cancellationToken)
-    {
-        var competence = Competencia.Parse(run.Competence).Value;
-        var all = new List<EmployeeView>();
-        for (var page = 1; ; page++)
-        {
-            var found = await registry.ListEmployeesAsync(
-                http.CompanyAccess(), run.CompanyId, page, PayrollRunService.MaxPageSize, cancellationToken,
-                competence);
-            if (found.IsFailure)
-            {
-                return Result.Failure<List<EmployeeView>>(found.Error);
-            }
-
-            all.AddRange(found.Value.Items);
-            if (found.Value.Items.Count == 0 || all.Count >= found.Value.Total)
-            {
-                return Result.Success(all);
-            }
-        }
-    }
+    private static Task<Result<IReadOnlyList<EmployeeView>>> AllEmployeesAsync(
+        RegistryService registry, HttpContext http, RunView run, CancellationToken cancellationToken) =>
+        registry.ListAllEmployeesAsync(
+            http.CompanyAccess(), run.CompanyId, Competencia.Parse(run.Competence).Value, cancellationToken);
 
     internal static CalculationSubject Subject(EmployeeView employee) => new(
         employee.Id, CompanyId.From(employee.CompanyId).Value, employee.AdmissionDate, new Money(employee.BaseSalary),

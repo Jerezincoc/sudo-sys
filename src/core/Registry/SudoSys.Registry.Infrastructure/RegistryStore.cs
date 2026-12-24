@@ -30,6 +30,17 @@ internal sealed class RegistryStore(RegistryDbContext context) : IRegistryStore
         CompanyAccess access, CompanyId? companyId, DateOnly? admittedUpTo, int skip, int take,
         CancellationToken cancellationToken)
     {
+        var query = Employments(access, companyId, admittedUpTo);
+        var total = await query.CountAsync(cancellationToken);
+        return (await LoadAsync(Named(query).Skip(skip).Take(take), cancellationToken), total);
+    }
+
+    public Task<IReadOnlyList<(Employment Employment, Person Person)>> ListAllEmploymentsAsync(
+        CompanyAccess access, CompanyId companyId, DateOnly? admittedUpTo, CancellationToken cancellationToken) =>
+        LoadAsync(Named(Employments(access, companyId, admittedUpTo)), cancellationToken);
+
+    private IQueryable<Employment> Employments(CompanyAccess access, CompanyId? companyId, DateOnly? admittedUpTo)
+    {
         var query = context.Set<Employment>().AsQueryable();
         if (access.Only is not null)
         {
@@ -47,17 +58,31 @@ internal sealed class RegistryStore(RegistryDbContext context) : IRegistryStore
             query = query.Where(employment => employment.AdmissionDate <= limit);
         }
 
-        var total = await query.CountAsync(cancellationToken);
-        var rows = await query
-            .Join(context.Set<Person>(), employment => employment.PersonId, person => person.Id,
-                (employment, person) => new { employment, person })
-            .OrderBy(row => row.person.Name).ThenBy(row => row.employment.Id)
-            .Skip(skip).Take(take).ToListAsync(cancellationToken);
-        // Uma consulta para a página toda; o EF liga cada registro ao seu vínculo.
-        var ids = rows.Select(row => row.employment.Id).ToList();
+        return query;
+    }
+
+    // Por nome e, no empate, pelo vínculo: a ordem tem de ser estável.
+    private IQueryable<NamedEmployment> Named(IQueryable<Employment> query) => query
+        .Join(context.Set<Person>(), employment => employment.PersonId, person => person.Id,
+            (employment, person) => new NamedEmployment { Employment = employment, Person = person })
+        .OrderBy(row => row.Person.Name).ThenBy(row => row.Employment.Id);
+
+    private async Task<IReadOnlyList<(Employment Employment, Person Person)>> LoadAsync(
+        IQueryable<NamedEmployment> query, CancellationToken cancellationToken)
+    {
+        var rows = await query.ToListAsync(cancellationToken);
+        // Uma consulta para todos; o EF liga cada registro ao seu vínculo.
+        var ids = rows.Select(row => row.Employment.Id).ToList();
         await context.Set<SalaryRecord>().Where(record => ids.Contains(record.EmploymentId))
             .LoadAsync(cancellationToken);
-        return ([.. rows.Select(row => (row.employment, row.person))], total);
+        return [.. rows.Select(row => (row.Employment, row.Person))];
+    }
+
+    private sealed class NamedEmployment
+    {
+        public required Employment Employment { get; init; }
+
+        public required Person Person { get; init; }
     }
 
     public Task<Company?> FindCompanyAsync(CompanyId id, CancellationToken cancellationToken) =>
