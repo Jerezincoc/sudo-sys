@@ -349,8 +349,9 @@ export const t = {
     },
     notices: {
       'payroll.movement.dependents_not_informed': 'Dependentes ainda não informados (considerado 0).',
-      'payroll.movement.month_salary_required': 'Admissão ou desligamento no meio do mês: informe o salário do mês no movimento.',
-      'payroll.employment_terminated': 'Desligado antes desta competência: a linha não é calculada.',
+      'payroll.movement.month_salary_required': 'Admissão no meio do mês: informe o salário do mês no movimento.',
+      'payroll.employment_terminated':
+        'Desligado até o fim desta competência: não é calculado nem recebe lançamento. O acerto da saída depende da rescisão, ainda não implementada.',
       'payroll.net_negative': 'Líquido negativo.',
       'payroll.duplicate_cpf': 'O mesmo CPF está em outro vínculo desta folha.',
       'payroll.table_from_previous_year': 'Calculado com tabela de ano anterior. Confira se há tabela nova.',
@@ -505,8 +506,9 @@ export const t = {
       'payroll.dependents_invalid': 'Informe de 0 a 99 dependentes.',
       'payroll.competence_before_admission': 'A competência é anterior ao mês de admissão.',
       'payroll.competence_after_termination': 'A competência é posterior ao mês do desligamento.',
-      'payroll.termination_proration_not_implemented':
-        'Desligamento no meio do mês: proporcional ainda não implementado.',
+      'payroll.employment_terminated': 'Desligado até o fim desta competência: não recebe lançamento.',
+      'payroll.termination_month_not_included':
+        'Mês do desligamento: o vínculo não entra na folha. O acerto da saída depende da rescisão, ainda não implementada.',
       'employment.termination_before_admission': 'O desligamento não pode ser anterior à admissão.',
       'employment.termination_reason.invalid': 'Informe o motivo do desligamento (até 500 caracteres, em uma só linha).',
       'employment.admission_after_termination': 'A admissão não pode ser posterior ao desligamento.',
@@ -528,7 +530,7 @@ export const t = {
       'payroll.movement.month_salary_invalid': 'Salário do mês inválido.',
       'payroll.movement.month_salary_reason_invalid': 'Justifique o salário do mês (até 200 caracteres).',
       'payroll.movement.month_salary_reason_unexpected': 'A justificativa só vale com o salário do mês.',
-      'payroll.movement.month_salary_required': 'Admissão ou desligamento no meio do mês: informe o salário do mês.',
+      'payroll.movement.month_salary_required': 'Admissão no meio do mês: informe o salário do mês.',
       'payroll.movement.off_payroll_required': 'Informe se o empregado está fora da folha.',
       'payroll.movement.off_payroll_reason_invalid': 'Informe o motivo (até 200 caracteres).',
       'payroll.movement.off_payroll_reason_unexpected': 'O motivo só vale para quem está fora da folha.',
