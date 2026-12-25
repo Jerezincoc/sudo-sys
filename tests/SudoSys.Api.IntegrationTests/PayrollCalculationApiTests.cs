@@ -505,7 +505,7 @@ public sealed class PayrollCalculationApiTests(PostgreSql database)
     }
 
     [Fact]
-    public async Task DesligamentoTiraOMesDaSaidaEMantemImpedidoQuemJaEstavaCalculado()
+    public async Task NoMesDaSaidaMostraRescisaoSemValoresEDepoisImpedeQuemJaEstavaCalculado()
     {
         await using var app = await ApiApp.StartAsync(database);
         var sheet = await SheetAsync(app, ("Ana", "12345678909", "2025-03-10"), ("Bia", "52998224725", "2025-03-10"));
@@ -535,7 +535,12 @@ public sealed class PayrollCalculationApiTests(PostgreSql database)
         var calculate = await Browser.JsonAsync(await CalculateAsync(sheet));
 
         var row = exit.GetProperty("items")[0];
-        Assert.Equal(["payroll.employment_terminated"], Codes(row, "impediments"));
+        Assert.Equal("termination", Text(row, "situation"));
+        Assert.Empty(Codes(row, "impediments"));
+        Assert.Equal((JsonValueKind.Null, JsonValueKind.Null),
+            (row.GetProperty("calculationId").ValueKind, row.GetProperty("totals").ValueKind));
+        Assert.Equal(1, exit.GetProperty("counts").GetProperty("termination").GetInt32());
+        Assert.Equal(0m, exit.GetProperty("totals").GetProperty("net").GetDecimal());
         await Refused(written, HttpStatusCode.Conflict, "payroll.employment_terminated");
         await Refused(exitPreview, HttpStatusCode.UnprocessableEntity, "payroll.termination_month_not_included");
         Assert.Equal(("outdated", false), (Text(memory, "status"), memory.GetProperty("checked").GetBoolean()));

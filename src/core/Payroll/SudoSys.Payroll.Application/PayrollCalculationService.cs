@@ -26,7 +26,10 @@ public enum LineSituation
     Blocked,
 
     Current,
-    Outdated
+    Outdated,
+
+    /// <summary>Mês da saída: à espera do cálculo da rescisão, sem valores.</summary>
+    Termination
 }
 
 /// <summary>
@@ -37,9 +40,10 @@ public sealed record LineStatus(
     LineSituation Situation, bool OffPayroll, Guid? CalculationId, CalculationTotals? Totals, bool Checked,
     IReadOnlyList<string> Warnings, string? Impediment);
 
-/// <summary>Contagem por situação; as cinco somam <see cref="Lines"/>.</summary>
+/// <summary>Contagem por situação; as situações somam <see cref="Lines"/>.</summary>
 public sealed record SheetCounts(
-    int Lines, int Current, int Outdated, int Blocked, int NotCalculated, int OffPayroll, int Checked);
+    int Lines, int Current, int Outdated, int Blocked, int NotCalculated, int OffPayroll, int Checked,
+    int Termination);
 
 /// <summary>A folha inteira; os totais somam as linhas atuais e desatualizadas.</summary>
 public sealed record SheetStatus(
@@ -195,7 +199,7 @@ public sealed class PayrollCalculationService(
             new SheetCounts(
                 lines.Count, Count(LineSituation.Current), Count(LineSituation.Outdated),
                 Count(LineSituation.Blocked), Count(LineSituation.NotCalculated) - offPayroll, offPayroll,
-                lines.Values.Count(line => line.Checked)));
+                lines.Values.Count(line => line.Checked), Count(LineSituation.Termination)));
     }
 
     /// <summary>Os resultados como foram gravados, para o holerite. Nada é recalculado nem alterado.</summary>
@@ -270,7 +274,8 @@ public sealed class PayrollCalculationService(
         ];
         // Desligados que ainda constam numa das folhas (pelo que já tinham gravado) e não têm linha aqui.
         var leftOut = departedNow.Union(departedBefore)
-            .Where(id => sheet.Lines.ContainsKey(id) || before.Lines.ContainsKey(id))
+            // O espelho da rescisão é esperado no mês da saída: só conta quem sobrou por registro antigo.
+            .Where(id => Recorded(sheet, id) || Recorded(before, id))
             .Except(lines.Select(line => line.EmploymentId))
             .Count();
         return new RunComparison(
@@ -281,14 +286,18 @@ public sealed class PayrollCalculationService(
             lines, leftOut);
     }
 
+    private static bool Recorded(SheetStatus sheet, Guid employmentId) =>
+        sheet.Lines.TryGetValue(employmentId, out var line) && line.Situation != LineSituation.Termination;
+
     private static HashSet<Guid> Departed(PayrollRun run, IReadOnlyList<CalculationSubject> subjects) =>
         subjects.Where(subject => PayrollEvaluator.Departed(run, subject.TerminationDate))
             .Select(subject => subject.EmploymentId).ToHashSet();
 
     private static LineStatus Status(LineEvaluation line, StoredCalculation? stored, bool repeatedCpf)
     {
-        var shown = line.OffPayroll ? null : stored;
-        var situation = line.OffPayroll ? LineSituation.NotCalculated
+        var shown = line.OffPayroll || line.Termination ? null : stored;
+        var situation = line.Termination ? LineSituation.Termination
+            : line.OffPayroll ? LineSituation.NotCalculated
             : line.Impediment is not null ? LineSituation.Blocked
             : shown is null ? LineSituation.NotCalculated
             : shown.Fingerprint == line.Calculation!.Fingerprint ? LineSituation.Current
@@ -394,6 +403,12 @@ public sealed class PayrollCalculationService(
         {
             var line = PayrollEvaluator.Evaluate(
                 run, included[id], contents[id].Content, legal, RoundingPolicy.Provisional);
+            // Sem cálculo de rescisão, a linha do mês da saída não entra em nenhuma contagem.
+            if (line.Termination)
+            {
+                continue;
+            }
+
             if (line.OffPayroll)
             {
                 offPayroll++;

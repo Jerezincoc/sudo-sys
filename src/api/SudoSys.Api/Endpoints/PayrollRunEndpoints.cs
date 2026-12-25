@@ -561,6 +561,7 @@ public static class PayrollRunEndpoints
         LineSituation.Blocked => "blocked",
         LineSituation.Current => "current",
         LineSituation.Outdated => "outdated",
+        LineSituation.Termination => "termination",
         _ => throw new InvalidOperationException("Unknown situation.")
     };
 

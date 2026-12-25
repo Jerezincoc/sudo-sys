@@ -50,9 +50,13 @@ public sealed record CalculationData(
     IReadOnlyList<CalculationLine> Lines,
     IReadOnlyList<CalculationStepData> Steps);
 
-/// <summary>Fora da folha, impedida (com o código) ou calculada.</summary>
+/// <summary>
+/// Fora da folha, impedida (com o código), calculada ou, no mês da saída, à espera da rescisão
+/// (<see cref="Termination"/>).
+/// </summary>
 public sealed record LineEvaluation(
-    bool OffPayroll, string? Impediment, CalculationData? Calculation, IReadOnlyList<string> Warnings);
+    bool OffPayroll, string? Impediment, CalculationData? Calculation, IReadOnlyList<string> Warnings,
+    bool Termination = false);
 
 /// <summary>
 /// Calcula um vínculo com as entradas atuais, sem gravar. O mesmo caminho serve para calcular e para saber
@@ -73,13 +77,19 @@ public static class PayrollEvaluator
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(legal);
         ArgumentNullException.ThrowIfNull(rounding);
+        // A linha do mês da saída é o espelho da rescisão, que ainda não se calcula: sem valores, mesmo com
+        // movimento gravado.
+        if (ExitMonth(run, subject.TerminationDate))
+        {
+            return new(false, null, null, [], Termination: true);
+        }
+
         if (content.OffPayroll)
         {
             return new(true, null, null, []);
         }
 
-        // Só chega aqui quem já tinha registro na folha do mês da saída ou posterior: não se calcula salário,
-        // nem com salário do mês informado.
+        // Só chega aqui quem já tinha registro numa folha posterior ao mês da saída: não se calcula salário.
         if (Departed(run, subject.TerminationDate))
         {
             return new(false, EmploymentTerminated, null, []);
@@ -108,10 +118,15 @@ public static class PayrollEvaluator
     }
 
     /// <summary>
-    /// O vínculo terminou até o último dia da competência: não entra nessa folha. O acerto do mês da saída é da
-    /// rescisão, que ainda não existe.
+    /// O vínculo terminou até o último dia da competência: não tem cálculo, lançamento nem cópia nela.
     /// </summary>
     internal static bool Departed(PayrollRun run, DateOnly? termination) => termination <= run.LastDayOfCompetence;
+
+    /// <summary>Terminou antes de a competência começar: não faz parte da folha.</summary>
+    internal static bool LeftBefore(PayrollRun run, DateOnly? termination) => termination < run.FirstDayOfCompetence;
+
+    internal static bool ExitMonth(PayrollRun run, DateOnly? termination) =>
+        Departed(run, termination) && !LeftBefore(run, termination);
 
     // Sem proporcional definido, quem entrou no meio do mês precisa do salário do mês informado.
     internal static bool NeedsMonthSalary(PayrollRun run, DateOnly admission, MovementContent content) =>
