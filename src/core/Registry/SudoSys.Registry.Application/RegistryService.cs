@@ -395,6 +395,88 @@ public sealed class RegistryService(IRegistryStore store, TimeProvider time)
             : await SaveAsync(() => View(employment, person), cancellationToken);
     }
 
+    public async Task<Result<LeaveList>> ListLeavesAsync(
+        CompanyAccess access, Guid id, CancellationToken cancellationToken) =>
+        await FindEmploymentAsync(access, id, cancellationToken) is { } item
+            ? Result.Success(Leaves(item.Employment, item.Person))
+            : Result.Failure<LeaveList>(RegistryErrors.EmployeeNotFound);
+
+    public Task<Result<LeaveList>> RecordLeaveAsync(
+        CompanyAccess access, Guid userId, Guid id, LeaveData data, string? version,
+        CancellationToken cancellationToken) =>
+        ChangeLeavesAsync(access, id, version, employment =>
+        {
+            var author = Author(userId);
+            var recorded = employment.RecordLeave(data, author);
+            if (recorded.IsFailure)
+            {
+                return Result.Failure(recorded.Error);
+            }
+
+            Track(null, recorded.Value.Snapshot(employment.CompanyId), author);
+            return Result.Success();
+        }, cancellationToken);
+
+    public Task<Result<LeaveList>> ChangeLeaveAsync(
+        CompanyAccess access, Guid userId, Guid id, Guid leaveId, LeaveData data, string? version,
+        CancellationToken cancellationToken) =>
+        ChangeLeavesAsync(access, id, version,
+            employment => Audited(userId, employment, leaveId, () => employment.ChangeLeave(leaveId, data)),
+            cancellationToken);
+
+    public Task<Result<LeaveList>> CancelLeaveAsync(
+        CompanyAccess access, Guid userId, Guid id, Guid leaveId, string? reason, string? version,
+        CancellationToken cancellationToken) =>
+        ChangeLeavesAsync(access, id, version,
+            employment => Audited(userId, employment, leaveId, () => employment.CancelLeave(leaveId, reason)),
+            cancellationToken);
+
+    private async Task<Result<LeaveList>> ChangeLeavesAsync(
+        CompanyAccess access, Guid id, string? version, Func<Employment, Result> change,
+        CancellationToken cancellationToken)
+    {
+        if (await FindEmploymentAsync(access, id, cancellationToken) is not { } item)
+        {
+            return Result.Failure<LeaveList>(RegistryErrors.EmployeeNotFound);
+        }
+
+        var (employment, person) = item;
+        if (version != View(employment, person).Version)
+        {
+            return Result.Failure<LeaveList>(RegistryErrors.Conflict);
+        }
+
+        var changed = change(employment);
+        return changed.IsFailure
+            ? Result.Failure<LeaveList>(changed.Error)
+            : await SaveAsync(() => Leaves(employment, person), cancellationToken);
+    }
+
+    private Result Audited(Guid userId, Employment employment, Guid leaveId, Func<Result> change)
+    {
+        var leave = employment.Leaves.SingleOrDefault(candidate => candidate.Id == leaveId);
+        if (leave is null)
+        {
+            return Result.Failure(RegistryErrors.LeaveNotFound);
+        }
+
+        var before = leave.Snapshot(employment.CompanyId);
+        var changed = change();
+        if (changed.IsSuccess)
+        {
+            Track(before, leave.Snapshot(employment.CompanyId), Author(userId));
+        }
+
+        return changed;
+    }
+
+    private LeaveList Leaves(Employment employment, Person person) => new(
+        View(employment, person).Version,
+        [.. employment.Leaves.OrderByDescending(leave => leave.StartDate).ThenByDescending(leave => leave.CreatedAt)
+            .Select(leave => new LeaveView(
+                leave.Id, leave.Reason, leave.StartDate, leave.EndDate, leave.Days, leave.AcquisitionStart,
+                leave.AcquisitionEnd, leave.SoldDays, leave.Note, leave.CancellationReason))]);
+
     /// <summary>
     /// Trilha da empresa: dela, dos vínculos nela e dos dados pessoais de quem tem vínculo nela.
     /// </summary>

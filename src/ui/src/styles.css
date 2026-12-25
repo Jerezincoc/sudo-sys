@@ -86,7 +86,7 @@ dialog.window::backdrop { background: rgb(26 27 46 / 0.4); }
 .field label { font-weight: 600; }
 .row { display: flex; gap: 0.75rem; }
 .row > * { flex: 1; }
-input:not([type='checkbox']) { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 0.25rem; padding: 0.3rem 0.5rem; width: 100%; min-height: 2rem; }
+input:not([type='checkbox']), select { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 0.25rem; padding: 0.3rem 0.5rem; width: 100%; min-height: 2rem; }
 .hint { color: var(--ink-muted); }
 .check { display: flex; align-items: center; gap: var(--space); margin: 0.75rem 0; font-weight: 600; }
 .check input { width: 1.1rem; height: 1.1rem; }

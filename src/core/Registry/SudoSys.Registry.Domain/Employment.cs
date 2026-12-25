@@ -17,6 +17,8 @@ public sealed class Employment
     private readonly List<SalaryCorrection> _corrections = [];
     private readonly List<TerminationChange> _terminationChanges = [];
 
+    private readonly List<Leave> _leaves = [];
+
     private Employment()
     {
     }
@@ -43,6 +45,12 @@ public sealed class Employment
     public int SalaryRevision { get; private set; }
 
     public IReadOnlyCollection<SalaryRecord> Salaries => _salaries;
+
+    /// <summary>Muda a cada lançamento de férias ou afastamento, para a versão do vínculo mudar junto.</summary>
+    public int LeaveRevision { get; private set; }
+
+    /// <summary>Férias e afastamentos, inclusive os cancelados.</summary>
+    public IReadOnlyCollection<Leave> Leaves => _leaves;
 
     /// <summary>Correções feitas nesta unidade de trabalho; as já gravadas não são carregadas.</summary>
     public IReadOnlyCollection<SalaryCorrection> Corrections => _corrections;
@@ -105,6 +113,14 @@ public sealed class Employment
                 "employment.admission_after_termination", "Admission cannot be after the termination date."));
         }
 
+        if (admissionDate > AdmissionDate && Active.Any(leave =>
+            leave.StartDate < admissionDate || leave.AcquisitionStart < admissionDate))
+        {
+            return Result.Failure(new Error(
+                "employment.admission_conflicts_with_leave",
+                "Admission cannot move past a recorded vacation or leave."));
+        }
+
         var competence = CompetenceOf(admissionDate);
         if (competence != AdmissionCompetence)
         {
@@ -147,6 +163,12 @@ public sealed class Employment
             }
 
             note = checkedReason.Value;
+            if (Active.Any(leave => leave.StartDate > last || leave.EndDate > last))
+            {
+                return Result.Failure(new Error(
+                    "employment.termination_conflicts_with_leave",
+                    "A recorded vacation or leave goes past the termination date."));
+            }
         }
 
         if (date != TerminationDate || note != TerminationReason)
@@ -215,6 +237,153 @@ public sealed class Employment
         SalaryRevision++;
         return Result.Success();
     }
+
+    public Result<Leave> RecordLeave(LeaveData data, Authorship author)
+    {
+        var checkedData = CheckLeave(data, null);
+        if (checkedData.IsFailure)
+        {
+            return Result.Failure<Leave>(checkedData.Error);
+        }
+
+        var leave = Leave.Create(this, checkedData.Value, author);
+        _leaves.Add(leave);
+        LeaveRevision++;
+        return Result.Success(leave);
+    }
+
+    public Result ChangeLeave(Guid id, LeaveData data)
+    {
+        var found = FindActiveLeave(id);
+        if (found.IsFailure)
+        {
+            return Result.Failure(found.Error);
+        }
+
+        var checkedData = CheckLeave(data, found.Value);
+        if (checkedData.IsFailure)
+        {
+            return Result.Failure(checkedData.Error);
+        }
+
+        found.Value.Apply(checkedData.Value);
+        LeaveRevision++;
+        return Result.Success();
+    }
+
+    public Result CancelLeave(Guid id, string? reason)
+    {
+        var found = FindActiveLeave(id);
+        if (found.IsFailure)
+        {
+            return Result.Failure(found.Error);
+        }
+
+        var checkedReason = Text.Required(reason, Leave.MaxNoteLength, "leave.cancellation_reason");
+        if (checkedReason.IsFailure)
+        {
+            return Result.Failure(checkedReason.Error);
+        }
+
+        found.Value.Cancel(checkedReason.Value);
+        LeaveRevision++;
+        return Result.Success();
+    }
+
+    private IEnumerable<Leave> Active => _leaves.Where(leave => !leave.IsCancelled);
+
+    private Result<Leave> FindActiveLeave(Guid id)
+    {
+        var leave = _leaves.SingleOrDefault(candidate => candidate.Id == id);
+        if (leave is null)
+        {
+            return Result.Failure<Leave>(new Error("leave.not_found", "Leave not found."));
+        }
+
+        return leave.IsCancelled
+            ? Result.Failure<Leave>(new Error("leave.cancelled", "A cancelled leave cannot change."))
+            : Result.Success(leave);
+    }
+
+    // Devolve os dados já normalizados; <paramref name="current"/> fica fora das comparações.
+    private Result<LeaveData> CheckLeave(LeaveData data, Leave? current)
+    {
+        static Result<LeaveData> Refuse(string code, string message) =>
+            Result.Failure<LeaveData>(new Error(code, message));
+
+        if (!LeaveReasons.Contains(data.Reason))
+        {
+            return Refuse("leave.reason.invalid", "Unknown leave reason.");
+        }
+
+        if (data.EndDate < data.StartDate)
+        {
+            return Refuse("leave.end_before_start", "The last day cannot be before the first.");
+        }
+
+        if (data.StartDate < AdmissionDate)
+        {
+            return Refuse("leave.before_admission", "A leave cannot start before the admission date.");
+        }
+
+        if (data.StartDate > TerminationDate || data.EndDate > TerminationDate)
+        {
+            return Refuse("leave.after_termination", "A leave cannot go past the termination date.");
+        }
+
+        string? note = null;
+        if (!string.IsNullOrWhiteSpace(data.Note))
+        {
+            var checkedNote = Text.Required(data.Note, Leave.MaxNoteLength, "leave.note");
+            if (checkedNote.IsFailure)
+            {
+                return Result.Failure<LeaveData>(checkedNote.Error);
+            }
+
+            note = checkedNote.Value;
+        }
+
+        var others = Active.Where(leave => leave != current).ToList();
+        if (others.Any(leave => data.StartDate <= (leave.EndDate ?? DateOnly.MaxValue)
+            && leave.StartDate <= (data.EndDate ?? DateOnly.MaxValue)))
+        {
+            return Refuse("leave.overlap", "The period overlaps another vacation or leave.");
+        }
+
+        var normalized = data with { Note = note };
+        if (data.Reason != LeaveReasons.Vacation)
+        {
+            return data.AcquisitionStart is null && data.AcquisitionEnd is null && data.SoldDays == 0
+                ? Result.Success(normalized)
+                : Refuse("leave.vacation_fields_unexpected", "Only vacations have acquisition period and sold days.");
+        }
+
+        if (data.EndDate is not { } end)
+        {
+            return Refuse("vacation.end_required", "A vacation needs its last day.");
+        }
+
+        if (data.AcquisitionStart is not { } from || data.AcquisitionEnd is not { } to
+            || from < AdmissionDate || to <= from || to >= from.AddYears(1))
+        {
+            return Refuse("vacation.acquisition_invalid", "The acquisition period is missing or invalid.");
+        }
+
+        // CLT, arts. 130 e 143: até 30 dias por período aquisitivo, dos quais no máximo um terço vendido.
+        var days = end.DayNumber - data.StartDate.DayNumber + 1;
+        var samePeriod = others.Where(leave => leave.IsVacation && leave.AcquisitionStart == from).ToList();
+        if (data.SoldDays < 0 || data.SoldDays + samePeriod.Sum(leave => leave.SoldDays) > MaxSoldVacationDays)
+        {
+            return Refuse("vacation.sold_days_invalid", "At most 10 days of an acquisition period can be sold.");
+        }
+
+        return days + data.SoldDays + samePeriod.Sum(leave => leave.Days!.Value + leave.SoldDays) > MaxVacationDays
+            ? Refuse("vacation.too_many_days", "An acquisition period has at most 30 days.")
+            : Result.Success(normalized);
+    }
+
+    private const int MaxVacationDays = 30;
+    private const int MaxSoldVacationDays = 10;
 
     private static Error InvalidAdmission => new("employment.admission_date.invalid", "Admission date is not valid.");
 

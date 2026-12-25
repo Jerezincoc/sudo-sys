@@ -67,6 +67,11 @@ internal sealed class EmploymentConfiguration : IEntityTypeConfiguration<Employm
             .HasForeignKey(change => new { change.OfficeId, change.EmploymentId })
             .HasPrincipalKey(employment => new { employment.OfficeId, employment.Id })
             .OnDelete(DeleteBehavior.Restrict);
+        builder.Property(employment => employment.LeaveRevision).HasColumnName("leave_revision");
+        builder.HasMany(employment => employment.Leaves).WithOne()
+            .HasForeignKey(leave => new { leave.OfficeId, leave.EmploymentId })
+            .HasPrincipalKey(employment => new { employment.OfficeId, employment.Id })
+            .OnDelete(DeleteBehavior.Restrict);
         builder.Ignore(employment => employment.AdmissionCompetence);
         builder.HasMany(employment => employment.Salaries).WithOne()
             .HasForeignKey(record => new { record.OfficeId, record.EmploymentId })
@@ -172,6 +177,38 @@ internal sealed class TerminationChangeConfiguration : IEntityTypeConfiguration<
     }
 }
 
+internal sealed class LeaveConfiguration : IEntityTypeConfiguration<Leave>
+{
+    public void Configure(EntityTypeBuilder<Leave> builder)
+    {
+        builder.ToTable("leaves", table =>
+        {
+            table.HasCheckConstraint("ck_leaves_period", "end_date >= start_date");
+            table.HasCheckConstraint("ck_leaves_vacation",
+                "(reason = '15') = (acquisition_start IS NOT NULL AND acquisition_end IS NOT NULL)");
+            table.HasCheckConstraint("ck_leaves_sold_days", "sold_days BETWEEN 0 AND 10");
+        });
+        builder.HasKey(leave => leave.Id);
+        builder.Property(leave => leave.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(leave => leave.OfficeId).HasColumnName("office_id");
+        builder.Property(leave => leave.EmploymentId).HasColumnName("employment_id");
+        builder.Property(leave => leave.Reason).HasColumnName("reason").HasMaxLength(2).IsRequired();
+        builder.Property(leave => leave.StartDate).HasColumnName("start_date");
+        builder.Property(leave => leave.EndDate).HasColumnName("end_date");
+        builder.Property(leave => leave.AcquisitionStart).HasColumnName("acquisition_start");
+        builder.Property(leave => leave.AcquisitionEnd).HasColumnName("acquisition_end");
+        builder.Property(leave => leave.SoldDays).HasColumnName("sold_days");
+        builder.Property(leave => leave.Note).HasColumnName("note").HasMaxLength(Leave.MaxNoteLength);
+        builder.Property(leave => leave.CancellationReason).HasColumnName("cancellation_reason")
+            .HasMaxLength(Leave.MaxNoteLength);
+        builder.Property(leave => leave.CreatedBy).HasColumnName("created_by");
+        builder.Property(leave => leave.CreatedAt).HasColumnName("created_at");
+        builder.Ignore(leave => leave.IsCancelled);
+        builder.Ignore(leave => leave.IsVacation);
+        builder.Ignore(leave => leave.Days);
+    }
+}
+
 internal sealed class FieldChangeConfiguration : IEntityTypeConfiguration<FieldChange>
 {
     public void Configure(EntityTypeBuilder<FieldChange> builder)
@@ -180,7 +217,7 @@ internal sealed class FieldChangeConfiguration : IEntityTypeConfiguration<FieldC
         builder.ToTable("record_changes", table =>
         {
             table.HasCheckConstraint("ck_record_changes_record_type",
-                "record_type IN ('company', 'person', 'employment')");
+                "record_type IN ('company', 'person', 'employment', 'leave')");
             table.HasCheckConstraint("ck_record_changes_operation",
                 "operation IN ('created', 'updated') AND (operation = 'created') = (value_before IS NULL)");
         });

@@ -94,6 +94,7 @@ internal sealed class RegistryStore(RegistryDbContext context) : IRegistryStore
     {
         var employment = await context.Set<Employment>()
             .Include(candidate => candidate.Salaries)
+            .Include(candidate => candidate.Leaves)
             .SingleOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
         if (employment is null)
         {

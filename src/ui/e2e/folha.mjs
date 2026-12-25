@@ -340,11 +340,33 @@ async function run(browser, url, setupCode, shots) {
   await page.getByRole('cell', { name: '2.800,00' }).waitFor();
   await person.focus();
   await page.keyboard.press('s');
-  const history = page.getByRole('dialog', { name: 'Histórico salarial — Bruno Cardoso' });
+  const history = page.getByRole('dialog', { name: 'Histórico na empresa — Bruno Cardoso' });
   await history.getByRole('cell', { name: '12/2026' }).waitFor();
-  assert(await history.getByRole('cell', { name: '2.645,00' }).isVisible());
-  await shot('08-historico-salarial');
-  await page.keyboard.press('Escape');
+  assert(await history.getByRole('cell', { name: /2\.645,00/ }).isVisible());
+
+  // Férias e afastamento entram no mesmo histórico.
+  await history.getByRole('button', { name: 'Registrar férias' }).click();
+  await field('Primeiro dia').fill('2026-07-01');
+  await field('Último dia').fill('2026-07-20');
+  await field('Dias vendidos (abono)').fill('10');
+  await shot('08-registrar-ferias');
+  await field('Dias vendidos (abono)').press('Enter');
+  await history.getByRole('cell', { name: /20 dias · 10 dias vendidos/ }).waitFor();
+  await history.getByRole('button', { name: 'Registrar afastamento' }).click();
+  await field('Motivo do afastamento').selectOption('03');
+  await field('Primeiro dia').fill('2026-07-10');
+  await field('Observação').press('Enter');
+  await page.getByText('O período se sobrepõe a outras férias ou afastamento.').waitFor();
+  await field('Primeiro dia').fill('2026-09-14');
+  await field('Observação').press('Enter');
+  await history.getByRole('cell', { name: 'Acidente ou doença não relacionada ao trabalho', exact: true }).waitFor();
+  await shot('09-historico-na-empresa');
+  await history.getByRole('button', { name: /Corrigir: Acidente/ }).click();
+  await page.getByRole('button', { name: 'Cancelar lançamento' }).click();
+  await field('Motivo do cancelamento').fill('Lançado no empregado errado');
+  await page.getByRole('button', { name: 'Confirmar cancelamento' }).click();
+  await history.getByRole('cell', { name: /\(Cancelado\)/ }).waitFor();
+  await history.getByRole('button', { name: 'Fechar' }).click();
 
   // De volta à folha, a mudança aparece.
   await page.getByRole('tab', { name: /Folha — Padaria/ }).click();

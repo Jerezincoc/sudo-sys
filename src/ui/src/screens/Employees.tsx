@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { ApiError, type Session } from '../api/client';
-import type { Company, Employee, SalaryHistory } from '../api/types';
+import type { Company, Employee } from '../api/types';
 import { DataTable, hintOf, labelOf, Pager, type Action } from '../components/DataTable';
 import { ErrorText, Field } from '../components/Field';
 import { IconButton } from '../components/IconButton';
@@ -9,9 +9,9 @@ import { usePage } from '../components/usePage';
 import { useSubmit } from '../components/useSubmit';
 import { Window } from '../components/Window';
 import { t } from '../i18n/pt-BR';
-import { errorMessage } from '../lib/errors';
 import { formatCpf, formatDate, formatMoney, parseMoney } from '../lib/format';
 import { isMonth } from '../lib/payslip';
+import { EmployeeHistoryWindow } from './EmployeeHistory';
 import { EmployeeImportWindow } from './EmployeeImport';
 
 export function Employees({
@@ -110,7 +110,15 @@ export function Employees({
           onImported={list.reload}
         />
       )}
-      {history && <SalaryHistoryWindow session={session} employee={history} onClose={() => setHistory(null)} />}
+      {history && (
+        <EmployeeHistoryWindow
+          session={session}
+          employee={history}
+          canEdit={canEdit}
+          onChanged={list.reload}
+          onClose={() => setHistory(null)}
+        />
+      )}
       {editing && (
         <EmployeeForm
           session={session}
@@ -341,57 +349,6 @@ export function TerminationWindow({
             </button>
           </div>
         </form>
-      )}
-    </Window>
-  );
-}
-
-function SalaryHistoryWindow({ session, employee, onClose }: { session: Session; employee: Employee; onClose: () => void }) {
-  const [history, setHistory] = useState<SalaryHistory | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let current = true;
-    session.request<SalaryHistory>('GET', `/employees/${employee.id}/salary-history`).then(
-      (result) => current && setHistory(result),
-      (failure) => current && setError(errorMessage(failure)),
-    );
-    return () => {
-      current = false;
-    };
-  }, [session, employee.id]);
-
-  return (
-    <Window title={t.employees.historyOf(employee.name)} wide dirty={false} onClose={onClose}>
-      {() => (
-        <div className="window-body">
-          <ErrorText message={error} />
-          {!history && !error && <p role="status">{t.app.loading}</p>}
-          {history?.items.length === 0 && <p className="empty">{t.employees.historyEmpty}</p>}
-          {!!history?.items.length && (
-            <table>
-              <caption className="sr-only">{t.employees.history}</caption>
-              <thead>
-                <tr>
-                  <th scope="col">{t.employees.effectiveFrom}</th>
-                  <th scope="col" className="number">{t.employees.baseSalary}</th>
-                  <th scope="col">{t.employees.jobTitle}</th>
-                  <th scope="col">{t.employees.reason}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {history.items.map((record) => (
-                  <tr key={record.id}>
-                    <td className="code">{record.effectiveFrom}</td>
-                    <td className="number">{formatMoney(record.baseSalary)}</td>
-                    <td>{record.jobTitle}</td>
-                    <td>{record.reason}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
       )}
     </Window>
   );
