@@ -430,3 +430,13 @@ Regras:
 - Commit: HEAD desta entrada
 - Decisões/pendências: acerto do mês da saída depende da rescisão, ainda não feita
 - Próximo passo: revisão
+
+## 2026-12-25T13:49:23+00:00 — Claude — mês da saída como espelho da rescisão
+
+- Branch: `claude/project-thread-77gk7j-desligado-folha`
+- Ação/tarefa: ajuste do dono à entrada anterior: no mês da saída a linha aparece como "Rescisão", sem valores e fora dos totais; meses seguintes seguem fora. Desenho futuro (não implementado): rescisão pelo manual do eSocial, espelhada na folha com rubrica "pagamento de rescisão" e líquido a pagar zerado
+- Arquivos afetados: `src/core/Payroll`, `src/api`, `src/ui`, `tests`, PROP-007
+- Testes/validações: build, `dotnet test` com PostgreSQL 16, vitest, typecheck e os quatro e2e. SDK 10.0.116 (`global.json` ajustado só temporariamente)
+- Commit: HEAD desta entrada
+- Decisões/pendências: cálculo da rescisão e a rubrica
+- Próximo passo: revisão
