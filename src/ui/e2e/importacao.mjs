@@ -1,7 +1,8 @@
 /*
- * Importação de empregados por CSV: modelo → prévia com erro → corrigir → importar.
+ * Importação de empregados por CSV e XML do eSocial: modelo → prévia com erro → corrigir → importar.
  * Requisitos em `harness.mjs`. Dados fictícios.
  */
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -42,7 +43,7 @@ async function run({ url, setupCode, shots }) {
   await page.keyboard.press('Enter');
   await page.getByText('Nenhum empregado cadastrado nesta empresa.').waitFor();
 
-  await button('Importar empregados (CSV)').click();
+  await button('Importar empregados').click();
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'Baixar o modelo' }).click()]);
   const template = readFileSync(await download.path(), 'utf8');
   assert.match(template, /^\uFEFFnome;cpf;admissao;salario;cargo\r\n$/);
@@ -56,7 +57,7 @@ async function run({ url, setupCode, shots }) {
       'latin1',
     ),
   });
-  await field('Arquivo CSV').setInputFiles(csv('3000.50'));
+  await field('Arquivo CSV ou XML').setInputFiles(csv('3000.50'));
   // Enquanto confere, o campo fica travado: trocar de arquivo mostraria a prévia de um com o nome de outro.
   let release;
   const held = new Promise((resolve) => (release = resolve));
@@ -66,7 +67,7 @@ async function run({ url, setupCode, shots }) {
   });
   await button('Conferir arquivo').click();
   await button('Conferindo…').waitFor();
-  assert(await field('Arquivo CSV').isDisabled(), 'não troca de arquivo durante a conferência');
+  assert(await field('Arquivo CSV ou XML').isDisabled(), 'não troca de arquivo durante a conferência');
   release();
   await page.getByText('2 linhas, 1 com erro.').waitFor();
   await page.unroute('**/employee-imports/preview');
@@ -75,7 +76,7 @@ async function run({ url, setupCode, shots }) {
   assert(await button('Importar').isDisabled(), 'com erro não importa');
   await page.screenshot({ path: join(shots, 'importacao-previa.png') });
 
-  await field('Arquivo CSV').setInputFiles(csv('3.000,50'));
+  await field('Arquivo CSV ou XML').setInputFiles(csv('3.000,50'));
   await button('Conferir arquivo').click();
   await page.getByText('2 linhas, nenhuma com erro.').waitFor();
   await button('Importar').click();
@@ -84,6 +85,17 @@ async function run({ url, setupCode, shots }) {
   await page.getByRole('cell', { name: 'João Fictício' }).waitFor();
   await page.getByRole('cell', { name: '012.345.678-90' }).waitFor();
   await page.screenshot({ path: join(shots, 'importacao-lista.png') });
+
+  // Duas admissões do eSocial de uma vez.
+  await button('Importar empregados').click();
+  await field('Arquivo CSV ou XML').setInputFiles(
+    [1, 3].map((number) =>
+      fileURLToPath(new URL(`../../../samples/esocial/S-2200-admissao-matricula-${number}.xml`, import.meta.url)),
+    ),
+  );
+  await button('Conferir arquivo').click();
+  await page.getByText('2 linhas, nenhuma com erro.').waitFor();
+  await page.screenshot({ path: join(shots, 'importacao-xml.png') });
 
   assert.deepEqual(problems, []);
   await browser.close();

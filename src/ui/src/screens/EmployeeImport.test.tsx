@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Session } from '../api/client';
 import type { EmployeeImport, ImportRow } from '../api/types';
 import { t } from '../i18n/pt-BR';
-import { canImport, EmployeeImportWindow, ImportPreview } from './EmployeeImport';
+import { canImport, EmployeeImportWindow, importBody, ImportPreview } from './EmployeeImport';
 
 // Pessoa e CPF fictícios.
 const row: ImportRow = {
@@ -24,13 +24,14 @@ const invalid: EmployeeImport = {
 };
 
 describe('importação de empregados', () => {
-  it('oferece o modelo e só aceita CSV', () => {
+  it('oferece o modelo e aceita CSV ou vários XML', () => {
     const html = renderToStaticMarkup(
       <EmployeeImportWindow session={{} as Session} companyId="1" onClose={() => {}} onImported={() => {}} />,
     );
 
     expect(html).toContain('href="/employees/import-template"');
-    expect(html).toContain('accept=".csv,text/csv"');
+    expect(html).toContain('accept=".csv,text/csv,.xml,application/xml,text/xml"');
+    expect(html).toContain('multiple=""');
   });
 
   it('mostra cada erro na sua linha, com a coluna', () => {
@@ -55,5 +56,16 @@ describe('importação de empregados', () => {
     expect(canImport(invalid)).toBe(false);
     expect(canImport({ rows: [], invalid: 0, imported: 0 })).toBe(false);
     expect(canImport(valid)).toBe(true);
+  });
+
+  it('reúne vários XML num documento só, sem declarações, e não mistura com CSV', async () => {
+    const xml = (name: string) =>
+      new File([`\uFEFF<?xml version="1.0" encoding="UTF-8"?><a>${name}</a>`], `${name}.xml`);
+
+    const body = await importBody([xml('um'), xml('dois')]);
+
+    expect(body?.type).toBe('application/xml');
+    expect(await body!.text()).toBe('<lote><a>um</a><a>dois</a></lote>');
+    expect(await importBody([xml('um'), new File(['x'], 'b.csv')])).toBeNull();
   });
 });

@@ -54,6 +54,22 @@ public sealed class EmployeeImportApiTests(PostgreSql database)
     }
 
     [Fact]
+    public async Task AdmissaoDoESocialPassaPelaMesmaPreviaEGravacao()
+    {
+        await using var app = await ApiApp.StartAsync(database);
+        var browser = await app.SignedInAsync();
+        var company = await CompanyAsync(browser, "Empresa Um", "11222333000181");
+        var path = $"/companies/{company}/employee-imports";
+        var file = EsocialAdmissionTests.Admission(1);
+
+        var preview = await Browser.JsonAsync(await browser.PostCsvAsync($"{path}/preview", file));
+        Assert.Equal((1, 0, 0), Totals(preview));
+
+        var done = await Browser.JsonAsync(await browser.PostCsvAsync(path, file));
+        Assert.Equal((1, 0, 1), Totals(done));
+    }
+
+    [Fact]
     public async Task UmaLinhaComErroImpedeAImportacaoInteira()
     {
         await using var app = await ApiApp.StartAsync(database);
