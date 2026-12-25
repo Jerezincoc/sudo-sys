@@ -6,7 +6,7 @@ using SudoSys.Registry.Application;
 namespace SudoSys.Api.Endpoints;
 
 /// <summary>
-/// Importação de empregados por CSV: prévia e confirmação recebem o mesmo arquivo no corpo, que não é
+/// Importação de empregados por CSV ou XML de admissão do eSocial: prévia e confirmação recebem o mesmo arquivo no corpo, que não é
 /// guardado.
 /// </summary>
 public static partial class EmployeeImportEndpoints
@@ -35,7 +35,22 @@ public static partial class EmployeeImportEndpoints
         Guid companyId, bool commit, Upload upload, RegistryService registry, HttpContext http, ILogger logger,
         CancellationToken cancellationToken)
     {
-        var file = EmployeeCsv.Read(upload.Bytes);
+        EmployeeCsvFile file;
+        if (EsocialAdmissionXml.Looks(upload.Bytes))
+        {
+            var company = await registry.GetCompanyAsync(http.CompanyAccess(), companyId, cancellationToken);
+            if (company.IsFailure)
+            {
+                return Problems.Result(StatusCodes.Status404NotFound, company.Error);
+            }
+
+            file = EsocialAdmissionXml.Read(upload.Bytes, company.Value.Cnpj);
+        }
+        else
+        {
+            file = EmployeeCsv.Read(upload.Bytes);
+        }
+
         if (file.Error is { } refusal)
         {
             return Problems.Result(StatusCodes.Status400BadRequest, refusal.Code);

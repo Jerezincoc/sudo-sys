@@ -25,6 +25,10 @@ Cabeçalho `nome;cpf;admissao;salario;cargo`, em qualquer ordem, sem colunas ext
 
 A importação trava a empresa enquanto confere e grava, para duas ao mesmo tempo não duplicarem vínculo. Como a prévia responde se um CPF já existe, prévia e gravação têm limite de 10 pedidos por minuto por origem cada (`SudoSys:RateLimit:ImportPerMinute`, PROVISÓRIO) e cada uso vai para o log com usuário, empresa e contagens, sem dados pessoais.
 
+## 2.1 XML de admissão do eSocial (S-2200)
+
+A mesma prévia e gravação aceitam `evtAdmissao`: um arquivo, um retorno que o contenha ou vários reunidos sob um elemento raiz (a tela reúne os escolhidos). Entram nome, CPF, `dtAdm`, `vrSalFx` mensal (`undSalFixo` = 5) e `nmCargo`; o resto do evento é ignorado, porque o cadastro ainda não o guarda. A linha é recusada quando o empregador não é a empresa, não é celetista, informa desligamento ou o salário não é mensal. A assinatura digital **não é conferida**, e `indRetif`/recibo não são interpretados: original e retificação juntos aparecem como CPF repetido. Exemplos fictícios em [`samples/esocial`](../../samples/esocial/README.md).
+
 ## 3. Decisões para Jeremias
 
 1. **Atualizar por importação [ABERTO].** Hoje só cria: CPF com qualquer vínculo na empresa, mesmo desligado, é erro. Alternativas: atualizar salário/cargo com vigência; permitir readmissão com outra data (o cadastro manual permite).
