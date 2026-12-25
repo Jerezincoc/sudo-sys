@@ -420,3 +420,13 @@ Regras:
 - Testes/validações: build Release, `dotnet test` com PostgreSQL 16 (716 testes), vitest (103), typecheck, build da tela, os quatro e2e, migrate do zero e a partir da main com dados fictícios. Local com SDK 10.0.116 (`global.json` ajustado só temporariamente)
 - Commit: HEAD desta entrada
 - Próximo passo: revisão
+
+## 2026-12-25T14:02:00+00:00 — Claude — férias, afastamentos e histórico na empresa
+
+- Branch: `claude/project-thread-bagcy8`
+- Ação/tarefa: cadastro e correção de férias (período aquisitivo e abono) e afastamentos (motivos da Tabela 18 do eSocial), cancelamento sem apagar, trilha, e a janela "Histórico na empresa" no lugar do histórico salarial. Só cadastro: nenhum cálculo de férias e a folha não muda
+- Arquivos afetados: módulo Cadastro (migração `EmployeeLeaves`), endpoints de cadastro, tela de Empregados
+- Testes/validações: `dotnet test` completo com PostgreSQL 16, vitest, typecheck e os quatro e2e. SDK 10.0.116 (`global.json` ajustado só temporariamente)
+- Commit: HEAD desta entrada
+- Decisões/pendências: nomes e códigos da Tabela 18 conferidos só em fonte de terceiros; médias de férias e rubricas fixas dependem do cadastro de rubricas
+- Próximo passo: revisão

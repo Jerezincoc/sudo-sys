@@ -45,6 +45,21 @@ public sealed record EmployeeImport(IReadOnlyList<(int Line, Error Error)> Error
 /// <summary>Data nula remove o desligamento.</summary>
 public sealed record TerminationData(DateOnly? Date, string? Reason);
 
+public sealed record LeaveView(
+    Guid Id,
+    string Reason,
+    DateOnly StartDate,
+    DateOnly? EndDate,
+    int? Days,
+    DateOnly? AcquisitionStart,
+    DateOnly? AcquisitionEnd,
+    int SoldDays,
+    string? Note,
+    string? CancellationReason);
+
+/// <summary>Do mais recente ao mais antigo, com os cancelados; <see cref="Version"/> é a do vínculo.</summary>
+public sealed record LeaveList(string Version, IReadOnlyList<LeaveView> Items);
+
 public sealed record SalaryChangeData(string? EffectiveFrom, decimal BaseSalary, string? JobTitle, string? Reason);
 
 public sealed record SalaryRecordView(
@@ -84,6 +99,8 @@ public static class RegistryErrors
     public static Error CompanyNotFound { get; } = new("company.not_found", "Company not found.");
 
     public static Error EmployeeNotFound { get; } = new("employee.not_found", "Employee not found.");
+
+    public static Error LeaveNotFound { get; } = new("leave.not_found", "Leave not found.");
 
     public static Error CnpjInUse { get; } = new("company.cnpj_in_use", "Another company already has this CNPJ.");
 

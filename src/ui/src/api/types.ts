@@ -33,6 +33,25 @@ export interface Employee {
   terminationReason?: string | null;
 }
 
+export interface Leave {
+  id: string;
+  /** Código da Tabela 18 do eSocial; "15" são férias. */
+  reason: string;
+  startDate: string;
+  endDate: string | null;
+  days: number | null;
+  acquisitionStart: string | null;
+  acquisitionEnd: string | null;
+  soldDays: number;
+  note: string | null;
+  cancellationReason: string | null;
+}
+
+export interface LeaveList {
+  version: string;
+  items: Leave[];
+}
+
 export interface ImportError {
   column: string | null;
   code: string;

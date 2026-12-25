@@ -6,7 +6,8 @@ public enum RecordType
 {
     Company,
     Person,
-    Employment
+    Employment,
+    Leave
 }
 
 public enum ChangeOperation

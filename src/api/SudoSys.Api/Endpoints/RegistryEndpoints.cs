@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using SudoSys.Api.Security;
 using SudoSys.Identity.Domain;
 using SudoSys.Registry.Application;
+using SudoSys.Registry.Domain;
 using SudoSys.SharedKernel;
 
 namespace SudoSys.Api.Endpoints;
@@ -71,6 +72,38 @@ public sealed class TerminationRequest
     public string? Version { get; init; }
 
     internal TerminationData Data() => new(TerminationDate, Reason);
+}
+
+public sealed class LeaveRequest
+{
+    /// <summary>Código da Tabela 18 do eSocial.</summary>
+    public string? Reason { get; init; }
+
+    [JsonRequired]
+    public DateOnly StartDate { get; init; }
+
+    public DateOnly? EndDate { get; init; }
+
+    public DateOnly? AcquisitionStart { get; init; }
+
+    public DateOnly? AcquisitionEnd { get; init; }
+
+    public int SoldDays { get; init; }
+
+    public string? Note { get; init; }
+
+    /// <summary>A versão lida do empregado ou da lista.</summary>
+    public string? Version { get; init; }
+
+    internal LeaveData Data() =>
+        new(Reason, StartDate, EndDate, AcquisitionStart, AcquisitionEnd, SoldDays, Note);
+}
+
+public sealed class LeaveCancellationRequest
+{
+    public string? Reason { get; init; }
+
+    public string? Version { get; init; }
 }
 
 public static class RegistryEndpoints
@@ -170,6 +203,45 @@ public static class RegistryEndpoints
                     http.CompanyAccess(), http.UserId(), id, request.Data(), request.Version, cancellationToken),
                 Results.Ok))
             .RequirePermission(PermissionCatalog.RegistryEmployeesEdit);
+
+        routes.MapLeaves();
+    }
+
+    private static void MapLeaves(this IEndpointRouteBuilder routes)
+    {
+        routes.MapGet("/employees/{id:guid}/leaves", async (
+                Guid id, RegistryService registry, HttpContext http, CancellationToken cancellationToken) =>
+            Respond(await registry.ListLeavesAsync(http.CompanyAccess(), id, cancellationToken), Results.Ok))
+            .RequirePermission(PermissionCatalog.RegistryEmployeesView);
+
+        routes.MapPost("/employees/{id:guid}/leaves", async (
+                Guid id, LeaveRequest request, RegistryService registry, HttpContext http,
+                CancellationToken cancellationToken) =>
+            Respond(
+                await registry.RecordLeaveAsync(
+                    http.CompanyAccess(), http.UserId(), id, request.Data(), request.Version, cancellationToken),
+                view => Results.Json(view, statusCode: StatusCodes.Status201Created)))
+            .RequirePermission(PermissionCatalog.RegistryEmployeesEdit);
+
+        routes.MapPut("/employees/{id:guid}/leaves/{leaveId:guid}", async (
+                Guid id, Guid leaveId, LeaveRequest request, RegistryService registry, HttpContext http,
+                CancellationToken cancellationToken) =>
+            Respond(
+                await registry.ChangeLeaveAsync(
+                    http.CompanyAccess(), http.UserId(), id, leaveId, request.Data(), request.Version,
+                    cancellationToken),
+                Results.Ok))
+            .RequirePermission(PermissionCatalog.RegistryEmployeesEdit);
+
+        routes.MapPost("/employees/{id:guid}/leaves/{leaveId:guid}/cancel", async (
+                Guid id, Guid leaveId, LeaveCancellationRequest request, RegistryService registry, HttpContext http,
+                CancellationToken cancellationToken) =>
+            Respond(
+                await registry.CancelLeaveAsync(
+                    http.CompanyAccess(), http.UserId(), id, leaveId, request.Reason, request.Version,
+                    cancellationToken),
+                Results.Ok))
+            .RequirePermission(PermissionCatalog.RegistryEmployeesEdit);
     }
 
     private static IResult Paged<T>(Page<T> page) =>
@@ -184,6 +256,7 @@ public static class RegistryEndpoints
 
         var error = result.Error;
         var status = error == RegistryErrors.CompanyNotFound || error == RegistryErrors.EmployeeNotFound
+            || error.Code == "leave.not_found"
             ? StatusCodes.Status404NotFound
             : error == RegistryErrors.ScopeForbidden
                 ? StatusCodes.Status403Forbidden
@@ -191,6 +264,8 @@ public static class RegistryEndpoints
                     || error == RegistryErrors.NameMismatch || error == RegistryErrors.EmployeeExists
                     || error == RegistryErrors.Conflict || error == RegistryErrors.Refused
                     || error.Code is "salary.admission_conflicts_with_history" or "employment.admission_after_termination"
+                        or "employment.admission_conflicts_with_leave" or "employment.termination_conflicts_with_leave"
+                        or "leave.overlap" or "leave.cancelled"
                         ? StatusCodes.Status409Conflict
                         : StatusCodes.Status400BadRequest;
         return Problems.Result(status, error);

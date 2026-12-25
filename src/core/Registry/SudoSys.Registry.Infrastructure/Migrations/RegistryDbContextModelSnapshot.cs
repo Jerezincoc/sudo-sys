@@ -74,6 +74,10 @@ namespace SudoSys.Registry.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("company_id");
 
+                    b.Property<int>("LeaveRevision")
+                        .HasColumnType("integer")
+                        .HasColumnName("leave_revision");
+
                     b.Property<Guid>("OfficeId")
                         .HasColumnType("uuid")
                         .HasColumnName("office_id");
@@ -181,7 +185,79 @@ namespace SudoSys.Registry.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("ck_record_changes_operation", "operation IN ('created', 'updated') AND (operation = 'created') = (value_before IS NULL)");
 
-                            t.HasCheckConstraint("ck_record_changes_record_type", "record_type IN ('company', 'person', 'employment')");
+                            t.HasCheckConstraint("ck_record_changes_record_type", "record_type IN ('company', 'person', 'employment', 'leave')");
+                        });
+                });
+
+            modelBuilder.Entity("SudoSys.Registry.Domain.Leave", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateOnly?>("AcquisitionEnd")
+                        .HasColumnType("date")
+                        .HasColumnName("acquisition_end");
+
+                    b.Property<DateOnly?>("AcquisitionStart")
+                        .HasColumnType("date")
+                        .HasColumnName("acquisition_start");
+
+                    b.Property<string>("CancellationReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("cancellation_reason");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid>("EmploymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("employment_id");
+
+                    b.Property<DateOnly?>("EndDate")
+                        .HasColumnType("date")
+                        .HasColumnName("end_date");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("note");
+
+                    b.Property<Guid>("OfficeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("office_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("reason");
+
+                    b.Property<int>("SoldDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("sold_days");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date")
+                        .HasColumnName("start_date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OfficeId", "EmploymentId");
+
+                    b.ToTable("leaves", "registry", t =>
+                        {
+                            t.HasCheckConstraint("ck_leaves_period", "end_date >= start_date");
+
+                            t.HasCheckConstraint("ck_leaves_sold_days", "sold_days BETWEEN 0 AND 10");
+
+                            t.HasCheckConstraint("ck_leaves_vacation", "(reason = '15') = (acquisition_start IS NOT NULL AND acquisition_end IS NOT NULL)");
                         });
                 });
 
@@ -400,6 +476,69 @@ namespace SudoSys.Registry.Infrastructure.Migrations
                     b.ToTable("termination_changes", "registry");
                 });
 
+            modelBuilder.Entity("SudoSys.Registry.Infrastructure.HistoryRow", b =>
+                {
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("changed_at");
+
+                    b.Property<Guid>("ChangedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("changed_by");
+
+                    b.Property<Guid?>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid?>("EmploymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("employment_id");
+
+                    b.Property<string>("Field")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("field");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("OfficeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("office_id");
+
+                    b.Property<string>("Operation")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("operation");
+
+                    b.Property<Guid>("RecordId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("record_id");
+
+                    b.Property<string>("RecordType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("record_type");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("source");
+
+                    b.Property<string>("ValueAfter")
+                        .HasColumnType("text")
+                        .HasColumnName("value_after");
+
+                    b.Property<string>("ValueBefore")
+                        .HasColumnType("text")
+                        .HasColumnName("value_before");
+
+                    b.ToTable((string)null);
+
+                    b.ToView("history_entries", "registry");
+                });
+
             modelBuilder.Entity("SudoSys.Registry.Domain.Employment", b =>
                 {
                     b.HasOne("SudoSys.Registry.Domain.Company", null)
@@ -412,6 +551,16 @@ namespace SudoSys.Registry.Infrastructure.Migrations
                     b.HasOne("SudoSys.Registry.Domain.Person", null)
                         .WithMany()
                         .HasForeignKey("OfficeId", "PersonId")
+                        .HasPrincipalKey("OfficeId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SudoSys.Registry.Domain.Leave", b =>
+                {
+                    b.HasOne("SudoSys.Registry.Domain.Employment", null)
+                        .WithMany("Leaves")
+                        .HasForeignKey("OfficeId", "EmploymentId")
                         .HasPrincipalKey("OfficeId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
@@ -457,6 +606,8 @@ namespace SudoSys.Registry.Infrastructure.Migrations
             modelBuilder.Entity("SudoSys.Registry.Domain.Employment", b =>
                 {
                     b.Navigation("Corrections");
+
+                    b.Navigation("Leaves");
 
                     b.Navigation("Salaries");
 
