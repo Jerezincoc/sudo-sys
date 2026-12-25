@@ -168,7 +168,8 @@ td.money { font-size: 0.9375rem; font-weight: 700; }
 .payroll tbody tr[data-checked][data-active] > :first-child { box-shadow: inset 0.3125rem 0 0 #14532d; }
 .payroll tbody tr[data-situation='outdated'] td.number { color: var(--warning-ink); font-style: italic; }
 .payroll tbody tr[data-situation='blocked'] { background: var(--danger-paper); }
-.payroll tbody tr[data-situation='offPayroll'] td { color: var(--ink-muted); }
+.payroll tbody tr[data-situation='offPayroll'] td,
+.payroll tbody tr[data-situation='termination'] td { color: var(--ink-muted); }
 .payroll tfoot th, .payroll tfoot td { border-top: 2px solid var(--chrome); font-weight: 700; color: var(--ink); }
 .filters { display: flex; gap: 0.25rem; }
 .filter { display: inline-flex; align-items: center; gap: 0.1rem; color: var(--ink-muted); font-size: 0.75rem; }
@@ -268,3 +269,4 @@ select { font: inherit; color: inherit; background: var(--surface); border: 1px 
 
 /* Alternância entre usuários e perfis. */
 button[aria-pressed='true'] { background: var(--selection); border-color: var(--action); }
+.payroll td small.hint { display: block; }

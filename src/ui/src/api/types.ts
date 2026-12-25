@@ -123,7 +123,7 @@ export interface Totals {
   fgts: number;
 }
 
-export type Situation = 'not_calculated' | 'blocked' | 'current' | 'outdated';
+export type Situation = 'not_calculated' | 'blocked' | 'current' | 'outdated' | 'termination';
 
 export interface SheetLine {
   employment: { id: string; name: string; cpf: string; jobTitle: string; admissionDate: string; baseSalary: number };
@@ -144,6 +144,8 @@ export interface SheetCounts {
   notCalculated: number;
   offPayroll: number;
   checked: number;
+  /** Linhas do mês da saída, à espera do cálculo da rescisão. */
+  termination: number;
 }
 
 export interface SheetPage extends PayrollRun, Page<SheetLine> {

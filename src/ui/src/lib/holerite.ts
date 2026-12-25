@@ -81,15 +81,17 @@ export function runPayslipView(run: RunPayslips, item: RunPayslipItem, stored: R
 
 export const isPrintable = (item: RunPayslipItem): boolean => item.situation === 'current' && item.payslip !== null;
 
-/** Quem não sai na impressão; `expected` é quem está fora da folha de propósito. */
+/** Quem não sai na impressão; `expected` é quem não tem holerite de propósito (fora da folha ou rescisão). */
 export function unprinted(items: RunPayslipItem[]) {
   return items
     .filter((item) => !isPrintable(item))
     .map((item) => ({
       id: item.employment.id,
       name: item.employment.name,
-      expected: item.offPayroll,
-      reason: item.offPayroll
+      expected: item.offPayroll || item.situation === 'termination',
+      reason: item.situation === 'termination'
+        ? h.reasons.termination
+        : item.offPayroll
         ? h.reasons.offPayroll
         : item.situation === 'outdated'
           ? h.reasons.outdated

@@ -118,7 +118,7 @@ export function matchesFilter(line: SheetLine, filter: Filter): boolean {
     case 'all':
       return true;
     case 'toCheck':
-      return !line.checked && !line.movement.offPayroll;
+      return !line.checked && !line.movement.offPayroll && line.situation !== 'termination';
     case 'blocked':
       return line.situation === 'blocked';
     case 'outdated':
