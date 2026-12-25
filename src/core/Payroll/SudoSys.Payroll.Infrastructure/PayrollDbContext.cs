@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using SudoSys.Payroll.Domain.Rubrics;
 using SudoSys.Payroll.Domain.Runs;
 using SudoSys.SharedKernel;
 
@@ -92,6 +93,9 @@ public sealed class PayrollDbContext(
 
         RunMapping.Map(modelBuilder);
         CalculationMapping.Map(modelBuilder);
+        RubricMapping.Map(modelBuilder);
+        modelBuilder.Entity<Rubric>().HasQueryFilter(row => row.OfficeId == RequiredOfficeId);
+        modelBuilder.Entity<RubricVersion>().HasQueryFilter(row => row.OfficeId == RequiredOfficeId);
         modelBuilder.Entity<PayrollRun>().HasQueryFilter(run => run.OfficeId == RequiredOfficeId);
         modelBuilder.Entity<Movement>().HasQueryFilter(movement => movement.OfficeId == RequiredOfficeId);
         modelBuilder.Entity<MovementEntry>().HasQueryFilter(entry => entry.OfficeId == RequiredOfficeId);
@@ -126,6 +130,11 @@ public sealed class PayrollDbContext(
                 throw new InvalidOperationException("Calculation results and checks are append-only.");
             }
 
+            if (entry.Entity is Rubric or RubricVersion && entry.State != EntityState.Added)
+            {
+                throw new InvalidOperationException("Rubric definitions are append-only.");
+            }
+
             var officeId = entry.Entity switch
             {
                 PayrollRun run => run.OfficeId,
@@ -138,6 +147,8 @@ public sealed class PayrollDbContext(
                 CalculationLineRow row => row.OfficeId,
                 CalculationStepRow row => row.OfficeId,
                 CalculationCheckRow row => row.OfficeId,
+                Rubric row => row.OfficeId,
+                RubricVersion row => row.OfficeId,
                 // Entidade nova sem guarda não passa despercebida.
                 _ => throw new InvalidOperationException("Unguarded Payroll entity.")
             };

@@ -56,6 +56,8 @@ export const u = {
     'payroll.runs.calculate': 'Calcular folha',
     'payroll.runs.check': 'Conferir folha',
     'payroll.history.view': 'Ver a trilha do movimento da folha',
+    'payroll.rubrics.view': 'Ver rubricas e simular',
+    'payroll.rubrics.manage': 'Cadastrar e alterar rubricas',
   } as Record<string, string>,
 };
 

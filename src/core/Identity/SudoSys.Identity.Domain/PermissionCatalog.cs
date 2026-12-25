@@ -29,6 +29,8 @@ public static class PermissionCatalog
     public static Permission PayrollRunsCalculate { get; } = Create("payroll.runs.calculate");
     public static Permission PayrollRunsCheck { get; } = Create("payroll.runs.check");
     public static Permission PayrollHistoryView { get; } = Create("payroll.history.view");
+    public static Permission PayrollRubricsView { get; } = Create("payroll.rubrics.view");
+    public static Permission PayrollRubricsManage { get; } = Create("payroll.rubrics.manage");
 
     public static IReadOnlySet<Permission> All { get; } = new[]
     {
@@ -50,7 +52,9 @@ public static class PermissionCatalog
         PayrollRunsEdit,
         PayrollRunsCalculate,
         PayrollRunsCheck,
-        PayrollHistoryView
+        PayrollHistoryView,
+        PayrollRubricsView,
+        PayrollRubricsManage
     }.ToFrozenSet();
 
     public static bool Contains(Permission permission) => All.Contains(permission);

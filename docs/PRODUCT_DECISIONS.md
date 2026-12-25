@@ -50,6 +50,7 @@ Este documento consolida somente decisões funcionais reconstruídas do zero. De
 - **[FECHADO]** Há um catálogo controlado de variáveis por identificadores compactos (`A` a `Z`, seguindo para `AA`, `AB` etc.), cada qual com significado documentado.
 - **[FECHADO]** Fórmulas devem ser determinísticas, validáveis, explicáveis e protegidas contra ciclos/dependências inválidas.
 - **[FECHADO]** O usuário precisa consultar a memória de cálculo e a origem de valores usados.
+- Atualização (2026-12-25, pedido de Jeremias): as siglas são mnemônicas (`SB`, `TP`…), no lugar de `A`, `B`… `AA`. Catálogo e gramática em [PROP-011](proposals/PROP-011-rubricas-e-formulas.md).
 - **[PARCIALMENTE FECHADO]** Funções adicionais, tipos, precisão, arredondamento, ordem de avaliação e escopos de variáveis serão especificados antes da implementação.
 - **[ABERTO]** Gramática formal, sandbox, versionamento do motor e política de compatibilidade.
 

@@ -9,6 +9,8 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
+    /** Texto técnico da API, em inglês; só onde a tela precisa de um trecho dele. */
+    readonly detail?: string,
   ) {
     super(code);
   }
@@ -172,8 +174,8 @@ export class Session {
     }
 
     if (!response.ok) {
-      const problem = (await response.json().catch(() => null)) as { code?: string } | null;
-      throw new ApiError(response.status, problem?.code ?? `http.${response.status}`);
+      const problem = (await response.json().catch(() => null)) as { code?: string; detail?: string } | null;
+      throw new ApiError(response.status, problem?.code ?? `http.${response.status}`, problem?.detail);
     }
 
     const text = await response.text();

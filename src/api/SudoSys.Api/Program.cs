@@ -116,6 +116,7 @@ app.MapUserAdministration();
 app.MapPayroll();
 app.MapPayrollRuns();
 app.MapPayrollCalculations();
+app.MapRubrics();
 app.MapWebUiFallback();
 
 await SetupCode.AnnounceIfNeededAsync(app.Services, Console.Out);
