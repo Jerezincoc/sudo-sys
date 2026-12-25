@@ -10,11 +10,14 @@ import { Companies } from './Companies';
 import { Employees } from './Employees';
 import { PayrollTab } from './PayrollTab';
 import { PayslipTab } from './PayslipTab';
+import { Rubrics } from './Rubrics';
+import { r } from '../i18n/pt-BR.rubrics';
 import { Users } from './Users';
 import { u } from '../i18n/pt-BR.users';
 
 const HOME = 'companies';
 const USERS = 'users';
+const RUBRICS = 'rubrics';
 
 /** Abas de trabalho: cada uma continua montada e guarda o próprio estado ao trocar. */
 export function Workspace({
@@ -31,12 +34,14 @@ export function Workspace({
   const [open, setOpen] = useState<OpenTab[]>([]);
   const [current, setCurrent] = useState(HOME);
   const [usersOpen, setUsersOpen] = useState(false);
+  const [rubricsOpen, setRubricsOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const permissions = new Set(me.permissions);
   const tabs = [
     { id: HOME, label: t.companies.tab },
     ...(usersOpen ? [{ id: USERS, label: u.tab }] : []),
+    ...(rubricsOpen ? [{ id: RUBRICS, label: r.tab }] : []),
     ...open.map(({ id, company, employee, payroll }) => ({
       id,
       label: employee
@@ -65,6 +70,10 @@ export function Workspace({
     setOpen((list) => list.filter((tab) => tab.id !== id));
     if (id === USERS) {
       setUsersOpen(false);
+    }
+
+    if (id === RUBRICS) {
+      setRubricsOpen(false);
     }
 
     if (current === id) {
@@ -134,6 +143,19 @@ export function Workspace({
             }}
           />
         )}
+        {permissions.has('payroll.rubrics.view') && (
+          <IconButton
+            label={r.tab}
+            icon="rubrics"
+            side="right"
+            aria-current={current === RUBRICS ? 'page' : undefined}
+            onClick={() => {
+              setRubricsOpen(true);
+              setCurrent(RUBRICS);
+              focusSoon(`panel-${RUBRICS}`);
+            }}
+          />
+        )}
         <div className="rail-end">
           <IconButton label={t.shell.changePassword} icon="password" side="right" onClick={onChangePassword} />
           <IconButton label={t.shell.logout} icon="logout" side="right" onClick={logout} />
@@ -178,6 +200,11 @@ export function Workspace({
         {usersOpen && (
           <section role="tabpanel" id={`panel-${USERS}`} aria-labelledby={`tab-${USERS}`} tabIndex={-1} hidden={current !== USERS}>
             <Users session={session} permissions={permissions} active={current === USERS} />
+          </section>
+        )}
+        {rubricsOpen && (
+          <section role="tabpanel" id={`panel-${RUBRICS}`} aria-labelledby={`tab-${RUBRICS}`} tabIndex={-1} hidden={current !== RUBRICS}>
+            <Rubrics session={session} permissions={permissions} active={current === RUBRICS} />
           </section>
         )}
         {open.map(({ id, company, employee, payroll, stamp }) => (

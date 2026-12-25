@@ -23,6 +23,131 @@ namespace SudoSys.Payroll.Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("SudoSys.Payroll.Domain.Rubrics.Rubric", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Code")
+                        .HasColumnType("integer")
+                        .HasColumnName("code");
+
+                    b.Property<Guid>("OfficeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("office_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OfficeId", "Code")
+                        .IsUnique();
+
+                    b.ToTable("rubrics", "payroll", t =>
+                        {
+                            t.HasCheckConstraint("ck_rubrics_code", "code BETWEEN 1 AND 999999");
+                        });
+                });
+
+            modelBuilder.Entity("SudoSys.Payroll.Domain.Rubrics.RubricVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AuthorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("author_id");
+
+                    b.Property<string>("Class")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("class");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<DateOnly>("EffectiveFrom")
+                        .HasColumnType("date")
+                        .HasColumnName("effective_from");
+
+                    b.Property<decimal>("Factor")
+                        .HasPrecision(12, 6)
+                        .HasColumnType("numeric(12,6)")
+                        .HasColumnName("factor");
+
+                    b.Property<bool>("Fgts")
+                        .HasColumnType("boolean")
+                        .HasColumnName("fgts");
+
+                    b.Property<string>("FormulaText")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("formula");
+
+                    b.Property<int>("GrammarVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("grammar_version");
+
+                    b.Property<string>("Input")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("input");
+
+                    b.Property<bool>("Inss")
+                        .HasColumnType("boolean")
+                        .HasColumnName("inss");
+
+                    b.Property<bool>("Irrf")
+                        .HasColumnType("boolean")
+                        .HasColumnName("irrf");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Nature")
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)")
+                        .HasColumnName("nature");
+
+                    b.Property<Guid>("OfficeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("office_id");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
+
+                    b.Property<Guid>("RubricId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rubric_id");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("type");
+
+                    b.Property<string>("VacationAverage")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("vacation_average");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OfficeId", "RubricId", "Revision")
+                        .IsUnique();
+
+                    b.ToTable("rubric_versions", "payroll");
+                });
+
             modelBuilder.Entity("SudoSys.Payroll.Domain.Runs.Movement", b =>
                 {
                     b.Property<Guid>("Id")
@@ -896,6 +1021,16 @@ namespace SudoSys.Payroll.Infrastructure.Migrations
                     b.HasIndex("OfficeId", "MovementId");
 
                     b.ToTable("movement_changes", "payroll");
+                });
+
+            modelBuilder.Entity("SudoSys.Payroll.Domain.Rubrics.RubricVersion", b =>
+                {
+                    b.HasOne("SudoSys.Payroll.Domain.Rubrics.Rubric", null)
+                        .WithMany()
+                        .HasForeignKey("OfficeId", "RubricId")
+                        .HasPrincipalKey("OfficeId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("SudoSys.Payroll.Domain.Runs.Movement", b =>

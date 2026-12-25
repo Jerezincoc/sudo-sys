@@ -25,6 +25,8 @@ public static class PayrollPersistence
         services.AddScoped<PayrollRunService>();
         services.AddScoped<ICalculationStore, CalculationStore>();
         services.AddScoped<PayrollCalculationService>();
+        services.AddScoped<IRubricStore, RubricStore>();
+        services.AddScoped<RubricService>();
         return services;
     }
 }

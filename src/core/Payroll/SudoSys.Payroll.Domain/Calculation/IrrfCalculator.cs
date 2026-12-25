@@ -26,7 +26,7 @@ public static class IrrfCalculator
     /// Para o holerite, em que o INSS vem de outra base e pode passar o rendimento de IRRF: a base
     /// de cálculo então zera.
     /// </summary>
-    internal static Result<IrrfResult> FromSeparateBases(
+    public static Result<IrrfResult> FromSeparateBases(
         Competencia paymentMonth,
         Money gross,
         Money inss,
