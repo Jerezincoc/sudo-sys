@@ -420,3 +420,13 @@ Regras:
 - Testes/validações: build Release, `dotnet test` com PostgreSQL 16 (716 testes), vitest (103), typecheck, build da tela, os quatro e2e, migrate do zero e a partir da main com dados fictícios. Local com SDK 10.0.116 (`global.json` ajustado só temporariamente)
 - Commit: HEAD desta entrada
 - Próximo passo: revisão
+
+## 2026-12-25T01:02:01+00:00 — Claude — desligado fora da folha do mês da saída
+
+- Branch: `claude/project-thread-77gk7j-desligado-folha`
+- Ação/tarefa: regra do dono: desligamento até o fim da competência tira o vínculo da folha (sem cálculo, lançamento ou cópia); com registro já gravado, a linha fica impedida e não aceita gravação; holerite simulado recusa o mês da saída. Sem migration
+- Arquivos afetados: `src/core/Payroll`, `src/api`, `src/ui`, `tests`, PROP-007
+- Testes/validações: build, `dotnet test` com PostgreSQL 16, vitest, typecheck e os quatro e2e. SDK 10.0.116 (`global.json` ajustado só temporariamente)
+- Commit: HEAD desta entrada
+- Decisões/pendências: acerto do mês da saída depende da rescisão, ainda não feita
+- Próximo passo: revisão
