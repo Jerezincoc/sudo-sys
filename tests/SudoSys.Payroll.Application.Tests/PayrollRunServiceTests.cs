@@ -162,16 +162,37 @@ public class PayrollRunServiceTests
     }
 
     [Theory]
-    [InlineData("2026-02-14", true)]
+    [InlineData("2026-02-01", false)]
+    [InlineData("2026-02-14", false)]
     [InlineData("2026-02-28", false)]
-    [InlineData("2026-03-10", false)]
-    public async Task DesligamentoNoMeioDoMesSemSalarioInformadoImpede(string termination, bool blocked)
+    [InlineData("2026-03-01", true)]
+    public async Task DesligadoAteOFimDaCompetenciaNaoEntraNaFolha(string termination, bool member)
     {
         var run = await CreateAsync("02/2026", "02/2026");
+        var employee = Left(termination);
 
-        var line = Assert.Single(await LinesAsync(run, Left(termination)));
+        var members = await _service.MembersAsync(run.Id, [employee], default);
+        var saved = await SaveAsync(run.Id, employee, Data(), null);
 
-        Assert.Equal(blocked, line.Impediments.Contains("payroll.movement.month_salary_required"));
+        Assert.Equal(member, members.Contains(employee.Id));
+        Assert.Equal(member ? null : "payroll.employment_not_in_run", saved.IsSuccess ? null : saved.Error.Code);
+    }
+
+    [Fact]
+    public async Task SaidaNoMesComRegistroFicaImpedidaMesmoComSalarioDoMes()
+    {
+        var run = await CreateAsync("02/2026", "02/2026");
+        var employee = Employee("2026-02-10");
+        var data = Data() with { MonthSalary = 1500m, MonthSalaryReason = "Meio mês" };
+        var saved = (await SaveAsync(run.Id, employee, data, null)).Value;
+        var left = employee with { TerminationDate = new DateOnly(2026, 2, 28) };
+
+        var line = Assert.Single(await LinesAsync(run, left));
+        var refused = await SaveAsync(run.Id, left, data with { Dependents = 1 }, saved.Version);
+
+        Assert.Equal(["payroll.employment_terminated"], line.Impediments);
+        Assert.Equal("payroll.employment_terminated", refused.Error.Code);
+        Assert.Single(_store.Changes);
     }
 
     [Fact]
@@ -189,13 +210,13 @@ public class PayrollRunServiceTests
         EmploymentFacts[] all =
         [
             clean, moved with { TerminationDate = left }, off with { TerminationDate = left },
-            calculated with { TerminationDate = left }, Left("2026-02-01")
+            calculated with { TerminationDate = left }, Left("2026-03-01")
         ];
 
         var members = await _service.MembersAsync(run.Id, all, default);
         var lines = await LinesAsync(run, [.. all.Where(employee => members.Contains(employee.Id))]);
         var refused = await SaveAsync(run.Id, clean, Data(), null);
-        var accepted = await SaveAsync(
+        var recorded = await SaveAsync(
             run.Id, off with { TerminationDate = left }, Data() with { Dependents = 1 }, saved.Version);
 
         Assert.Equal(all.Skip(1).Select(employee => employee.Id), lines.Select(line => line.EmploymentId));
@@ -205,7 +226,7 @@ public class PayrollRunServiceTests
         Assert.Contains("payroll.employment_terminated", lines[1].Warnings);
         Assert.Equal(["payroll.employment_terminated"], lines[2].Impediments);
         Assert.Equal("payroll.employment_not_in_run", refused.Error.Code);
-        Assert.True(accepted.IsSuccess);
+        Assert.Equal("payroll.employment_terminated", recorded.Error.Code);
     }
 
     private static EmploymentFacts Left(string termination) =>

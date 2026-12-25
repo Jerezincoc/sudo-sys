@@ -78,13 +78,14 @@ public static class PayrollEvaluator
             return new(true, null, null, []);
         }
 
-        // Só chega aqui quem já tinha registro numa folha posterior à saída: não se calcula salário.
+        // Só chega aqui quem já tinha registro na folha do mês da saída ou posterior: não se calcula salário,
+        // nem com salário do mês informado.
         if (Departed(run, subject.TerminationDate))
         {
             return new(false, EmploymentTerminated, null, []);
         }
 
-        if (NeedsMonthSalary(run, subject.AdmissionDate, subject.TerminationDate, content))
+        if (NeedsMonthSalary(run, subject.AdmissionDate, content))
         {
             return new(false, MonthSalaryRequired, null, []);
         }
@@ -106,18 +107,17 @@ public static class PayrollEvaluator
         return new(false, null, Data(run, subject, content, payslip, legal.Tables, rounding), warnings);
     }
 
-    /// <summary>O vínculo terminou antes de a competência começar.</summary>
-    internal static bool Departed(PayrollRun run, DateOnly? termination) => termination < run.FirstDayOfCompetence;
+    /// <summary>
+    /// O vínculo terminou até o último dia da competência: não entra nessa folha. O acerto do mês da saída é da
+    /// rescisão, que ainda não existe.
+    /// </summary>
+    internal static bool Departed(PayrollRun run, DateOnly? termination) => termination <= run.LastDayOfCompetence;
 
-    // Sem proporcional definido, quem entrou ou saiu no meio do mês precisa do salário do mês informado.
-    internal static bool NeedsMonthSalary(
-        PayrollRun run, DateOnly admission, DateOnly? termination, MovementContent content)
-    {
-        var enteredLate = admission.Day > 1
-            && (admission.Year, admission.Month) == (run.Competence.Year, run.Competence.Month);
-        var leftEarly = termination >= run.FirstDayOfCompetence && termination < run.LastDayOfCompetence;
-        return (enteredLate || leftEarly) && !content.OffPayroll && content.MonthSalary is null;
-    }
+    // Sem proporcional definido, quem entrou no meio do mês precisa do salário do mês informado.
+    internal static bool NeedsMonthSalary(PayrollRun run, DateOnly admission, MovementContent content) =>
+        admission.Day > 1
+        && (admission.Year, admission.Month) == (run.Competence.Year, run.Competence.Month)
+        && !content.OffPayroll && content.MonthSalary is null;
 
     private static PayslipEntry Entry(EntryContent entry) => new(
         entry.Description,
@@ -142,7 +142,7 @@ public static class PayrollEvaluator
             new("irrf", null, irrf, null, null, null)
         ];
         return new CalculationData(
-            Fingerprint(run, subject.AdmissionDate, subject.TerminationDate, content, payslip, tables, rounding),
+            Fingerprint(run, subject.AdmissionDate, content, payslip, tables, rounding),
             payslip.Salary,
             content.MonthSalary is not null,
             content.Dependents,
@@ -178,8 +178,8 @@ public static class PayrollEvaluator
     // Só o que muda números ou o que o holerite mostra: justificativa e motivo do movimento ficam de fora.
     // Os valores das tabelas entram, para uma correção na própria vigência também ser percebida.
     private static string Fingerprint(
-        PayrollRun run, DateOnly admission, DateOnly? termination, MovementContent content, Payslip payslip,
-        PayrollTables tables, RoundingPolicy rounding)
+        PayrollRun run, DateOnly admission, MovementContent content, Payslip payslip, PayrollTables tables,
+        RoundingPolicy rounding)
     {
         var text = new StringBuilder();
         void Add(params object?[] values)
@@ -226,12 +226,6 @@ public static class PayrollEvaluator
             reduction?.Slope);
         var fgts = tables.Fgts.Single(table => table.EffectiveFrom == payslip.Fgts.TableEffectiveFrom);
         Add(fgts.EffectiveFrom, fgts.Source, fgts.Rate);
-        // Só quando alcança a competência: um desligamento futuro não muda folhas anteriores. Sem ele nada é
-        // acrescentado, e as impressões digitais gravadas antes continuam valendo.
-        if (termination <= run.LastDayOfCompetence)
-        {
-            Add("termination", termination);
-        }
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
     }
 }

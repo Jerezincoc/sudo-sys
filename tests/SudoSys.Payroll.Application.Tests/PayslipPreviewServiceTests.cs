@@ -11,8 +11,8 @@ public class PayslipPreviewServiceTests
 
     [Theory]
     [InlineData("2025-12-31", "payroll.competence_after_termination")]
-    [InlineData("2026-01-30", "payroll.termination_proration_not_implemented")]
-    [InlineData("2026-01-31", null)]
+    [InlineData("2026-01-30", "payroll.termination_month_not_included")]
+    [InlineData("2026-01-31", "payroll.termination_month_not_included")]
     [InlineData("2026-02-01", null)]
     public async Task RespeitaODesligamento(string termination, string? code)
     {

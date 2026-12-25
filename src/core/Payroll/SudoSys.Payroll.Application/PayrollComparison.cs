@@ -17,7 +17,7 @@ public enum SideState
 
     OffPayroll,
 
-    /// <summary>Desligado antes daquela competência.</summary>
+    /// <summary>Desligado até o fim daquela competência.</summary>
     Terminated,
 
     /// <summary>Não estava admitido até aquela competência.</summary>

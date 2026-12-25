@@ -173,7 +173,7 @@ public sealed class PayrollRunService(IRunStore store, ILegalTableStore legalTab
     }
 
     /// <summary>
-    /// Os vínculos que compõem a folha: quem saiu antes da competência fica de fora, a não ser que já tenha
+    /// Os vínculos que compõem a folha: quem saiu até o fim da competência fica de fora, a não ser que já tenha
     /// movimento ou cálculo nela, para o registro não sumir sem aviso.
     /// </summary>
     public async Task<IReadOnlySet<Guid>> MembersAsync(
@@ -257,6 +257,12 @@ public sealed class PayrollRunService(IRunStore store, ILegalTableStore legalTab
                 .Contains(employment.Id))
         {
             return Result.Failure<MovementLine>(RunErrors.EmploymentNotInRun);
+        }
+
+        // Fica na folha só pelo que já tinha gravado: nada novo é lançado.
+        if (PayrollEvaluator.Departed(run, employment.TerminationDate))
+        {
+            return Result.Failure<MovementLine>(RunErrors.EmploymentTerminated);
         }
 
         var content = MovementContent.Create(data);
@@ -410,7 +416,7 @@ public sealed class PayrollRunService(IRunStore store, ILegalTableStore legalTab
         return Result.Success(new CopyOutcome(copied, skipped));
     }
 
-    // Quem pode receber cópia: os vínculos da folha menos os que saíram antes da competência. Esses só ficam
+    // Quem pode receber cópia: os vínculos da folha menos os que saíram até o fim da competência. Esses só ficam
     // nela pelo registro que já têm, e nada novo é lançado para eles.
     private static IEnumerable<EmploymentFacts> Receivers(PayrollRun run, IReadOnlyList<EmploymentFacts> employments) =>
         employments.Where(item => item.CompanyId == run.CompanyId && item.AdmissionDate <= run.LastDayOfCompetence
@@ -427,7 +433,7 @@ public sealed class PayrollRunService(IRunStore store, ILegalTableStore legalTab
             // Fora da folha nada é impedido, mas o aviso continua.
             (content.OffPayroll ? warnings : impediments).Add(PayrollEvaluator.EmploymentTerminated);
         }
-        else if (PayrollEvaluator.NeedsMonthSalary(run, employment.AdmissionDate, employment.TerminationDate, content))
+        else if (PayrollEvaluator.NeedsMonthSalary(run, employment.AdmissionDate, content))
         {
             impediments.Add(PayrollEvaluator.MonthSalaryRequired);
         }

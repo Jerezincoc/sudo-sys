@@ -188,9 +188,9 @@ public sealed class PayrollComparisonApiTests(PostgreSql database)
         await MoveAsync(browser, december, caio, entries: entry);
         await MoveAsync(browser, january, caio);
         await TerminateAsync(browser, caio, "2025-11-30");
-        // Bia saiu no último dia de dezembro e foi readmitida em janeiro, com o mesmo CPF.
+        // Bia saiu em janeiro (o mês da saída já não entra na folha) e tem um vínculo novo, com o mesmo CPF.
         await MoveAsync(browser, december, bia, entries: entry);
-        await TerminateAsync(browser, bia, "2025-12-31");
+        await TerminateAsync(browser, bia, "2026-01-01");
         var back = await HireAsync(browser, company, "Bia", "52998224725", "2026-01-01");
         await CalculateAsync(browser, december);
         await CalculateAsync(browser, january);

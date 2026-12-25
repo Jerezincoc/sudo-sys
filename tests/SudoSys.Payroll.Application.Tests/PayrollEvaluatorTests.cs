@@ -13,19 +13,18 @@ public class PayrollEvaluatorTests
     private static readonly MovementContent Nothing = MovementContent.Initial(0);
 
     [Fact]
-    public void ImpressaoDigitalSoMudaComDesligamentoAteOFimDaCompetencia()
+    public void DesligadoAteOFimDaCompetenciaNaoECalculadoNemComSalarioDoMes()
     {
         var subject = Subject(6000m);
-        string Fingerprint(DateOnly? termination) =>
-            Data(Evaluate(subject with { TerminationDate = termination }, Nothing)).Fingerprint;
+        var informed = MovementContent.Create(new(0, 3000m, "Meio mês", false, null, [])).Value;
         var lastDay = new DateOnly(2026, 1, 31);
 
-        var active = Fingerprint(null);
-        var last = Fingerprint(lastDay);
-        var later = Fingerprint(lastDay.AddDays(1));
+        var last = Evaluate(subject with { TerminationDate = lastDay }, informed);
+        var later = Evaluate(subject with { TerminationDate = lastDay.AddDays(1) }, Nothing);
 
-        Assert.NotEqual(active, last);
-        Assert.Equal(active, later);
+        Assert.Equal((false, "payroll.employment_terminated", null), (last.OffPayroll, last.Impediment, last.Calculation));
+        // Um desligamento posterior não muda a folha: a impressão digital é a de quem segue ativo.
+        Assert.Equal(Data(Evaluate(subject, Nothing)).Fingerprint, Data(later).Fingerprint);
     }
 
     [Fact]

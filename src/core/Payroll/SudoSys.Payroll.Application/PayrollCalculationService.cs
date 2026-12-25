@@ -249,7 +249,7 @@ public sealed class PayrollCalculationService(
             [.. sheet.Lines.Values.Concat(before.Lines.Values)
                 .Where(line => line.CalculationId is not null).Select(line => line.CalculationId!.Value)],
             cancellationToken);
-        // Quem saiu antes da competência não está na folha, ainda que conste nela pelo que já tinha gravado.
+        // Quem saiu até o fim da competência não está na folha, ainda que conste nela pelo que já tinha gravado.
         var departedNow = Departed(run, subjects);
         var departedBefore = Departed(earlier, earlierSubjects);
         ComparisonInput? Input(SheetStatus status, HashSet<Guid> departed, Guid employmentId) =>
