@@ -100,12 +100,12 @@ public class PreviousEntriesTests
     }
 
     [Fact]
-    public async Task QuemSaiuAntesDaCompetenciaNaoRecebeCopiaMesmoComCalculoNaFolha()
+    public async Task QuemSaiuAteOFimDaCompetenciaNaoRecebeCopiaMesmoComCalculoNaFolha()
     {
         var december = await OpenAsync("12/2025");
         var january = await OpenAsync("01/2026");
         await SaveAsync(december, Ana, Data(entry: "Hora extra"));
-        var departed = Ana with { TerminationDate = new DateOnly(2025, 12, 31) };
+        var departed = Ana with { TerminationDate = new DateOnly(2026, 1, 31) };
 
         var preview = (await _service.PreviousEntriesAsync(RunScope.All, january, [departed], default)).Value;
         var forced = await _service.CopyPreviousEntriesAsync(

@@ -173,8 +173,8 @@ public sealed class PayrollRunService(IRunStore store, ILegalTableStore legalTab
     }
 
     /// <summary>
-    /// Os vínculos que compõem a folha: quem saiu antes da competência fica de fora, a não ser que já tenha
-    /// movimento ou cálculo nela, para o registro não sumir sem aviso.
+    /// Os vínculos que compõem a folha, incluindo quem saiu no mês dela. Quem saiu antes fica de fora, a não ser
+    /// que já tenha movimento ou cálculo nela, para o registro não sumir sem aviso.
     /// </summary>
     public async Task<IReadOnlySet<Guid>> MembersAsync(
         Guid runId, IReadOnlyList<EmploymentFacts> employments, CancellationToken cancellationToken)
@@ -190,7 +190,7 @@ public sealed class PayrollRunService(IRunStore store, ILegalTableStore legalTab
         IRunStore store, PayrollRun run, IReadOnlyList<(Guid Id, DateOnly? TerminationDate)> employments,
         CancellationToken cancellationToken)
     {
-        var departed = employments.Where(employment => PayrollEvaluator.Departed(run, employment.TerminationDate))
+        var departed = employments.Where(employment => PayrollEvaluator.LeftBefore(run, employment.TerminationDate))
             .Select(employment => employment.Id).ToHashSet();
         var recorded = departed.Count == 0
             ? new HashSet<Guid>()
@@ -257,6 +257,12 @@ public sealed class PayrollRunService(IRunStore store, ILegalTableStore legalTab
                 .Contains(employment.Id))
         {
             return Result.Failure<MovementLine>(RunErrors.EmploymentNotInRun);
+        }
+
+        // Saiu até o fim da competência: nada é lançado.
+        if (PayrollEvaluator.Departed(run, employment.TerminationDate))
+        {
+            return Result.Failure<MovementLine>(RunErrors.EmploymentTerminated);
         }
 
         var content = MovementContent.Create(data);
@@ -410,7 +416,7 @@ public sealed class PayrollRunService(IRunStore store, ILegalTableStore legalTab
         return Result.Success(new CopyOutcome(copied, skipped));
     }
 
-    // Quem pode receber cópia: os vínculos da folha menos os que saíram antes da competência. Esses só ficam
+    // Quem pode receber cópia: os vínculos da folha menos os que saíram até o fim da competência. Esses só ficam
     // nela pelo registro que já têm, e nada novo é lançado para eles.
     private static IEnumerable<EmploymentFacts> Receivers(PayrollRun run, IReadOnlyList<EmploymentFacts> employments) =>
         employments.Where(item => item.CompanyId == run.CompanyId && item.AdmissionDate <= run.LastDayOfCompetence
@@ -419,6 +425,12 @@ public sealed class PayrollRunService(IRunStore store, ILegalTableStore legalTab
     private static MovementLine Line(
         PayrollRun run, EmploymentFacts employment, MovementContent content, string? version, bool informed)
     {
+        // No mês da saída o que estiver gravado não é mostrado: os valores serão os da rescisão.
+        if (PayrollEvaluator.ExitMonth(run, employment.TerminationDate))
+        {
+            return new MovementLine(employment.Id, MovementContent.Initial(0), null, [], []);
+        }
+
         var departed = PayrollEvaluator.Departed(run, employment.TerminationDate);
         List<string> warnings = informed ? [] : ["payroll.movement.dependents_not_informed"];
         List<string> impediments = [];
@@ -427,7 +439,7 @@ public sealed class PayrollRunService(IRunStore store, ILegalTableStore legalTab
             // Fora da folha nada é impedido, mas o aviso continua.
             (content.OffPayroll ? warnings : impediments).Add(PayrollEvaluator.EmploymentTerminated);
         }
-        else if (PayrollEvaluator.NeedsMonthSalary(run, employment.AdmissionDate, employment.TerminationDate, content))
+        else if (PayrollEvaluator.NeedsMonthSalary(run, employment.AdmissionDate, content))
         {
             impediments.Add(PayrollEvaluator.MonthSalaryRequired);
         }

@@ -523,6 +523,7 @@ public static class PayrollRunEndpoints
             || error == RunErrors.EmploymentNotInRun
                 ? StatusCodes.Status404NotFound
                 : error == RunErrors.RunExists || error == RunErrors.VersionConflict
+                    || error == RunErrors.EmploymentTerminated
                     || error == CalculationErrors.InProgress || error == CalculationErrors.KeyReused
                     ? StatusCodes.Status409Conflict
                     : StatusCodes.Status400BadRequest;
@@ -560,6 +561,7 @@ public static class PayrollRunEndpoints
         LineSituation.Blocked => "blocked",
         LineSituation.Current => "current",
         LineSituation.Outdated => "outdated",
+        LineSituation.Termination => "termination",
         _ => throw new InvalidOperationException("Unknown situation.")
     };
 

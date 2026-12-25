@@ -20,6 +20,9 @@ public static class RunErrors
     public static Error EmploymentNotInRun { get; } = new(
         "payroll.employment_not_in_run", "This employee does not belong to this payroll run.");
 
+    public static Error EmploymentTerminated { get; } = new(
+        PayrollEvaluator.EmploymentTerminated, "The employment ended by the end of this competence.");
+
     public static Error VersionConflict { get; } = new(
         "payroll.movement.version_conflict", "The movement was changed by another operation; reload and try again.");
 

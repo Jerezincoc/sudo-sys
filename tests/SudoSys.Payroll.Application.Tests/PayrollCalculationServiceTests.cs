@@ -73,6 +73,23 @@ public class PayrollCalculationServiceTests
         Assert.Equal((0, 1), (kept.Value.Counts.Calculated, kept.Value.Counts.Blocked));
     }
 
+    [Fact]
+    public async Task NoMesDaSaidaNadaECalculadoNemSomadoEContaComoRescisao()
+    {
+        var run = await RunAsync();
+        await CalculateAsync(run);
+        _termination = new DateOnly(2026, 2, 10);
+
+        var again = await _service.CalculateAsync(RunScope.All, run, LoadAsync, [Employee], "outra", Guid.NewGuid());
+        var sheet = await _service.SheetAsync(run, (await LoadAsync()).Value, default);
+
+        Assert.Equal(new JobCounts(0, 0, 0, 0), again.Value.Counts);
+        var line = sheet.Lines[Employee];
+        Assert.Equal((LineSituation.Termination, null, null, false), (line.Situation, line.CalculationId, line.Totals, line.Checked));
+        Assert.Equal(new SheetCounts(1, 0, 0, 0, 0, 0, 0, 1), sheet.Counts);
+        Assert.Equal(Money.Zero, sheet.Totals.Net);
+    }
+
     private async Task<Guid> RunAsync() => (await new PayrollRunService(_runs, new Legal(), TimeProvider.System)
         .CreateAsync(RunScope.All, Company, "02/2026", "02/2026", default)).Value.Id;
 

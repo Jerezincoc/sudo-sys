@@ -62,9 +62,9 @@ public sealed class PayslipPreviewService(ILegalTableStore store)
                 return Result.Failure<PayslipPreview>(PayslipErrors.CompetenceAfterTermination);
             }
 
-            if (competence.Value == exit && termination.Day < DateTime.DaysInMonth(termination.Year, termination.Month))
+            if (competence.Value == exit)
             {
-                return Result.Failure<PayslipPreview>(PayslipErrors.TerminationProrationNotImplemented);
+                return Result.Failure<PayslipPreview>(PayslipErrors.TerminationMonthNotIncluded);
             }
         }
 

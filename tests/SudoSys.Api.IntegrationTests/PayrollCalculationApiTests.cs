@@ -505,7 +505,7 @@ public sealed class PayrollCalculationApiTests(PostgreSql database)
     }
 
     [Fact]
-    public async Task DesligamentoImpedeOMesDaSaidaEMantemComAlertaQuemJaEstavaCalculado()
+    public async Task NoMesDaSaidaMostraRescisaoSemValoresEDepoisImpedeQuemJaEstavaCalculado()
     {
         await using var app = await ApiApp.StartAsync(database);
         var sheet = await SheetAsync(app, ("Ana", "12345678909", "2025-03-10"), ("Bia", "52998224725", "2025-03-10"));
@@ -517,6 +517,13 @@ public sealed class PayrollCalculationApiTests(PostgreSql database)
         await TerminateAsync(sheet, ana, "2026-01-20");
         var exit = await Browser.JsonAsync(await sheet.Browser.GetAsync($"{Runs}/{sheet.Run}"));
         var memory = await MemoryAsync(sheet, calculation);
+        var written = await sheet.Browser.PutAsync($"{Runs}/{sheet.Run}/movements/{ana}", new
+        {
+            dependents = 0, monthSalary = 1500m, monthSalaryReason = "Até o dia 20", offPayroll = false,
+            entries = Array.Empty<object>()
+        });
+        var exitPreview = await sheet.Browser.PostAsync(
+            "/payslips/preview", new { employeeId = ana, competence = "01/2026", paymentMonth = "01/2026", dependents = 0 });
 
         await TerminateAsync(sheet, ana, "2025-12-31");
         await TerminateAsync(sheet, bia, "2025-12-15");
@@ -528,7 +535,14 @@ public sealed class PayrollCalculationApiTests(PostgreSql database)
         var calculate = await Browser.JsonAsync(await CalculateAsync(sheet));
 
         var row = exit.GetProperty("items")[0];
-        Assert.Equal(["payroll.movement.month_salary_required"], Codes(row, "impediments"));
+        Assert.Equal("termination", Text(row, "situation"));
+        Assert.Empty(Codes(row, "impediments"));
+        Assert.Equal((JsonValueKind.Null, JsonValueKind.Null),
+            (row.GetProperty("calculationId").ValueKind, row.GetProperty("totals").ValueKind));
+        Assert.Equal(1, exit.GetProperty("counts").GetProperty("termination").GetInt32());
+        Assert.Equal(0m, exit.GetProperty("totals").GetProperty("net").GetDecimal());
+        await Refused(written, HttpStatusCode.Conflict, "payroll.employment_terminated");
+        await Refused(exitPreview, HttpStatusCode.UnprocessableEntity, "payroll.termination_month_not_included");
         Assert.Equal(("outdated", false), (Text(memory, "status"), memory.GetProperty("checked").GetBoolean()));
         var kept = Assert.Single(after.GetProperty("items").EnumerateArray());
         Assert.Equal(ana, kept.GetProperty("employment").GetProperty("id").GetGuid());

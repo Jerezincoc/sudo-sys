@@ -59,13 +59,18 @@ Avisos (não bloqueiam, sempre `[{code}]`): `payroll.movement.dependents_not_inf
 
 ### Desligados
 
-O desligamento é do Cadastro ([PROP-005 §7](PROP-005-backend-fase2.md)). Sem proporcional nem rescisão.
+O desligamento é do Cadastro ([PROP-005 §7](PROP-005-backend-fase2.md)). Regra decidida pelo dono do produto: desligado não tem folha mensal calculada nem recebe lançamento ou cópia do mês anterior; no mês da saída aparece como espelho da rescisão.
 
-- **Competências posteriores ao mês da saída:** o vínculo não entra na folha, e gravar movimento ou calcular responde `payroll.employment_not_in_run`.
-- **Se já havia movimento ou cálculo** numa dessas folhas, a linha continua: impedida por `payroll.employment_terminated`, ou só com esse alerta se estiver fora da folha. O movimento ainda pode ser gravado. O resultado anterior fica visível na memória, como desatualizado, e não entra nos totais.
-- **No mês da saída**, se ela não for o último dia do mês, a linha fica impedida por `payroll.movement.month_salary_required` até informar o salário do mês.
-- **Impressão digital:** a data entra quando é anterior ou igual ao fim da competência. Um desligamento posterior não muda folhas passadas, e resultados de quem não foi desligado continuam iguais aos gravados antes.
-- **Holerite simulado:** recusa com `payroll.competence_after_termination` a competência posterior e com `payroll.termination_proration_not_implemented` o mês da saída incompleto, mesmo que na folha se possa informar o salário do mês.
+- **Mês da saída** (data de desligamento dentro da competência, mesmo no último dia): a linha aparece com situação `termination` ("Rescisão"), informativa: "Valores virão do cálculo da rescisão, que ainda não existe". Sem valores, fora dos totais, contada só em `counts.termination` (não entra em "a conferir" nem em impedidas), sem impedimento, cálculo, conferência nem holerite. Vale também para quem já tinha movimento ou cálculo gravado: nada disso é mostrado nem somado (continua gravado).
+- **Meses seguintes:** o vínculo não entra na folha. Se já havia movimento ou cálculo numa dessas folhas, a linha continua visível, impedida por `payroll.employment_terminated` (ou só com esse alerta, se fora da folha); o resultado anterior fica na memória como desatualizado e não entra nos totais.
+- **Competências anteriores** ao mês da saída seguem normais.
+- **Gravação:** do mês da saída em diante, gravar movimento responde 409 `payroll.employment_terminated` (ou `payroll.employment_not_in_run` para quem nem está na folha), e a cópia do mês anterior não o inclui.
+- **Impressão digital:** a data não entra. Um desligamento posterior à competência não muda a folha, e resultados de quem não foi desligado continuam iguais aos gravados antes.
+- **Holerite:** a linha de rescisão não vai para o papel nem torna o resumo parcial. O simulado recusa o mês da saída com `payroll.termination_month_not_included` e as competências seguintes com `payroll.competence_after_termination`.
+
+#### Desenho futuro do espelho (não implementado)
+
+A rescisão seguirá o manual do eSocial. Calculada, suas verbas aparecem na folha do mês da saída como espelho, com uma rubrica de "pagamento de rescisão" que desconta o valor já pago e deixa o líquido a pagar zerado. Até lá não há valores nem essa rubrica.
 
 ### O GET da folha
 
@@ -83,7 +88,7 @@ Cada linha traz `situation`, `calculationId`, `checked` e `totals` (`earnings`, 
 ### Comparação com o mês anterior
 
 - Só leitura, pelos resultados gravados; nada é recalculado nem alterado. A tela mostra fatos: quem entrou ou saiu, salário usado, dependentes, lançamentos, líquido e a diferença em R$ e %.
-- **Entrou/saiu:** estar na folha é ter sido admitido até o fim da competência, não ter sido desligado antes dela e não estar fora dela. Os vínculos são os mesmos que cada folha mostra. Quem não está em nenhuma das duas não aparece.
+- **Entrou/saiu:** estar na folha é ter sido admitido até o fim da competência, não ter sido desligado até o fim dela e não estar fora dela. Quem saiu no mês aparece como "Desligado/Rescisão". Os vínculos são os mesmos que cada folha mostra. Quem não está em nenhuma das duas não aparece.
 - Sem folha no mês anterior (`missing`), não há linhas. Sem nenhum resultado nela (`not_calculated`), ou numa linha sem cálculo, os valores são nulos, nunca zero. Resultado desatualizado aparece marcado; linha impedida aparece como impedida, sem valores, como na folha. Desligados que ainda constam numa das folhas ficam fora e são contados. 01/0001 não tem anterior (400).
 - "Sem mudança" só é afirmado com os dois resultados atuais; do contrário, se nada difere, a linha fica "sem como comparar" e continua no filtro "mudou".
 - Lançamentos são comparados por tipo e descrição; repetidos são somados por combinação de incidências. O percentual é sobre o líquido anterior (nulo se for zero). O filtro de percentual é digitado, sem limite padrão.
@@ -93,14 +98,14 @@ Cada linha traz `situation`, `calculationId`, `checked` e `totals` (`earnings`, 
 - Parte do movimento gravado na folha anterior, com prévia e escolha por empregado; nada vem marcado.
 - Grava pelo mesmo caminho da digitação (trilha e versão). Copia só os lançamentos e as incidências; salário do mês e "fora da folha" nunca vêm. Os dependentes são os que a linha já mostrava.
 - Pula e informa quem já tem movimento na folha (mesmo sem lançamento), quem estava fora da folha no mês anterior e quem teve a origem alterada depois da prévia.
-- Quem foi desligado antes da competência não recebe cópia, mesmo que ainda conste na folha pelo que já tinha gravado.
+- Quem foi desligado até o fim da competência não recebe cópia, mesmo que ainda conste na folha pelo que já tinha gravado.
 - Cada empregado é gravado à parte: uma falha no meio deixa os já copiados.
 
 ## 4. Escolhas revisáveis
 
 - O movimento só é gravado quando alguém o salva; antes disso a linha é montada na leitura, com `version` nula.
 - Os dependentes vêm do movimento **gravado** mais recente de competência anterior (o do mês anterior, quando existe). Assim um mês sem gravação não zera o número. Só os dependentes são copiados.
-- A linha de desligado com registro anterior é impedida, não calculada: pagar algo depois da saída depende da rescisão, que não existe.
+- Depois do desligamento não se grava movimento, nem para marcar "fora da folha": o acerto da saída depende da rescisão, que não existe.
 - A justificativa é obrigatória quando há salário do mês informado, e o motivo quando a pessoa está fora da folha.
 - Marcar fora da folha não apaga lançamentos; o cálculo os ignora. O resultado anterior fica guardado, mas não aparece na folha.
 - O movimento continua aceito com a folha Calculando: um processo morto não trava a edição, e o que mudar durante o cálculo aparece como desatualizado.
@@ -112,7 +117,7 @@ Cada linha traz `situation`, `calculationId`, `checked` e `totals` (`earnings`, 
 1. **[ABERTO] Proporcional.** Não há cálculo proporcional (admissão, faltas, afastamento): quem entrou depois do dia 1 precisa do salário do mês informado à mão. Falta decidir a regra (30 dias, dias corridos ou úteis) e se o sistema passa a sugerir o valor.
 2. **[ABERTO] Mês de pagamento.** É informado ao abrir a folha e não muda (não há edição). Falta decidir o padrão (mês seguinte?), se pode ser alterado e como tratar adiantamento ou vários pagamentos no mês, que afetam o IRRF (PROP-004).
 3. **[ABERTO] Dependentes.** Hoje são um número no movimento. Falta decidir se vão para o Cadastro (com nome, parentesco e vigência) e se IRRF e salário-família usam contagens diferentes.
-4. **[ABERTO] Rescisão.** Há desligamento no Cadastro (seção 3), mas não rescisão: nada de saldo de salário, aviso prévio, férias, 13º ou multa do FGTS. O salário do mês da saída é informado à mão.
+4. **[ABERTO] Rescisão.** Há desligamento no Cadastro (seção 3), mas não rescisão: nada de saldo de salário, aviso prévio, férias, 13º ou multa do FGTS. No mês da saída a linha é só o espelho sem valores (seção 3).
 5. **[ABERTO] Mesmo CPF em dois vínculos.** São duas linhas independentes, cada uma com os seus dependentes. Falta decidir a apuração conjunta de INSS e IRRF e como evitar contar o dependente duas vezes.
 6. A linha mostra o salário e o cargo com vigência na competência, lidos na hora: uma correção no histórico muda o que folhas passadas mostram. O resultado guarda o salário usado e passa a `outdated`; o cargo não é guardado no resultado.
 7. A trilha do movimento é consultável ([PROP-009](PROP-009-trilha-de-alteracoes.md)). Não há exclusão de folha ou de movimento, fechamento nem reabertura (PD-010 segue [ABERTO]). Sem fechamento, uma folha antiga fica `outdated` se o histórico, as tabelas ou o motor mudarem.

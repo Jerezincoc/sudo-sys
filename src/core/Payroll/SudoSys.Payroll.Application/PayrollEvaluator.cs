@@ -50,9 +50,13 @@ public sealed record CalculationData(
     IReadOnlyList<CalculationLine> Lines,
     IReadOnlyList<CalculationStepData> Steps);
 
-/// <summary>Fora da folha, impedida (com o código) ou calculada.</summary>
+/// <summary>
+/// Fora da folha, impedida (com o código), calculada ou, no mês da saída, à espera da rescisão
+/// (<see cref="Termination"/>).
+/// </summary>
 public sealed record LineEvaluation(
-    bool OffPayroll, string? Impediment, CalculationData? Calculation, IReadOnlyList<string> Warnings);
+    bool OffPayroll, string? Impediment, CalculationData? Calculation, IReadOnlyList<string> Warnings,
+    bool Termination = false);
 
 /// <summary>
 /// Calcula um vínculo com as entradas atuais, sem gravar. O mesmo caminho serve para calcular e para saber
@@ -73,18 +77,25 @@ public static class PayrollEvaluator
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(legal);
         ArgumentNullException.ThrowIfNull(rounding);
+        // A linha do mês da saída é o espelho da rescisão, que ainda não se calcula: sem valores, mesmo com
+        // movimento gravado.
+        if (ExitMonth(run, subject.TerminationDate))
+        {
+            return new(false, null, null, [], Termination: true);
+        }
+
         if (content.OffPayroll)
         {
             return new(true, null, null, []);
         }
 
-        // Só chega aqui quem já tinha registro numa folha posterior à saída: não se calcula salário.
+        // Só chega aqui quem já tinha registro numa folha posterior ao mês da saída: não se calcula salário.
         if (Departed(run, subject.TerminationDate))
         {
             return new(false, EmploymentTerminated, null, []);
         }
 
-        if (NeedsMonthSalary(run, subject.AdmissionDate, subject.TerminationDate, content))
+        if (NeedsMonthSalary(run, subject.AdmissionDate, content))
         {
             return new(false, MonthSalaryRequired, null, []);
         }
@@ -106,18 +117,22 @@ public static class PayrollEvaluator
         return new(false, null, Data(run, subject, content, payslip, legal.Tables, rounding), warnings);
     }
 
-    /// <summary>O vínculo terminou antes de a competência começar.</summary>
-    internal static bool Departed(PayrollRun run, DateOnly? termination) => termination < run.FirstDayOfCompetence;
+    /// <summary>
+    /// O vínculo terminou até o último dia da competência: não tem cálculo, lançamento nem cópia nela.
+    /// </summary>
+    internal static bool Departed(PayrollRun run, DateOnly? termination) => termination <= run.LastDayOfCompetence;
 
-    // Sem proporcional definido, quem entrou ou saiu no meio do mês precisa do salário do mês informado.
-    internal static bool NeedsMonthSalary(
-        PayrollRun run, DateOnly admission, DateOnly? termination, MovementContent content)
-    {
-        var enteredLate = admission.Day > 1
-            && (admission.Year, admission.Month) == (run.Competence.Year, run.Competence.Month);
-        var leftEarly = termination >= run.FirstDayOfCompetence && termination < run.LastDayOfCompetence;
-        return (enteredLate || leftEarly) && !content.OffPayroll && content.MonthSalary is null;
-    }
+    /// <summary>Terminou antes de a competência começar: não faz parte da folha.</summary>
+    internal static bool LeftBefore(PayrollRun run, DateOnly? termination) => termination < run.FirstDayOfCompetence;
+
+    internal static bool ExitMonth(PayrollRun run, DateOnly? termination) =>
+        Departed(run, termination) && !LeftBefore(run, termination);
+
+    // Sem proporcional definido, quem entrou no meio do mês precisa do salário do mês informado.
+    internal static bool NeedsMonthSalary(PayrollRun run, DateOnly admission, MovementContent content) =>
+        admission.Day > 1
+        && (admission.Year, admission.Month) == (run.Competence.Year, run.Competence.Month)
+        && !content.OffPayroll && content.MonthSalary is null;
 
     private static PayslipEntry Entry(EntryContent entry) => new(
         entry.Description,
@@ -142,7 +157,7 @@ public static class PayrollEvaluator
             new("irrf", null, irrf, null, null, null)
         ];
         return new CalculationData(
-            Fingerprint(run, subject.AdmissionDate, subject.TerminationDate, content, payslip, tables, rounding),
+            Fingerprint(run, subject.AdmissionDate, content, payslip, tables, rounding),
             payslip.Salary,
             content.MonthSalary is not null,
             content.Dependents,
@@ -178,8 +193,8 @@ public static class PayrollEvaluator
     // Só o que muda números ou o que o holerite mostra: justificativa e motivo do movimento ficam de fora.
     // Os valores das tabelas entram, para uma correção na própria vigência também ser percebida.
     private static string Fingerprint(
-        PayrollRun run, DateOnly admission, DateOnly? termination, MovementContent content, Payslip payslip,
-        PayrollTables tables, RoundingPolicy rounding)
+        PayrollRun run, DateOnly admission, MovementContent content, Payslip payslip, PayrollTables tables,
+        RoundingPolicy rounding)
     {
         var text = new StringBuilder();
         void Add(params object?[] values)
@@ -226,12 +241,6 @@ public static class PayrollEvaluator
             reduction?.Slope);
         var fgts = tables.Fgts.Single(table => table.EffectiveFrom == payslip.Fgts.TableEffectiveFrom);
         Add(fgts.EffectiveFrom, fgts.Source, fgts.Rate);
-        // Só quando alcança a competência: um desligamento futuro não muda folhas anteriores. Sem ele nada é
-        // acrescentado, e as impressões digitais gravadas antes continuam valendo.
-        if (termination <= run.LastDayOfCompetence)
-        {
-            Add("termination", termination);
-        }
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
     }
 }

@@ -179,9 +179,18 @@ export function PayrollSheet({
   const focusedLine = shown.find((line) => line.id === current) ?? shown[0];
   const { counts, totals } = sheet;
 
+  // A linha do mês da saída é só informativa: sem movimento, cálculo, conferência nem holerite.
+  const edit = (line: Row) => {
+    if (line.situation === 'termination') {
+      setNotice(p.terminationValues);
+    } else {
+      setEditing(line);
+    }
+  };
+
   const actions: Action<Row>[] = [];
   if (canEdit) {
-    actions.push({ label: p.movement, icon: 'edit', keyHint: 'Enter', run: setEditing });
+    actions.push({ label: p.movement, icon: 'edit', keyHint: 'Enter', disabled: isTermination, run: edit });
   }
 
   if (canConfirm) {
@@ -210,7 +219,7 @@ export function PayrollSheet({
 
   actions.push({ label: p.memory, icon: 'memory', shortcut: 'm', run: () => setMemoryOpen((open) => !open) });
   if (canCalculate) {
-    actions.push({ label: p.calculateLine, icon: 'calculate', shortcut: 'c', run: (line) => void run([line.id]) });
+    actions.push({ label: p.calculateLine, icon: 'calculate', shortcut: 'c', disabled: isTermination, run: (line) => void run([line.id]) });
   }
 
   // Espaço só confere (desfazer é no botão): repetir a tecla não desmarca nada.
@@ -245,7 +254,7 @@ export function PayrollSheet({
     }
 
     if (!line.checked && !canCheck(line)) {
-      setNotice(p.cannotCheck(line.employment.name));
+      setNotice(isTermination(line) ? p.terminationValues : p.cannotCheck(line.employment.name));
       return;
     }
 
@@ -281,10 +290,12 @@ export function PayrollSheet({
         <>
           <span className="name">{line.employment.name}</span>
           <small className="code">{formatCpf(line.employment.cpf)}</small>
+          {isTermination(line) && <small className="hint">{p.terminationNote}</small>}
         </>
       ),
     },
-    amount(p.salary, (line) => line.movement.monthSalary ?? line.employment.baseSalary),
+    amount(p.salary, (line) =>
+      isTermination(line) ? undefined : (line.movement.monthSalary ?? line.employment.baseSalary)),
     amount(p.earnings, (line) => lineTotals(line)?.earnings),
     amount(p.deductions, (line) => lineTotals(line)?.deductions),
     amount(p.inss, (line) => lineTotals(line)?.inss),
@@ -303,7 +314,7 @@ export function PayrollSheet({
   ];
 
   const badge: Partial<Record<Filter, number>> = {
-    toCheck: counts.lines - counts.offPayroll - counts.checked,
+    toCheck: counts.lines - counts.offPayroll - counts.termination - counts.checked,
     blocked: counts.blocked,
     outdated: counts.outdated,
   };
@@ -326,7 +337,7 @@ export function PayrollSheet({
             {p.subtitle(sheet.competence, sheet.paymentMonth, sheet.company.legalName)}
           </span>
         </h1>
-        <span className="count" role="status">{p.progress(counts.checked, counts.lines - counts.offPayroll)}</span>
+        <span className="count" role="status">{p.progress(counts.checked, counts.lines - counts.offPayroll - counts.termination)}</span>
         <div className="filters" role="group" aria-label={p.filters}>
           {FILTERS.map(([name, icon]) => (
             <span key={name} className="filter">
@@ -375,7 +386,7 @@ export function PayrollSheet({
           columns={columns}
           actions={actions}
           actionsHeader={p.actions}
-          onEdit={canEdit ? setEditing : undefined}
+          onEdit={canEdit ? edit : undefined}
           onActive={(line) => setCurrent(line.id)}
           rowProps={(line) => ({
             'data-line': line.id,
@@ -434,7 +445,10 @@ export function PayrollSheet({
   );
 }
 
+const isTermination = (line: SheetLine) => line.situation === 'termination';
+
 function situationOf(line: SheetLine): [IconName, keyof typeof p.situations] {
+  if (line.situation === 'termination') return ['summary', 'termination'];
   if (line.movement.offPayroll) return ['offPayroll', 'offPayroll'];
   if (line.checked) return ['check', 'checked'];
   const icons = { current: 'calculated', outdated: 'outdated', blocked: 'blocked', not_calculated: 'pending' } as const;

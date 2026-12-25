@@ -38,6 +38,8 @@ export function MovementWindow({
 }) {
   const [saved, setSaved] = useState(() => ({ form: movementForm(line.movement, line.warnings), version: line.movement.version }));
   const [form, setForm] = useState<MovementForm>(saved.form);
+  // O desligado só continua na folha pelo que já tinha gravado; o servidor recusa qualquer gravação.
+  const terminated = [...line.impediments, ...line.warnings].some(({ code }) => code === 'payroll.employment_terminated');
   const dirty = JSON.stringify(form) !== JSON.stringify(saved.form);
   const set = (change: Partial<MovementForm>) => setForm((current) => ({ ...current, ...change }));
   const setEntry = (index: number, change: Partial<EntryForm>) =>
@@ -170,7 +172,7 @@ export function MovementWindow({
           <ErrorText message={error} />
           <div className="buttons">
             <button type="button" onClick={requestClose}>{t.common.cancel}</button>
-            <button type="submit" className="primary" disabled={busy}>
+            <button type="submit" className="primary" disabled={busy || terminated}>
               {busy ? t.common.saving : calculate ? p.saveAndCalculate : t.common.save}
             </button>
           </div>
