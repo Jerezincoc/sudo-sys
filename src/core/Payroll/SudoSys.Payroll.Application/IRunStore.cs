@@ -17,10 +17,18 @@ public interface IRunStore
 
     Task<PayrollRun?> FindRunAsync(Guid id, CancellationToken cancellationToken);
 
+    /// <summary>A folha da empresa numa competência e tipo, ou nulo.</summary>
+    Task<PayrollRun?> FindRunAsync(
+        CompanyId companyId, Competencia competence, RunKind kind, CancellationToken cancellationToken);
+
     Task<(IReadOnlyList<PayrollRun> Items, int Total)> ListRunsAsync(
         CompanyId companyId, int skip, int take, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<Movement>> ListMovementsAsync(
+        Guid runId, IReadOnlyCollection<Guid> employmentIds, CancellationToken cancellationToken);
+
+    /// <summary>Dos vínculos informados, os que já têm movimento ou cálculo gravado na folha.</summary>
+    Task<IReadOnlySet<Guid>> ListRecordedAsync(
         Guid runId, IReadOnlyCollection<Guid> employmentIds, CancellationToken cancellationToken);
 
     /// <summary>
@@ -29,6 +37,11 @@ public interface IRunStore
     /// </summary>
     Task<IReadOnlyDictionary<Guid, int>> EarlierDependentsAsync(
         PayrollRun run, IReadOnlyCollection<Guid> employmentIds, CancellationToken cancellationToken);
+
+    /// <summary>Só de folhas ao alcance de <paramref name="scope"/>.</summary>
+    Task<(IReadOnlyList<MovementChangeView> Items, int Total)> ListChangesAsync(
+        RunScope scope, CompanyId? companyId, Guid? employmentId, int skip, int take,
+        CancellationToken cancellationToken);
 
     void Add(PayrollRun run);
 

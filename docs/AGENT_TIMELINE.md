@@ -341,3 +341,82 @@ Regras:
 - Commit: HEAD desta entrada
 - Decisões/pendências: PROP-007 §4 e §5
 - Próximo passo: revisão; tela do cálculo e da conferência
+
+## 2026-12-24T02:29:11+00:00 — Claude — backup e restauração (início)
+
+- Branch: `claude/project-thread-77gk7j-backup`
+- Ação/tarefa: comandos `backup` e `restore` no host da API (OD-005/OD-006), com manifesto versionado, criptografia e verificação
+- Arquivos esperados: `src/api`, `tests/SudoSys.Api.IntegrationTests`, CI, README, PROP nova
+
+## 2026-12-24T02:35:02+00:00 — Claude — backup e restauração do banco
+
+- Branch: `claude/project-thread-77gk7j-backup`
+- Ação/tarefa: comandos `backup` e `restore` no host da API, com `pg_dump`/`pg_restore`, arquivo cifrado (AES-256-GCM, PBKDF2), manifesto versionado, verificação antes de restaurar e restauração só em banco novo ou vazio. CI passa a instalar o cliente do PostgreSQL 18. Nenhum item [ABERTO] fechado
+- Arquivos afetados: `src/api`, `tests/SudoSys.Api.IntegrationTests`, `.github/workflows/ci.yml`, `.gitignore`, README, PROP-008
+- Testes/validações: `dotnet test -c Release` com PostgreSQL 16 (579 testes), ida e volta real incluída. O passo novo do CI ainda não rodou. Local com SDK 10.0.116 (`global.json` ajustado só temporariamente)
+- Commit: HEAD desta entrada
+- Decisões/pendências: PROP-008 §4 (agendamento e retenção, restauração periódica dos backups reais, gestão da senha, storage, `jwt.key`, backup exigido antes de migration destrutiva)
+- Próximo passo: revisão
+
+## 2026-12-24T02:39:38+00:00 — Claude — correções da revisão do backup
+
+- Branch: `claude/project-thread-77gk7j-backup` (PR 16)
+- Ação/tarefa: falha ao ler o backup não trava mais o `restore`; `SSL Mode=VerifyFull` sem certificado raiz funciona e `VerifyCA` explica o que falta; ferramentas em `LC_ALL=C`; conexão sem `Database` é recusada no início
+- Testes/validações: `dotnet test -c Release` com PostgreSQL 16 (585 testes). Sem servidor com TLS local: o caso TLS é testado só no ambiente passado ao processo filho
+- Commit: HEAD desta entrada
+
+## 2026-12-24T02:59:54+00:00 — Claude — backup de banco incompleto e interrupção
+
+- Branch: `claude/project-thread-77gk7j-backup` (PR 16)
+- Ação/tarefa: o backup funciona em banco vazio ou sem o esquema de um módulo (antes do `migrate`); SIGTERM, SIGINT e SIGHUP apagam o `.partial`; `.partial` órfão é explicado em pt-BR
+- Testes/validações: `dotnet test -c Release` com PostgreSQL 16 (589 testes), SIGTERM testado em processo real
+- Commit: HEAD desta entrada
+
+## 2026-12-24 — Claude — holerites e resumo a partir da folha calculada
+
+- Branch: `claude/project-thread-77gk7j-recibos`
+- Ação/tarefa: leitura em lote `GET /payroll/runs/{id}/payslips` (só resultados gravados); na tela, holerite de uma linha e de todas (uma por página) e resumo imprimível; desatualizada e impedida não vão para o papel. Nenhum item [ABERTO] fechado
+- Arquivos afetados: `src/api`, `src/core/Payroll`, `src/ui`, `tests`, `README.md`, PROP-007
+- Testes/validações: `dotnet test` completo com PostgreSQL 16, vitest, typecheck, build e os e2e da fase 2 e da folha. SDK 10.0.116 (`global.json` ajustado só temporariamente)
+- Commit: HEAD desta entrada
+- Decisões/pendências: imprimir holerite não conferido (hoje permitido, com aviso); guardar no resultado os dados de identificação (empresa, empregado, cargo)
+- Próximo passo: revisão
+
+## 2026-12-24T02:45:00+00:00 — Claude — desligamento no vínculo
+
+- Branch: `claude/project-thread-77gk7j-desligamento`
+- Ação/tarefa: data e motivo do desligamento com trilha só de inserção (migration `Termination`); `PUT /employees/{id}/termination`; efeitos na folha, na impressão digital e no holerite; tela no cadastro de empregado. Nenhum item [ABERTO] fechado
+- Arquivos afetados: `src/core/Registry`, `src/core/Payroll`, `src/api`, `src/ui` (cadastro de empregado, `types.ts`, `pt-BR.ts`), `tests`, PROP-005, PROP-007
+- Testes/validações: `dotnet test` completo com PostgreSQL 16, build Release sem avisos, vitest, typecheck, `pnpm e2e` e roteiro de navegador do desligamento. Local com SDK 10.0.116 (`global.json` ajustado só temporariamente)
+- Commit: HEAD desta entrada
+- Decisões/pendências: PROP-007 §4 e §5 (rescisão)
+- Próximo passo: revisão
+
+
+## 2026-12-24T03:05:00+00:00 — Claude — importação de empregados por CSV
+
+- Branch: `claude/project-thread-77gk7j-importar`
+- Ação/tarefa: modelo, prévia por linha e gravação tudo-ou-nada, só criação, pelas regras e trilha do cadastro. Nenhum item [ABERTO] fechado
+- Arquivos afetados: `src/core/Registry`, `src/api`, `src/ui`, `tests`, PROP-010
+- Testes/validações: `dotnet test` completo com PostgreSQL 16, build, vitest, typecheck, `e2e/importacao.mjs`. SDK 10.0.116 (`global.json` ajustado só temporariamente)
+- Commit: HEAD desta entrada
+- Decisões/pendências: PROP-010 §3
+- Próximo passo: revisão
+
+## 2026-12-24T05:00:00+00:00 — Claude — correções da revisão do PR 22
+
+- Branch: `claude/project-thread-77gk7j-importar`
+- Ação/tarefa: oito pontos da revisão da importação (simultaneidade, codificação, impasse, arquivo grande, sondagem de CPF, nome em NFD, CPF completado, troca de arquivo)
+- Arquivos afetados: `src/core/Registry`, `src/api`, `src/ui`, `tests`, PROP-010
+- Testes/validações: `dotnet test` completo com PostgreSQL 16, build, vitest, typecheck, `e2e/importacao.mjs`. SDK 10.0.116 (`global.json` ajustado só temporariamente)
+- Commit: HEAD desta entrada
+- Decisões/pendências: PROP-010 §3
+- Próximo passo: revisão
+
+## 2026-12-24T05:02:48+00:00 — Claude — integração das branches abertas
+
+- Branch: `claude/project-thread-77gk7j-tudo`
+- Ação/tarefa: junta backup, desligamento, holerites, comparação, trilha, usuários, importação e o PR 19. Correções da combinação: a importação confere o acesso de novo depois de o arquivo chegar; as permissões de trilha têm nome na tela de perfis; a barra de atalhos da folha mostra H
+- Testes/validações: build Release, `dotnet test` com PostgreSQL 16 (716 testes), vitest (103), typecheck, build da tela, os quatro e2e, migrate do zero e a partir da main com dados fictícios. Local com SDK 10.0.116 (`global.json` ajustado só temporariamente)
+- Commit: HEAD desta entrada
+- Próximo passo: revisão

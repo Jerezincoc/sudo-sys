@@ -86,6 +86,15 @@ namespace SudoSys.Registry.Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("salary_revision");
 
+                    b.Property<DateOnly?>("TerminationDate")
+                        .HasColumnType("date")
+                        .HasColumnName("termination_date");
+
+                    b.Property<string>("TerminationReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("termination_reason");
+
                     b.Property<uint>("Version")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAddOrUpdate()
@@ -100,7 +109,80 @@ namespace SudoSys.Registry.Infrastructure.Migrations
                         .IsUnique()
                         .HasDatabaseName("ux_employments_office_company_person_admission");
 
-                    b.ToTable("employments", "registry");
+                    b.ToTable("employments", "registry", t =>
+                        {
+                            t.HasCheckConstraint("ck_employments_termination", "(termination_date IS NULL) = (termination_reason IS NULL)");
+
+                            t.HasCheckConstraint("ck_employments_termination_date", "termination_date >= admission_date");
+                        });
+                });
+
+            modelBuilder.Entity("SudoSys.Registry.Domain.FieldChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("After")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("value_after");
+
+                    b.Property<string>("Before")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("value_before");
+
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("changed_at");
+
+                    b.Property<Guid>("ChangedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("changed_by");
+
+                    b.Property<Guid?>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<string>("Field")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("field");
+
+                    b.Property<Guid>("OfficeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("office_id");
+
+                    b.Property<string>("Operation")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("operation");
+
+                    b.Property<Guid>("RecordId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("record_id");
+
+                    b.Property<string>("RecordType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("record_type");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OfficeId", "CompanyId");
+
+                    b.HasIndex("OfficeId", "RecordType", "RecordId");
+
+                    b.ToTable("record_changes", "registry", t =>
+                        {
+                            t.HasCheckConstraint("ck_record_changes_operation", "operation IN ('created', 'updated') AND (operation = 'created') = (value_before IS NULL)");
+
+                            t.HasCheckConstraint("ck_record_changes_record_type", "record_type IN ('company', 'person', 'employment')");
+                        });
                 });
 
             modelBuilder.Entity("SudoSys.Registry.Domain.Person", b =>
@@ -271,6 +353,53 @@ namespace SudoSys.Registry.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("SudoSys.Registry.Domain.TerminationChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("changed_at");
+
+                    b.Property<Guid>("ChangedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("changed_by");
+
+                    b.Property<DateOnly?>("DateAfter")
+                        .HasColumnType("date")
+                        .HasColumnName("date_after");
+
+                    b.Property<DateOnly?>("DateBefore")
+                        .HasColumnType("date")
+                        .HasColumnName("date_before");
+
+                    b.Property<Guid>("EmploymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("employment_id");
+
+                    b.Property<Guid>("OfficeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("office_id");
+
+                    b.Property<string>("ReasonAfter")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason_after");
+
+                    b.Property<string>("ReasonBefore")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason_before");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OfficeId", "EmploymentId");
+
+                    b.ToTable("termination_changes", "registry");
+                });
+
             modelBuilder.Entity("SudoSys.Registry.Domain.Employment", b =>
                 {
                     b.HasOne("SudoSys.Registry.Domain.Company", null)
@@ -315,11 +444,23 @@ namespace SudoSys.Registry.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("SudoSys.Registry.Domain.TerminationChange", b =>
+                {
+                    b.HasOne("SudoSys.Registry.Domain.Employment", null)
+                        .WithMany("TerminationChanges")
+                        .HasForeignKey("OfficeId", "EmploymentId")
+                        .HasPrincipalKey("OfficeId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("SudoSys.Registry.Domain.Employment", b =>
                 {
                     b.Navigation("Corrections");
 
                     b.Navigation("Salaries");
+
+                    b.Navigation("TerminationChanges");
                 });
 #pragma warning restore 612, 618
         }

@@ -29,12 +29,12 @@ internal static class ProjectReferences
             .ToList();
 
     private static string ProjectFile(string projectName) => Directory
-        .EnumerateFiles(RepositoryRoot(), projectName + ".csproj", SearchOption.AllDirectories)
+        .EnumerateFiles(Root(), projectName + ".csproj", SearchOption.AllDirectories)
         .Single(path => !path.Contains(
             $"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}",
             StringComparison.Ordinal));
 
-    private static string RepositoryRoot()
+    internal static string Root()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "SudoSys.slnx")))

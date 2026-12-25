@@ -28,6 +28,8 @@ internal sealed class ApiApp : WebApplicationFactory<Program>, ILoggerProvider
     public const string RemoteIpHeader = "X-Test-Remote-Ip";
     public const string Password = "senha-do-master-1";
     public const string LogSql = "Tests:LogSql";
+    public const string LogAuthorization = "Tests:LogAuthorization";
+    public const string RealServer = "Tests:RealServer";
 
     private readonly Dictionary<string, string> _settings;
 
@@ -53,7 +55,8 @@ internal sealed class ApiApp : WebApplicationFactory<Program>, ILoggerProvider
             ["ConnectionStrings:SudoSys"] = connectionString,
             ["SudoSys:DataDirectory"] = Directory.CreateTempSubdirectory("sudosys-test-").FullName,
             ["SudoSys:RateLimit:CredentialsPerMinute"] = "1000",
-            ["SudoSys:RateLimit:SessionPerMinute"] = "1000"
+            ["SudoSys:RateLimit:SessionPerMinute"] = "1000",
+            ["SudoSys:RateLimit:ImportPerMinute"] = "1000"
         };
         foreach (var (key, value) in settings)
         {
@@ -61,6 +64,12 @@ internal sealed class ApiApp : WebApplicationFactory<Program>, ILoggerProvider
         }
 
         var app = new ApiApp(connectionString, values);
+        // Os limites de tamanho do corpo só existem no servidor real, não no de teste.
+        if (values.ContainsKey(RealServer))
+        {
+            app.UseKestrel(0);
+        }
+
         await DatabaseMigrator.MigrateAsync(app.Services);
         return app;
     }
@@ -68,7 +77,7 @@ internal sealed class ApiApp : WebApplicationFactory<Program>, ILoggerProvider
     public Browser NewBrowser(string baseAddress = "http://localhost") => new(CreateClient(
         new WebApplicationFactoryClientOptions
         {
-            BaseAddress = new Uri(baseAddress),
+            BaseAddress = _settings.ContainsKey(RealServer) ? ClientOptions.BaseAddress : new Uri(baseAddress),
             HandleCookies = false,
             AllowAutoRedirect = false
         }))
@@ -104,6 +113,12 @@ internal sealed class ApiApp : WebApplicationFactory<Program>, ILoggerProvider
         {
             builder.ConfigureLogging(logging => logging.AddFilter<ApiApp>(
                 "Microsoft.EntityFrameworkCore.Database.Command", LogLevel.Information));
+        }
+
+        if (_settings.ContainsKey(LogAuthorization))
+        {
+            builder.ConfigureLogging(logging => logging.AddFilter<ApiApp>(
+                "Microsoft.AspNetCore.Authorization", LogLevel.Debug));
         }
 
         builder.ConfigureTestServices(services =>
@@ -188,6 +203,12 @@ internal sealed class Browser(HttpClient client)
     public Task<HttpResponseMessage> PostAsync(string path, object? body = null) =>
         SendAsync(HttpMethod.Post, path, body);
 
+    public Task<HttpResponseMessage> PostCsvAsync(string path, string csv) =>
+        SendAsync(HttpMethod.Post, path, new StringContent(csv, System.Text.Encoding.UTF8, "text/csv"));
+
+    public Task<HttpResponseMessage> PostContentAsync(string path, HttpContent content, bool chunked) =>
+        SendAsync(HttpMethod.Post, path, content, chunked);
+
     public Task<HttpResponseMessage> PutAsync(string path, object body) => SendAsync(HttpMethod.Put, path, body);
 
     public Task<HttpResponseMessage> DeleteAsync(string path) => SendAsync(HttpMethod.Delete, path, null);
@@ -197,12 +218,14 @@ internal sealed class Browser(HttpClient client)
     public static async Task<JsonElement> JsonAsync(HttpResponseMessage response) =>
         JsonSerializer.Deserialize<JsonElement>(await response.Content.ReadAsStringAsync());
 
-    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body)
+    private async Task<HttpResponseMessage> SendAsync(
+        HttpMethod method, string path, object? body, bool chunked = false)
     {
         using var request = new HttpRequestMessage(method, path);
+        request.Headers.TransferEncodingChunked = chunked ? true : null;
         if (body is not null)
         {
-            request.Content = JsonContent.Create(body);
+            request.Content = body as HttpContent ?? JsonContent.Create(body);
         }
 
         if (SendCsrfHeader)

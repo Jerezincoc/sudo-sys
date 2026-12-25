@@ -10,12 +10,26 @@ using SudoSys.Payroll.Infrastructure;
 using SudoSys.Registry.Infrastructure;
 using SudoSys.SharedKernel;
 
-// Verbos de linha de comando; o resto dos argumentos é configuração.
-var command = args.FirstOrDefault() is "migrate" or RecoverPasswordCommand.Name ? args[0] : null;
-var builder = WebApplication.CreateBuilder(command is null ? args : args[1..]);
+// Verbos de linha de comando (backup e restore pedem o arquivo); o resto dos argumentos é configuração.
+var command = args.FirstOrDefault() is "migrate" or RecoverPasswordCommand.Name
+    or BackupCommands.Backup or BackupCommands.Restore ? args[0] : null;
+var file = command is BackupCommands.Backup or BackupCommands.Restore ? args.ElementAtOrDefault(1) : null;
+if (command is BackupCommands.Backup or BackupCommands.Restore && (file is null || file.StartsWith('-')))
+{
+    Console.Error.WriteLine($"Uso: {command} <arquivo>");
+    return 2;
+}
+
+var builder = WebApplication.CreateBuilder(command is null ? args : args[(file is null ? 1 : 2)..]);
 
 var connectionString = builder.Configuration.GetConnectionString("SudoSys")
     ?? throw new InvalidOperationException("Set the ConnectionStrings__SudoSys environment variable.");
+
+// O appsettings é lido da pasta corrente: rodando de outra, o filtro de Host não pode sumir (DNS rebinding).
+if (string.IsNullOrWhiteSpace(builder.Configuration["AllowedHosts"]))
+{
+    builder.Configuration["AllowedHosts"] = "localhost;127.0.0.1;[::1]";
+}
 
 // Só localhost por padrão (OD-007).
 if (string.IsNullOrWhiteSpace(builder.Configuration["urls"]))
@@ -63,6 +77,11 @@ if (command == RecoverPasswordCommand.Name)
     return await RecoverPasswordCommand.RunAsync(app.Services);
 }
 
+if (file is not null)
+{
+    return await BackupCommands.RunAsync(app.Services, command!, file, connectionString);
+}
+
 // Chave curta ou ilegível impede subir, em vez de falhar no primeiro login.
 app.Services.GetRequiredService<SymmetricSecurityKey>();
 
@@ -92,6 +111,8 @@ app.MapHealthChecks("/health").AllowAnonymous();
 app.MapSetup();
 app.MapAuth();
 app.MapRegistry();
+app.MapEmployeeImport();
+app.MapUserAdministration();
 app.MapPayroll();
 app.MapPayrollRuns();
 app.MapPayrollCalculations();

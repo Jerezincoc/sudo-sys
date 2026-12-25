@@ -1,3 +1,4 @@
+using System.Globalization;
 using SudoSys.SharedKernel;
 
 namespace SudoSys.Registry.Domain;
@@ -7,11 +8,14 @@ public sealed class Employment
 {
     public const int MaxJobTitleLength = 100;
 
+    public const int MaxTerminationReasonLength = 500;
+
     private const decimal MaxSalary = 999_999_999.99m;
     private static readonly DateOnly EarliestAdmission = new(1900, 1, 1);
 
     private readonly List<SalaryRecord> _salaries = [];
     private readonly List<SalaryCorrection> _corrections = [];
+    private readonly List<TerminationChange> _terminationChanges = [];
 
     private Employment()
     {
@@ -26,6 +30,14 @@ public sealed class Employment
     public PersonId PersonId { get; private init; }
 
     public DateOnly AdmissionDate { get; private set; }
+
+    /// <summary>Último dia do vínculo; nulo enquanto não há desligamento (PD-003).</summary>
+    public DateOnly? TerminationDate { get; private set; }
+
+    public string? TerminationReason { get; private set; }
+
+    /// <summary>Alterações feitas nesta unidade de trabalho; as já gravadas não são carregadas.</summary>
+    public IReadOnlyCollection<TerminationChange> TerminationChanges => _terminationChanges;
 
     /// <summary>Muda a cada alteração do histórico, para a versão do vínculo mudar junto.</summary>
     public int SalaryRevision { get; private set; }
@@ -66,6 +78,13 @@ public sealed class Employment
         return first.IsFailure ? Result.Failure<Employment>(first.Error) : Result.Success(employment);
     }
 
+    public RecordSnapshot Snapshot() => new(
+        OfficeId, RecordType.Employment, Id.Value, CompanyId,
+        [
+            ("personId", PersonId.Value.ToString()),
+            ("admissionDate", AdmissionDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))
+        ]);
+
     /// <summary>Registro mais recente com início até a competência; antes do primeiro, o primeiro.</summary>
     public SalaryRecord SalaryAt(Competencia competence) =>
         _salaries.Where(record => record.EffectiveFrom <= competence).MaxBy(record => record.EffectiveFrom)
@@ -78,6 +97,12 @@ public sealed class Employment
         if (admissionDate < EarliestAdmission)
         {
             return Result.Failure(InvalidAdmission);
+        }
+
+        if (admissionDate > TerminationDate)
+        {
+            return Result.Failure(new Error(
+                "employment.admission_after_termination", "Admission cannot be after the termination date."));
         }
 
         var competence = CompetenceOf(admissionDate);
@@ -97,6 +122,40 @@ public sealed class Employment
         }
 
         AdmissionDate = admissionDate;
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// Registra, corrige ou, com data nula, remove o desligamento, sempre com antes e depois (PD-019). Não apaga
+    /// nada do histórico do vínculo (PD-003).
+    /// </summary>
+    public Result ChangeTermination(DateOnly? date, string? reason, Authorship author)
+    {
+        string? note = null;
+        if (date is { } last)
+        {
+            if (last < AdmissionDate)
+            {
+                return Result.Failure(new Error(
+                    "employment.termination_before_admission", "Termination cannot be before the admission date."));
+            }
+
+            var checkedReason = Text.Required(reason, MaxTerminationReasonLength, "employment.termination_reason");
+            if (checkedReason.IsFailure)
+            {
+                return Result.Failure(checkedReason.Error);
+            }
+
+            note = checkedReason.Value;
+        }
+
+        if (date != TerminationDate || note != TerminationReason)
+        {
+            _terminationChanges.Add(TerminationChange.Of(this, date, note, author));
+            TerminationDate = date;
+            TerminationReason = note;
+        }
+
         return Result.Success();
     }
 

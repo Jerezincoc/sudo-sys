@@ -4,12 +4,18 @@ namespace SudoSys.Payroll.Application;
 
 public static class RunErrors
 {
+    public static Error NoPreviousCompetence { get; } = new(
+        "payroll.run.no_previous_competence", "There is no competence before this one.");
+
     public static Error CompanyNotFound { get; } = new("company.not_found", "Company not found.");
 
     public static Error RunNotFound { get; } = new("payroll.run.not_found", "Payroll run not found.");
 
     public static Error RunExists { get; } =
         new("payroll.run.already_exists", "This company already has a payroll run for this competence.");
+
+    public static Error PaymentMonthWithoutTable { get; } =
+        new("payroll.irrf_table_not_found", "No irrf table is effective for the payment month.");
 
     public static Error EmploymentNotInRun { get; } = new(
         "payroll.employment_not_in_run", "This employee does not belong to this payroll run.");

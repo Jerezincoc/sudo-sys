@@ -125,7 +125,12 @@ public sealed class Role
     private static string? NormalizeName(string name)
     {
         var normalized = name?.Trim();
-        return string.IsNullOrEmpty(normalized) || normalized.Length > 80 ? null : normalized;
+        return string.IsNullOrEmpty(normalized) || normalized.Length > 80
+            // Só o espaço comum: os outros parecem iguais a ele.
+            || normalized.Any(character => char.IsWhiteSpace(character) && character != ' ')
+            || VisibleText.HasInvisibleCharacter(normalized)
+                ? null
+                : normalized;
     }
 
     private static Result InvalidName() => Result.Failure(

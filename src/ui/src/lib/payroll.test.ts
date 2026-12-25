@@ -21,6 +21,12 @@ describe('movimento', () => {
     expect(result).toEqual({ body: movement });
   });
 
+  it('não presume dependentes que ninguém informou', () => {
+    const form = movementForm(movement, [{ code: 'payroll.movement.dependents_not_informed' }]);
+    expect(form.dependents).toBe('');
+    expect(movementBody(form, null)).toEqual({ error: { code: 'dependents' } });
+  });
+
   it('não presume tipo nem incidências de um lançamento novo', () => {
     const entry = { ...emptyEntry(), description: 'Bônus', amount: '10' };
     expect(entry).toMatchObject({ type: '', inss: '', irrf: '', fgts: '' });

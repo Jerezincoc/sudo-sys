@@ -34,6 +34,9 @@ public sealed class Company
             : Result.Success(new Company { Id = CompanyId.New(), OfficeId = officeId, LegalName = name.Value, Cnpj = cnpj });
     }
 
+    public RecordSnapshot Snapshot() => new(
+        OfficeId, RecordType.Company, Id.Value, Id, [("legalName", LegalName), ("cnpj", Cnpj.Value)]);
+
     public Result Change(string? legalName, Cnpj cnpj)
     {
         ArgumentNullException.ThrowIfNull(cnpj);

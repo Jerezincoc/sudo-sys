@@ -16,7 +16,14 @@ public enum AccessEventType
     OfficeSetUp,
     RecoveryCodeIssued,
     PasswordRecovered,
-    PasswordRecoveryFailed
+    PasswordRecoveryFailed,
+    UserCreated,
+    UserAccessChanged,
+    UserDeactivated,
+    UserReactivated,
+    PasswordReset,
+    RoleCreated,
+    RoleChanged
 }
 
 /// <summary>
@@ -44,6 +51,12 @@ public sealed class AccessEvent
 
     public Guid CorrelationId { get; private init; }
 
+    /// <summary>O perfil criado ou alterado.</summary>
+    public RoleId? RoleId { get; private init; }
+
+    /// <summary>Antes e depois de uma alteração de acesso, em JSON; nunca senha nem hash.</summary>
+    public string? Details { get; private init; }
+
     public static AccessEvent Record(
         OfficeId officeId,
         DateTimeOffset now,
@@ -51,7 +64,9 @@ public sealed class AccessEvent
         Guid correlationId,
         UserId? userId = null,
         UserId? actorUserId = null,
-        SessionId? sessionId = null) => new()
+        SessionId? sessionId = null,
+        RoleId? roleId = null,
+        string? details = null) => new()
         {
             Id = Guid.CreateVersion7(),
             OfficeId = officeId,
@@ -60,6 +75,8 @@ public sealed class AccessEvent
             CorrelationId = correlationId,
             UserId = userId,
             ActorUserId = actorUserId,
-            SessionId = sessionId
+            SessionId = sessionId,
+            RoleId = roleId,
+            Details = details
         };
 }

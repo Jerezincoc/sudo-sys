@@ -5,6 +5,16 @@ namespace SudoSys.Identity.Domain.Tests;
 
 public class RoleTests
 {
+    [Theory]
+    [InlineData("Cai\u0000xa")]
+    [InlineData("Cai\u200Bxa")]
+    [InlineData("Cai\u00A0xa")]
+    [InlineData("Cai\u2028xa")]
+    public void NameRejectsInvisibleAndLookalikeCharacters(string name)
+    {
+        Assert.Equal("role.name.invalid", Role.CreateCustom(OfficeId.New(), name, []).Error.Code);
+    }
+
     [Fact]
     public void CreateSystemCreatesImmutableSystemRole()
     {

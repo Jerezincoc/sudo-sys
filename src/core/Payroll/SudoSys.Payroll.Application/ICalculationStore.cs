@@ -62,6 +62,10 @@ public interface ICalculationStore
 
     Task<CalculationDetail?> FindAsync(Guid id, CancellationToken cancellationToken);
 
+    /// <summary>Vários resultados numa leitura só; sem a marca de conferência.</summary>
+    Task<IReadOnlyDictionary<Guid, CalculationDetail>> FindManyAsync(
+        IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+
     /// <summary>Acrescenta a marca; nada é alterado.</summary>
     Task AddCheckAsync(Guid calculationId, CheckMark mark, CancellationToken cancellationToken);
 }

@@ -44,6 +44,13 @@ public sealed class CompanyScope : IEquatable<CompanyScope>
     public bool Allows(CompanyId companyId) =>
         companyId.Value != Guid.Empty && (IncludesAll || _companyIds.Contains(companyId));
 
+    /// <summary>Verdadeiro quando tudo o que o outro escopo alcança este também alcança.</summary>
+    public bool Covers(CompanyScope other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        return IncludesAll || (!other.IncludesAll && other._companyIds.IsSubsetOf(_companyIds));
+    }
+
     public bool Equals(CompanyScope? other) => other is not null
         && IncludesAll == other.IncludesAll
         && _companyIds.SetEquals(other._companyIds);

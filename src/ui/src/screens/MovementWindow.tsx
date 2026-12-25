@@ -36,7 +36,7 @@ export function MovementWindow({
   onStale: () => void;
   onClose: () => void;
 }) {
-  const [saved, setSaved] = useState(() => ({ form: movementForm(line.movement), version: line.movement.version }));
+  const [saved, setSaved] = useState(() => ({ form: movementForm(line.movement, line.warnings), version: line.movement.version }));
   const [form, setForm] = useState<MovementForm>(saved.form);
   const dirty = JSON.stringify(form) !== JSON.stringify(saved.form);
   const set = (change: Partial<MovementForm>) => setForm((current) => ({ ...current, ...change }));
@@ -155,6 +155,7 @@ export function MovementWindow({
                 </tbody>
               </table>
             )}
+            {form.entries.some((entry) => entry.type === 'deduction') && <p className="hint">{p.discountIncidence}</p>}
             <IconButton label={p.addEntry} icon="add" onClick={() => set({ entries: [...form.entries, emptyEntry()] })} />
           </fieldset>
 

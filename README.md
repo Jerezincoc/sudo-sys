@@ -30,10 +30,11 @@ Alvo aprovado; o que já existe está em [Estado atual](#estado-atual).
 
 O projeto está no começo: **ainda não é utilizável no dia a dia**.
 
-- **Pronto:** primeiro acesso (um escritório e o usuário MASTER), login com usuário e senha, sessão com refresh, troca e recuperação de senha, cadastro mínimo de empresas e empregados, na tela e pela API, com PostgreSQL ([PROP-005](docs/proposals/PROP-005-backend-fase2.md)).
+- **Pronto:** primeiro acesso (um escritório e o usuário MASTER), login com usuário e senha, sessão com refresh, troca e recuperação de senha, gestão de usuários e perfis, cadastro mínimo de empresas e empregados (com desligamento e importação por CSV, [PROP-010](docs/proposals/PROP-010-importacao-empregados.md)), na tela e pela API, com PostgreSQL ([PROP-005](docs/proposals/PROP-005-backend-fase2.md)).
 - **Simulação de holerite:** um salário mensal (INSS, IRRF e FGTS) a partir do cadastro, com memória de cálculo e impressão. Nada é gravado, e as tabelas ainda **não foram conferidas no texto oficial**: não serve para pagar ninguém ([PROP-004](docs/proposals/PROP-004-calculo-mensal.md)).
-- **Folha mensal:** abrir a folha por empresa e competência, lançar o movimento, calcular, ver a memória e conferir linha a linha, na tela e pela API; ainda sem fechamento, com tabelas e arredondamento não validados ([PROP-007](docs/proposals/PROP-007-folha-mensal.md)).
-- **Ainda não existe:** shell desktop, folha utilizável, gestão de usuários, férias, 13º, rescisão e as demais rotinas.
+- **Folha mensal:** abrir a folha por empresa e competência, lançar o movimento, calcular, ver a memória, conferir linha a linha e imprimir holerites e resumo, na tela e pela API; ainda sem fechamento, com tabelas e arredondamento não validados ([PROP-007](docs/proposals/PROP-007-folha-mensal.md)).
+- **Trilha de alterações:** quem mudou o quê (antes e depois, hora UTC) em empresa, pessoa, vínculo, salário, desligamento e movimento, só pela API ([PROP-009](docs/proposals/PROP-009-trilha-de-alteracoes.md)).
+- **Ainda não existe:** shell desktop, folha utilizável, férias, 13º, rescisão e as demais rotinas.
 - **Testes:** domínio, integração com PostgreSQL, API e arquitetura, executados no GitHub Actions.
 
 As decisões em aberto estão em [`docs/OPEN_DECISIONS.md`](docs/OPEN_DECISIONS.md).
@@ -117,11 +118,33 @@ O código de recuperação devolvido **não é mostrado de novo**. Publicar a AP
 
 **Senha esquecida:** `dotnet run --project src/api/SudoSys.Api -- recover-password` pede o código de recuperação e a nova senha, encerra as sessões e mostra um código novo.
 
+### Backup e restauração
+
+Os comandos usam o `pg_dump` e o `pg_restore` do PostgreSQL, que não podem ser mais antigos que o servidor (o ideal é a mesma versão maior). Fora do `PATH`, informe a pasta em `SUDOSYS_PG_BIN` (no Windows, algo como `C:\Program Files\PostgreSQL\18\bin`). O arquivo é cifrado com a senha de `SUDOSYS_BACKUP_PASSWORD` (12 caracteres ou mais). **Sem essa senha o backup não abre**: guarde-a fora da máquina do banco.
+
+```bash
+# bash (com ConnectionStrings__SudoSys definida)
+read -rsp "Senha do backup: " SUDOSYS_BACKUP_PASSWORD && export SUDOSYS_BACKUP_PASSWORD
+dotnet run --project src/api/SudoSys.Api -- backup "$PWD/sudosys-2026-12-24.sudobkp"
+```
+
+```powershell
+# PowerShell
+$env:SUDOSYS_BACKUP_PASSWORD = [Net.NetworkCredential]::new("", (Read-Host "Senha do backup" -AsSecureString)).Password
+dotnet run --project src/api/SudoSys.Api -- backup "$PWD\sudosys-2026-12-24.sudobkp"
+```
+
+O `dotnet run` executa na pasta do projeto, então passe o **caminho completo**. O backup não sobrescreve arquivo e é relido e verificado antes de terminar.
+
+Para restaurar, aponte `ConnectionStrings__SudoSys` para um banco **que não existe (é criado) ou vazio** e rode `restore` com o arquivo. O arquivo inteiro é verificado antes de o banco ser tocado, e a gravação é uma transação só. Se a versão do sistema for mais nova que a do backup, rode `migrate` depois. Teste a restauração periodicamente em um banco descartável.
+
+O backup cobre **só o banco**. A chave `jwt.key` não vai junto (sem ela, basta entrar de novo), e ainda não há storage de arquivos. Detalhes e formato em [PROP-008](docs/proposals/PROP-008-backup-restauracao.md).
+
 A chave do access token vem de `SUDOSYS_JWT_KEY` (32 bytes ou mais); sem ela, é gerada em `SudoSys/jwt.key` no diretório de dados do usuário.
 
 ### Testes
 
-Os testes de integração leem a conexão da variável `SUDOSYS_TEST_PG`, com `Host`, `Port`, `Username` e `Password` e **sem** `Database`: cada execução cria um banco temporário e o remove ao final. Sem a variável, esses testes falham.
+Os testes de integração leem a conexão da variável `SUDOSYS_TEST_PG`, com `Host`, `Port`, `Username` e `Password` e **sem** `Database`: cada execução cria um banco temporário e o remove ao final. Sem a variável, esses testes falham. Os de backup também precisam do `pg_dump` e do `pg_restore` na versão do servidor (`SUDOSYS_PG_BIN`).
 
 ```bash
 # bash

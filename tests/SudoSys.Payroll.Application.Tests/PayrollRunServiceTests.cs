@@ -1,4 +1,5 @@
 using SudoSys.Payroll.Domain.Runs;
+using SudoSys.Payroll.Domain.Tests;
 using SudoSys.SharedKernel;
 
 namespace SudoSys.Payroll.Application.Tests;
@@ -11,7 +12,7 @@ public class PayrollRunServiceTests
     private readonly FakeStore _store = new();
     private readonly PayrollRunService _service;
 
-    public PayrollRunServiceTests() => _service = new PayrollRunService(_store, TimeProvider.System);
+    public PayrollRunServiceTests() => _service = new PayrollRunService(_store, new Legal(), TimeProvider.System);
 
     [Fact]
     public async Task CriaUmaFolhaPorEmpresaECompetencia()
@@ -41,6 +42,22 @@ public class PayrollRunServiceTests
         var run = await _service.CreateAsync(RunScope.All, Company, competence, paymentMonth, default);
 
         Assert.Equal(code, run.Error.Code);
+    }
+
+    [Fact]
+    public async Task RecusaMesDePagamentoSemTabelaDeIrrfSemPrenderACompetencia()
+    {
+        var refused = await _service.CreateAsync(RunScope.All, Company, "03/2026", "03/2025", default);
+        var run = await CreateAsync("03/2026", "03/2026");
+
+        Assert.Equal("payroll.irrf_table_not_found", refused.Error.Code);
+        Assert.Equal("03/2026", run.PaymentMonth);
+    }
+
+    internal sealed class Legal : ILegalTableStore
+    {
+        public Task<LegalTables> LoadAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(new LegalTables(OfficialTables.All, []));
     }
 
     [Fact]
@@ -144,6 +161,56 @@ public class PayrollRunServiceTests
         Assert.Equal("payroll.employment_not_in_run", other.Error.Code);
     }
 
+    [Theory]
+    [InlineData("2026-02-14", true)]
+    [InlineData("2026-02-28", false)]
+    [InlineData("2026-03-10", false)]
+    public async Task DesligamentoNoMeioDoMesSemSalarioInformadoImpede(string termination, bool blocked)
+    {
+        var run = await CreateAsync("02/2026", "02/2026");
+
+        var line = Assert.Single(await LinesAsync(run, Left(termination)));
+
+        Assert.Equal(blocked, line.Impediments.Contains("payroll.movement.month_salary_required"));
+    }
+
+    [Fact]
+    public async Task DesligadoAntesDaCompetenciaSaiDaFolhaSalvoSeJaTiverRegistro()
+    {
+        var run = await CreateAsync("02/2026", "02/2026");
+        var clean = Left("2026-01-31");
+        var moved = Employee();
+        var off = Employee();
+        var calculated = Employee();
+        await SaveAsync(run.Id, moved, Data(), null);
+        var saved = (await SaveAsync(run.Id, off, Data() with { OffPayroll = true, OffPayrollReason = "x" }, null)).Value;
+        _store.Calculated.Add((run.Id, calculated.Id));
+        var left = new DateOnly(2026, 1, 15);
+        EmploymentFacts[] all =
+        [
+            clean, moved with { TerminationDate = left }, off with { TerminationDate = left },
+            calculated with { TerminationDate = left }, Left("2026-02-01")
+        ];
+
+        var members = await _service.MembersAsync(run.Id, all, default);
+        var lines = await LinesAsync(run, [.. all.Where(employee => members.Contains(employee.Id))]);
+        var refused = await SaveAsync(run.Id, clean, Data(), null);
+        var accepted = await SaveAsync(
+            run.Id, off with { TerminationDate = left }, Data() with { Dependents = 1 }, saved.Version);
+
+        Assert.Equal(all.Skip(1).Select(employee => employee.Id), lines.Select(line => line.EmploymentId));
+        Assert.Equal(["payroll.employment_terminated"], lines[0].Impediments);
+        // Quem já está fora da folha não é impedido, mas o alerta continua.
+        Assert.Empty(lines[1].Impediments);
+        Assert.Contains("payroll.employment_terminated", lines[1].Warnings);
+        Assert.Equal(["payroll.employment_terminated"], lines[2].Impediments);
+        Assert.Equal("payroll.employment_not_in_run", refused.Error.Code);
+        Assert.True(accepted.IsSuccess);
+    }
+
+    private static EmploymentFacts Left(string termination) =>
+        Employee() with { TerminationDate = DateOnly.ParseExact(termination, "yyyy-MM-dd") };
+
     private static EmploymentFacts Employee(string admission = "2025-03-10") => new(
         Guid.NewGuid(), Company, DateOnly.ParseExact(admission, "yyyy-MM-dd"));
 
@@ -168,10 +235,18 @@ public class PayrollRunServiceTests
 
         public List<MovementChange> Changes { get; } = [];
 
+        /// <summary>Vínculos com cálculo gravado, por folha.</summary>
+        public HashSet<(Guid RunId, Guid EmploymentId)> Calculated { get; } = [];
+
         public OfficeId OfficeId { get; } = OfficeId.New();
 
         public Task<PayrollRun?> FindRunAsync(Guid id, CancellationToken cancellationToken) =>
             Task.FromResult(_runs.SingleOrDefault(run => run.Id == id));
+
+        public Task<PayrollRun?> FindRunAsync(
+            CompanyId companyId, Competencia competence, RunKind kind, CancellationToken cancellationToken) =>
+            Task.FromResult(_runs.SingleOrDefault(
+                run => run.CompanyId == companyId && run.Competence == competence && run.Kind == kind));
 
         public Task<(IReadOnlyList<PayrollRun> Items, int Total)> ListRunsAsync(
             CompanyId companyId, int skip, int take, CancellationToken cancellationToken)
@@ -186,6 +261,13 @@ public class PayrollRunServiceTests
             Task.FromResult<IReadOnlyList<Movement>>(
                 [.. _movements.Where(m => m.RunId == runId && employmentIds.Contains(m.EmploymentId))]);
 
+        public Task<IReadOnlySet<Guid>> ListRecordedAsync(
+            Guid runId, IReadOnlyCollection<Guid> employmentIds, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlySet<Guid>>(employmentIds
+                .Where(id => Calculated.Contains((runId, id))
+                    || _movements.Any(m => m.RunId == runId && m.EmploymentId == id))
+                .ToHashSet());
+
         public Task<IReadOnlyDictionary<Guid, int>> EarlierDependentsAsync(
             PayrollRun run, IReadOnlyCollection<Guid> employmentIds, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyDictionary<Guid, int>>(_movements
@@ -194,6 +276,10 @@ public class PayrollRunServiceTests
                     && employmentIds.Contains(x.movement.EmploymentId))
                 .GroupBy(x => x.movement.EmploymentId)
                 .ToDictionary(g => g.Key, g => g.MaxBy(x => x.earlier.Competence).movement.Dependents));
+
+        public Task<(IReadOnlyList<MovementChangeView> Items, int Total)> ListChangesAsync(
+            RunScope scope, CompanyId? companyId, Guid? employmentId, int skip, int take,
+            CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public void Add(PayrollRun run) => _newRun = run;
 

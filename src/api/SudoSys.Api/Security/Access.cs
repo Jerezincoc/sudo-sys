@@ -30,7 +30,32 @@ public static class Access
         builder.RequireAuthorization(policy => policy
             .RequireAuthenticatedUser()
             .RequireAssertion(context => context.Resource is HttpContext http
-                && http.FindAccess()?.Permissions.Contains(permission) == true));
+                && http.FindAccess()?.Permissions.Contains(permission) == true))
+            .AddEndpointFilter(async (context, next) =>
+            {
+                var http = context.HttpContext;
+                return HttpMethods.IsGet(http.Request.Method) || HttpMethods.IsHead(http.Request.Method)
+                    ? await next(context)
+                    : await RefreshAsync(http, permission) ?? await next(context);
+            });
+
+    // O token foi conferido antes de o corpo chegar, e quem envia decide quanto ele demora: o acesso é
+    // lido de novo com o corpo já recebido.
+    private static async Task<IResult?> RefreshAsync(HttpContext http, Permission permission)
+    {
+        var seen = http.RequiredAccess();
+        var current = await http.RequestServices.GetRequiredService<AccessService>().ResolveAsync(
+            seen.OfficeId, seen.UserId, seen.SessionId, http.RequestAborted);
+        if (current is null)
+        {
+            return Problems.Result(StatusCodes.Status401Unauthorized, "auth.access_lost");
+        }
+
+        http.SetAccess(current);
+        return current.Permissions.Contains(permission)
+            ? null
+            : Problems.Result(StatusCodes.Status403Forbidden, "auth.access_lost");
+    }
 }
 
 /// <summary>Escritório da requisição: só existe depois de token e sessão conferidos.</summary>

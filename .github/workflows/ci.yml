@@ -43,6 +43,13 @@ jobs:
         with:
           global-json-file: global.json
 
+      # O pg_dump não pode ser mais antigo que o servidor, e o runner traz o 16.
+      - name: Instalar o cliente do PostgreSQL 18
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-18
+          echo "SUDOSYS_PG_BIN=/usr/lib/postgresql/18/bin" >> "$GITHUB_ENV"
+
       - name: Restore
         run: dotnet restore SudoSys.slnx
 

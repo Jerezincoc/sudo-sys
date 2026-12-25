@@ -47,7 +47,12 @@ internal sealed class EmploymentConfiguration : IEntityTypeConfiguration<Employm
 {
     public void Configure(EntityTypeBuilder<Employment> builder)
     {
-        builder.ToTable("employments");
+        builder.ToTable("employments", table =>
+        {
+            table.HasCheckConstraint("ck_employments_termination",
+                "(termination_date IS NULL) = (termination_reason IS NULL)");
+            table.HasCheckConstraint("ck_employments_termination_date", "termination_date >= admission_date");
+        });
         builder.HasKey(employment => employment.Id);
         builder.Property(employment => employment.Id).HasColumnName("id").ValueGeneratedNever();
         builder.Property(employment => employment.OfficeId).HasColumnName("office_id");
@@ -55,6 +60,13 @@ internal sealed class EmploymentConfiguration : IEntityTypeConfiguration<Employm
         builder.Property(employment => employment.PersonId).HasColumnName("person_id");
         builder.Property(employment => employment.AdmissionDate).HasColumnName("admission_date");
         builder.Property(employment => employment.SalaryRevision).HasColumnName("salary_revision");
+        builder.Property(employment => employment.TerminationDate).HasColumnName("termination_date");
+        builder.Property(employment => employment.TerminationReason).HasColumnName("termination_reason")
+            .HasMaxLength(Employment.MaxTerminationReasonLength);
+        builder.HasMany(employment => employment.TerminationChanges).WithOne()
+            .HasForeignKey(change => new { change.OfficeId, change.EmploymentId })
+            .HasPrincipalKey(employment => new { employment.OfficeId, employment.Id })
+            .OnDelete(DeleteBehavior.Restrict);
         builder.Ignore(employment => employment.AdmissionCompetence);
         builder.HasMany(employment => employment.Salaries).WithOne()
             .HasForeignKey(record => new { record.OfficeId, record.EmploymentId })
@@ -137,5 +149,80 @@ internal sealed class SalaryCorrectionConfiguration : IEntityTypeConfiguration<S
             .HasForeignKey(correction => new { correction.OfficeId, correction.SalaryRecordId })
             .HasPrincipalKey(record => new { record.OfficeId, record.Id })
             .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class TerminationChangeConfiguration : IEntityTypeConfiguration<TerminationChange>
+{
+    public void Configure(EntityTypeBuilder<TerminationChange> builder)
+    {
+        builder.ToTable("termination_changes");
+        builder.HasKey(change => change.Id);
+        builder.Property(change => change.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(change => change.OfficeId).HasColumnName("office_id");
+        builder.Property(change => change.EmploymentId).HasColumnName("employment_id");
+        builder.Property(change => change.DateBefore).HasColumnName("date_before");
+        builder.Property(change => change.DateAfter).HasColumnName("date_after");
+        builder.Property(change => change.ReasonBefore).HasColumnName("reason_before")
+            .HasMaxLength(Employment.MaxTerminationReasonLength);
+        builder.Property(change => change.ReasonAfter).HasColumnName("reason_after")
+            .HasMaxLength(Employment.MaxTerminationReasonLength);
+        builder.Property(change => change.ChangedBy).HasColumnName("changed_by");
+        builder.Property(change => change.ChangedAt).HasColumnName("changed_at");
+    }
+}
+
+internal sealed class FieldChangeConfiguration : IEntityTypeConfiguration<FieldChange>
+{
+    public void Configure(EntityTypeBuilder<FieldChange> builder)
+    {
+        // Sem FK: a linha aponta para empresa, pessoa ou vínculo.
+        builder.ToTable("record_changes", table =>
+        {
+            table.HasCheckConstraint("ck_record_changes_record_type",
+                "record_type IN ('company', 'person', 'employment')");
+            table.HasCheckConstraint("ck_record_changes_operation",
+                "operation IN ('created', 'updated') AND (operation = 'created') = (value_before IS NULL)");
+        });
+        builder.HasKey(change => change.Id);
+        builder.Property(change => change.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(change => change.OfficeId).HasColumnName("office_id");
+        builder.Property(change => change.RecordType).HasColumnName("record_type").HasMaxLength(20)
+            .HasConversion(type => Name(type), value => Enum.Parse<RecordType>(value, true));
+        builder.Property(change => change.RecordId).HasColumnName("record_id");
+        builder.Property(change => change.CompanyId).HasColumnName("company_id");
+        builder.Property(change => change.Operation).HasColumnName("operation").HasMaxLength(20)
+            .HasConversion(operation => Name(operation), value => Enum.Parse<ChangeOperation>(value, true));
+        builder.Property(change => change.Field).HasColumnName("field").HasMaxLength(40).IsRequired();
+        builder.Property(change => change.Before).HasColumnName("value_before").HasMaxLength(500);
+        builder.Property(change => change.After).HasColumnName("value_after").HasMaxLength(500);
+        builder.Property(change => change.ChangedBy).HasColumnName("changed_by");
+        builder.Property(change => change.ChangedAt).HasColumnName("changed_at");
+        builder.HasIndex(change => new { change.OfficeId, change.RecordType, change.RecordId });
+        builder.HasIndex(change => new { change.OfficeId, change.CompanyId });
+    }
+
+    private static string Name<T>(T value)
+        where T : struct, Enum => value.ToString().ToLowerInvariant();
+}
+
+internal sealed class HistoryRowConfiguration : IEntityTypeConfiguration<HistoryRow>
+{
+    public void Configure(EntityTypeBuilder<HistoryRow> builder)
+    {
+        builder.HasNoKey().ToView("history_entries");
+        builder.Property(row => row.Id).HasColumnName("id");
+        builder.Property(row => row.OfficeId).HasColumnName("office_id");
+        builder.Property(row => row.Source).HasColumnName("source");
+        builder.Property(row => row.RecordType).HasColumnName("record_type");
+        builder.Property(row => row.RecordId).HasColumnName("record_id");
+        builder.Property(row => row.CompanyId).HasColumnName("company_id");
+        builder.Property(row => row.EmploymentId).HasColumnName("employment_id");
+        builder.Property(row => row.Operation).HasColumnName("operation");
+        builder.Property(row => row.Field).HasColumnName("field");
+        builder.Property(row => row.ValueBefore).HasColumnName("value_before");
+        builder.Property(row => row.ValueAfter).HasColumnName("value_after");
+        builder.Property(row => row.ChangedBy).HasColumnName("changed_by");
+        builder.Property(row => row.ChangedAt).HasColumnName("changed_at");
     }
 }

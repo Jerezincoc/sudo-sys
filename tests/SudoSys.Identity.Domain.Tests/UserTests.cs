@@ -287,6 +287,19 @@ public class UserTests
         Assert.True(user.MustChangePassword);
     }
 
+    [Fact]
+    public void ResetPasswordUnlocksAndRequiresAChangeButNotForADeactivatedUser()
+    {
+        var user = CreateUser();
+        user.RegisterFailedLogin(DateTimeOffset.UtcNow, new LockoutPolicy(1));
+
+        Assert.True(user.ResetPassword("hash").IsSuccess);
+        Assert.Equal(UserStatus.Active, user.Status);
+        Assert.True(user.MustChangePassword);
+        Assert.True(user.Deactivate().IsSuccess);
+        Assert.Equal("user.deactivated", user.ResetPassword("outro").Error.Code);
+    }
+
     private static Role NewRole(OfficeId officeId) => Role.CreateCustom(officeId, "Operators", []).Value;
 
     private static Result<User> CreateUserWith(string userName, string displayName)

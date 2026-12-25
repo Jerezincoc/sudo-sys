@@ -47,9 +47,9 @@ Para hospedar em rede (servidor próprio) é preciso configurar HTTPS, `urls` e 
 
 1. **Permissões do Cadastro estão no catálogo da Identidade.** O desejado é cada módulo declarar as suas em `Contracts` e a API juntar; o catálogo estático, usado pelo `Role`, precisa mudar antes.
 2. ~~Salário e cargo não têm vigência.~~ Resolvido em [PROP-006](PROP-006-historico-salarial.md).
-3. **Sem trilha de quem criou, editou ou consultou dados pessoais** (OD-015). A trilha atual é só de acesso.
-4. Sem exclusão, desligamento, endereço e demais dados cadastrais.
-5. Sem gestão de usuários e perfis pela API.
+3. Criação e edição têm trilha ([PROP-009](PROP-009-trilha-de-alteracoes.md)). **Sem trilha de quem consultou dados pessoais** (OD-015).
+4. Sem exclusão, endereço e demais dados cadastrais. O desligamento está na seção 7.
+5. ~~Sem gestão de usuários e perfis pela API.~~ Resolvido: `/users`, `/roles` e `/permissions`, com a tela de usuários. Escolhas técnicas, revisáveis: ninguém concede permissão ou empresa que não tem, nem altera quem tem mais; o perfil MASTER só é atribuído por quem o tem e não é editável; o usuário MASTER da instalação (o do código de recuperação) não pode ser desativado nem alterado pela API; gerir perfis exige acesso a todas as empresas; a senha definida por outra pessoa é provisória. As alterações ficam em `access_events`, com antes e depois. Falta tela ou rota para consultar essa trilha e para excluir perfis.
 6. Os limites conhecidos da PROP-003 §2 continuam (inclusive: quem conhece o nome de usuário pode bloquear a conta, agora com o limite por origem).
 7. Sem assinatura com rotação de chave; trocar a chave invalida os access tokens (o refresh continua).
 
@@ -65,3 +65,15 @@ Escolhas técnicas, revisáveis; nada aqui fecha item [ABERTO] de UX ou de ambie
 - A API serve o build em `wwwroot` (o `dotnet publish` compila a tela; `-p:SkipUiBuild=true` pula). Endereço desconhecido abre a tela, menos sob `/auth`, `/companies`, `/employees`, `/health`, `/me`, `/payroll`, `/payslips` e `/setup`. CSP `default-src 'self'` e cabeçalhos básicos em todas as respostas.
 
 Faltam: seletor de tema e de densidade, persistência do workspace (depende de decisão), busca e filtros nas listas, e auditoria de acessibilidade com leitor de tela.
+
+## 7. Desligamento do vínculo
+
+Escolhas técnicas, revisáveis; aplica [PD-003](../PRODUCT_DECISIONS.md) (encerrar o vínculo não apaga a pessoa nem o histórico).
+
+- `registry.employments` tem `termination_date` (último dia do vínculo) e `termination_reason` (até 500 caracteres, uma linha), os dois juntos ou nenhum. A data não pode ser anterior à admissão, e a admissão não pode ser corrigida para depois dela. Data futura é aceita.
+- `PUT /employees/{id}/termination` `{ terminationDate, reason, version }`, permissão `registry.employees.edit`, responde o empregado. Data nula remove. O empregado traz `terminationDate` e `terminationReason`.
+- Cada registro, correção ou remoção grava antes e depois, autor e instante UTC em `registry.termination_changes`, que o banco só deixa receber inserção. A consulta está na [PROP-009](PROP-009-trilha-de-alteracoes.md).
+- Códigos: `employment.termination_before_admission`, `employment.termination_reason.invalid` (400), `employment.admission_after_termination` (409).
+- Na tela: ação "Desligar" no cadastro (tecla D), indicação na lista e na ficha, correção e remoção com confirmação.
+- A migration `Termination` só acrescenta; a volta perde os desligamentos e a trilha deles (OD-006).
+- Os efeitos na folha e no holerite estão na [PROP-007](PROP-007-folha-mensal.md). Não há rescisão nem proporcional.

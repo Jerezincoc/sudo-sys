@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, type Session } from '../api/client';
 import type { Company, Employee, SalaryHistory } from '../api/types';
 import { DataTable, hintOf, labelOf, Pager, type Action } from '../components/DataTable';
@@ -12,6 +12,7 @@ import { t } from '../i18n/pt-BR';
 import { errorMessage } from '../lib/errors';
 import { formatCpf, formatDate, formatMoney, parseMoney } from '../lib/format';
 import { isMonth } from '../lib/payslip';
+import { EmployeeImportWindow } from './EmployeeImport';
 
 export function Employees({
   session,
@@ -33,8 +34,15 @@ export function Employees({
   const canCreate = permissions.has('registry.employees.create');
   const canEdit = permissions.has('registry.employees.edit');
   const [history, setHistory] = useState<Employee | null>(null);
+  const [leaving, setLeaving] = useState<Employee | null>(null);
   const create = useCallback(() => setEditing('new'), []);
+  const [importing, setImporting] = useState(false);
   const actions: Action<Employee>[] = canEdit ? [{ label: t.common.edit, icon: 'edit', keyHint: 'F2', run: setEditing }] : [];
+  if (canEdit) {
+    const label = (employee: Employee) => (employee.terminationDate ? t.employees.terminationEdit : t.employees.terminate);
+    actions.push({ label, icon: 'logout', run: setLeaving, shortcut: 'd' });
+  }
+
   actions.push({ label: t.employees.history, icon: 'history', run: setHistory, shortcut: 's' });
   if (permissions.has('payroll.payslips.view')) {
     actions.push({ label: t.payslip.action, icon: 'payslip', run: onOpenPayslip, shortcut: 'h' });
@@ -47,6 +55,9 @@ export function Employees({
       summary={list.data ? t.employees.total(list.data.total) : t.app.loading}
       createLabel={t.employees.create}
       onCreate={canCreate ? create : undefined}
+      tools={
+        canCreate && <IconButton label={t.employeeImport.title} icon="upload" onClick={() => setImporting(true)} />
+      }
       error={list.error}
       onRetry={list.reload}
       active={active}
@@ -57,7 +68,15 @@ export function Employees({
           caption={t.employees.tab(company.legalName)}
           rows={list.data.items}
           columns={[
-            { header: t.employees.name, cell: (employee) => employee.name },
+            {
+              header: t.employees.name,
+              cell: (employee) => (
+                <>
+                  {employee.name}
+                  {employee.terminationDate && <div className="hint">{terminationNote(employee)}</div>}
+                </>
+              ),
+            },
             { header: t.employees.cpf, cell: (employee) => formatCpf(employee.cpf), className: 'code' },
             { header: t.employees.admissionDate, cell: (employee) => formatDate(employee.admissionDate), className: 'code' },
             { header: t.employees.jobTitle, cell: (employee) => employee.jobTitle },
@@ -70,6 +89,27 @@ export function Employees({
         />
       )}
       <Pager page={list.page} pages={list.pages} onChange={list.setPage} />
+      {leaving && (
+        <TerminationWindow
+          session={session}
+          employee={leaving}
+          onClose={() => setLeaving(null)}
+          onStale={list.reload}
+          onSaved={(saved) => {
+            setLeaving(null);
+            list.reload();
+            onSaved(saved);
+          }}
+        />
+      )}
+      {importing && (
+        <EmployeeImportWindow
+          session={session}
+          companyId={company.id}
+          onClose={() => setImporting(false)}
+          onImported={list.reload}
+        />
+      )}
       {history && <SalaryHistoryWindow session={session} employee={history} onClose={() => setHistory(null)} />}
       {editing && (
         <EmployeeForm
@@ -97,6 +137,10 @@ function EmployeeCard({ employee, actions }: { employee: Employee; actions: Acti
     [t.employees.admissionDate, formatDate(employee.admissionDate)],
     [t.employees.baseSalary, formatMoney(employee.baseSalary)],
   ];
+  if (employee.terminationDate) {
+    facts.push([t.employees.termination, formatDate(employee.terminationDate)]);
+    facts.push([t.employees.terminationReason, employee.terminationReason ?? '']);
+  }
 
   return (
     <aside className="card" aria-label={t.employees.card}>
@@ -204,6 +248,91 @@ function EmployeeForm({
           )}
           <ErrorText message={error} />
           <div className="buttons">
+            <button type="button" onClick={requestClose}>
+              {t.common.cancel}
+            </button>
+            <button type="submit" className="primary" disabled={busy}>
+              {busy ? t.common.saving : t.common.save}
+            </button>
+          </div>
+        </form>
+      )}
+    </Window>
+  );
+}
+
+export const terminationNote = (employee: Employee): string | null =>
+  employee.terminationDate ? t.employees.terminated(formatDate(employee.terminationDate)) : null;
+
+export function TerminationWindow({
+  session,
+  employee,
+  onClose,
+  onStale,
+  onSaved,
+}: {
+  session: Session;
+  employee: Employee;
+  onClose: () => void;
+  onStale: () => void;
+  onSaved: (employee: Employee) => void;
+}) {
+  const [date, setDate] = useState(employee.terminationDate ?? '');
+  const [reason, setReason] = useState(employee.terminationReason ?? '');
+  // Remover pede um segundo clique e não passa pela validação do formulário.
+  const [confirming, setConfirming] = useState(false);
+  const removal = useRef(false);
+  const dirty = date !== (employee.terminationDate ?? '') || reason !== (employee.terminationReason ?? '');
+
+  const { busy, error, submit } = useSubmit(
+    async () => {
+      const data = removal.current ? { terminationDate: null, reason: null } : { terminationDate: date, reason };
+      onSaved(
+        await session.request<Employee>('PUT', `/employees/${employee.id}/termination`, {
+          ...data,
+          version: employee.version,
+        }),
+      );
+    },
+    (failure) => {
+      if (failure instanceof ApiError && failure.code === 'registry.version_conflict') {
+        onStale();
+      }
+
+      return false;
+    },
+  );
+
+  return (
+    <Window title={t.employees.terminationOf(employee.name)} dirty={dirty} onClose={onClose}>
+      {(requestClose) => (
+        <form
+          onSubmit={(event) => {
+            removal.current = false;
+            void submit(event);
+          }}
+        >
+          <Field label={t.employees.terminationDate} hint={t.employees.terminationDateHint} type="date" value={date} onChange={setDate} required min={employee.admissionDate} max="9999-12-31" />
+          <Field label={t.employees.terminationReason} value={reason} onChange={setReason} required maxLength={500} />
+          <ErrorText message={error} />
+          <div className="buttons">
+            {employee.terminationDate && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={(event) => {
+                  if (!confirming) {
+                    setConfirming(true);
+                    return;
+                  }
+
+                  removal.current = true;
+                  void submit(event);
+                }}
+              >
+                {confirming ? t.employees.terminationRemoveConfirm : t.employees.terminationRemove}
+              </button>
+            )}
             <button type="button" onClick={requestClose}>
               {t.common.cancel}
             </button>

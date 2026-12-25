@@ -36,8 +36,16 @@ public sealed class PostgreSql : IAsyncLifetime
 
     public async Task<string> CreateEmptyDatabaseAsync()
     {
-        var databaseName = $"sudosys_api_{Guid.NewGuid():N}";
+        var connectionString = ReserveDatabaseName();
+        var databaseName = new NpgsqlConnectionStringBuilder(connectionString).Database;
         await ExecuteAsync(_adminConnectionString, $"CREATE DATABASE \"{databaseName}\"");
+        return connectionString;
+    }
+
+    /// <summary>Um banco que ainda não existe e é removido ao final se alguém o criar.</summary>
+    public string ReserveDatabaseName()
+    {
+        var databaseName = $"sudosys_api_{Guid.NewGuid():N}";
         lock (_databaseNames)
         {
             _databaseNames.Add(databaseName);
@@ -50,7 +58,7 @@ public sealed class PostgreSql : IAsyncLifetime
     {
         foreach (var databaseName in _databaseNames)
         {
-            await ExecuteAsync(_adminConnectionString, $"DROP DATABASE \"{databaseName}\" WITH (FORCE)");
+            await ExecuteAsync(_adminConnectionString, $"DROP DATABASE IF EXISTS \"{databaseName}\" WITH (FORCE)");
         }
     }
 

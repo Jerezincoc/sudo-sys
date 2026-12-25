@@ -20,11 +20,15 @@ public static class PermissionCatalog
     public static Permission RegistryEmployeesCreate { get; } = Create("registry.employees.create");
     public static Permission RegistryEmployeesEdit { get; } = Create("registry.employees.edit");
 
+    /// <summary>Trilha de alterações: valores antigos e autores, além do cadastro atual.</summary>
+    public static Permission RegistryHistoryView { get; } = Create("registry.history.view");
+
     public static Permission PayrollPayslipsView { get; } = Create("payroll.payslips.view");
     public static Permission PayrollRunsView { get; } = Create("payroll.runs.view");
     public static Permission PayrollRunsEdit { get; } = Create("payroll.runs.edit");
     public static Permission PayrollRunsCalculate { get; } = Create("payroll.runs.calculate");
     public static Permission PayrollRunsCheck { get; } = Create("payroll.runs.check");
+    public static Permission PayrollHistoryView { get; } = Create("payroll.history.view");
 
     public static IReadOnlySet<Permission> All { get; } = new[]
     {
@@ -40,11 +44,13 @@ public static class PermissionCatalog
         RegistryEmployeesView,
         RegistryEmployeesCreate,
         RegistryEmployeesEdit,
+        RegistryHistoryView,
         PayrollPayslipsView,
         PayrollRunsView,
         PayrollRunsEdit,
         PayrollRunsCalculate,
-        PayrollRunsCheck
+        PayrollRunsCheck,
+        PayrollHistoryView
     }.ToFrozenSet();
 
     public static bool Contains(Permission permission) => All.Contains(permission);

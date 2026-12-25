@@ -30,6 +30,9 @@ public sealed record Competencia : IComparable<Competencia>
 
     public Competencia Next() => Shift(1);
 
+    /// <summary>Falso só para 01/0001, a primeira que existe.</summary>
+    public bool HasPrevious => Year > 1 || Month > 1;
+
     public Competencia Previous() => Shift(-1);
 
     public int CompareTo(Competencia? other) =>

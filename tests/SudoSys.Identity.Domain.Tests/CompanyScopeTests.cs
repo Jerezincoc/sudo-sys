@@ -12,6 +12,19 @@ public class CompanyScopeTests
     }
 
     [Fact]
+    public void CoversOnlyWhatIsContainedInIt()
+    {
+        var first = CompanyId.New();
+        var one = CompanyScope.Specific([first]).Value;
+        var two = CompanyScope.Specific([first, CompanyId.New()]).Value;
+
+        Assert.True(CompanyScope.All().Covers(CompanyScope.All()));
+        Assert.True(two.Covers(one));
+        Assert.False(one.Covers(two));
+        Assert.False(two.Covers(CompanyScope.All()));
+    }
+
+    [Fact]
     public void SpecificAllowsOnlyListedCompanies()
     {
         var allowed = CompanyId.New();

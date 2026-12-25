@@ -28,6 +28,32 @@ export interface Employee {
   baseSalary: number;
   jobTitle: string;
   version: string;
+  /** Último dia do vínculo ("AAAA-MM-DD"); nulo enquanto não há desligamento. */
+  terminationDate?: string | null;
+  terminationReason?: string | null;
+}
+
+export interface ImportError {
+  column: string | null;
+  code: string;
+}
+
+export interface ImportRow {
+  line: number;
+  name: string;
+  cpf: string;
+  /** Com os zeros à esquerda que a planilha tirou; nulo quando nada foi completado. */
+  completedCpf: string | null;
+  admission: string;
+  salary: string;
+  jobTitle: string;
+  errors: ImportError[];
+}
+
+export interface EmployeeImport {
+  rows: ImportRow[];
+  invalid: number;
+  imported: number;
 }
 
 export interface PayslipPreview {
@@ -131,6 +157,8 @@ export interface CalculationSummary {
   unchanged: number;
   blocked: number;
   offPayroll: number;
+  /** A chave já tinha concluído este pedido: nada foi calculado agora. */
+  replayed: boolean;
 }
 
 export interface Calculation {
@@ -154,6 +182,107 @@ export interface Calculation {
   }[];
   memory: { tax: Tax; steps: CalculationStep[] }[];
   tables: { tax: Tax; effectiveFrom: string; source: string }[];
+}
+
+export interface RunPayslip {
+  calculationId: string;
+  calculatedAt: string;
+  paymentMonth: string;
+  salary: number;
+  monthSalaryInformed: boolean;
+  dependents: number;
+  admissionDate: string;
+  totals: Totals;
+  bases: Calculation['bases'];
+  fgtsRate: number;
+  lines: Calculation['lines'];
+  memory: Calculation['memory'];
+  tables: (Calculation['tables'][number] & { officiallyVerified: boolean })[];
+}
+
+export interface RunPayslipItem {
+  employment: { id: string; name: string; cpf: string; jobTitle: string; admissionDate: string };
+  situation: Situation;
+  offPayroll: boolean;
+  checked: boolean;
+  warnings: Coded[];
+  impediments: Coded[];
+  /** O resultado gravado; nulo para impedido, não calculado ou fora da folha. */
+  payslip: RunPayslip | null;
+}
+
+export interface RunPayslips {
+  runId: string;
+  competence: string;
+  paymentMonth: string;
+  warnings: Coded[];
+  company: { legalName: string; cnpj: string };
+  /** Só das linhas atuais, que são as que podem ser impressas. */
+  totals: Totals;
+  items: RunPayslipItem[];
+}
+
+export type ComparisonState = 'current' | 'outdated' | 'not_calculated' | 'blocked' | 'off_payroll' | 'terminated' | 'absent';
+
+/** Os valores são nulos quando não há resultado gravado. */
+export interface ComparisonSide {
+  state: ComparisonState;
+  salary: number | null;
+  monthSalaryInformed: boolean;
+  dependents: number | null;
+  net: number | null;
+}
+
+export interface ComparisonDifference {
+  amount: number;
+  /** Nulo quando o anterior é zero. */
+  percent: number | null;
+}
+
+export interface ComparisonLine {
+  employment: { id: string; name: string; cpf: string };
+  membership: 'stayed' | 'entered' | 'left';
+  /** Nulo quando não dá para afirmar. */
+  changed: boolean | null;
+  current: ComparisonSide;
+  previous: ComparisonSide;
+  salaryDifference: ComparisonDifference | null;
+  netDifference: ComparisonDifference | null;
+  dependentsChanged: boolean | null;
+  entries: {
+    type: MovementEntry['type'];
+    description: string;
+    before: number | null;
+    after: number | null;
+    incidencesChanged: boolean;
+  }[];
+}
+
+export interface RunComparison {
+  runId: string;
+  competence: string;
+  /** Desligados que ainda constam numa das folhas e não têm linha aqui. */
+  leftOut: number;
+  previous: { competence: string; runId: string | null; status: 'missing' | 'not_calculated' | 'available' };
+  items: ComparisonLine[];
+}
+
+export type CopySkip = 'has_movement' | 'previous_off_payroll' | 'source_changed' | 'nothing_to_copy';
+
+export interface PreviousEntries {
+  previousCompetence: string;
+  previousRunId: string | null;
+  items: {
+    employment: { id: string; name: string; cpf: string };
+    entries: MovementEntry[];
+    sourceVersion: string;
+    skip: CopySkip | null;
+  }[];
+}
+
+export interface CopyOutcome {
+  copied: string[];
+  skipped: { employmentId: string; reason: CopySkip }[];
 }
 
 export interface SalaryHistory {

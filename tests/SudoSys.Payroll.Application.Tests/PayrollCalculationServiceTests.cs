@@ -13,6 +13,7 @@ public class PayrollCalculationServiceTests
     private readonly FakeCalculations _calculations = new();
     private readonly PayrollCalculationService _service;
     private decimal _salary = 3000m;
+    private DateOnly? _termination;
 
     public PayrollCalculationServiceTests() =>
         _service = new PayrollCalculationService(_runs, _calculations, new Legal(), TimeProvider.System);
@@ -58,7 +59,21 @@ public class PayrollCalculationServiceTests
         Assert.DoesNotContain("start", _calculations.Events);
     }
 
-    private async Task<Guid> RunAsync() => (await new PayrollRunService(_runs, TimeProvider.System)
+    [Fact]
+    public async Task DesligadoAntesDaCompetenciaNaoECalculado()
+    {
+        var run = await RunAsync();
+        _termination = new DateOnly(2026, 1, 31);
+
+        var absent = await CalculateAsync(run, [Employee]);
+        _runs.Calculated.Add((run, Employee));
+        var kept = await _service.CalculateAsync(RunScope.All, run, LoadAsync, null, "outra", Guid.NewGuid());
+
+        Assert.Equal("payroll.employment_not_in_run", absent.Error.Code);
+        Assert.Equal((0, 1), (kept.Value.Counts.Calculated, kept.Value.Counts.Blocked));
+    }
+
+    private async Task<Guid> RunAsync() => (await new PayrollRunService(_runs, new Legal(), TimeProvider.System)
         .CreateAsync(RunScope.All, Company, "02/2026", "02/2026", default)).Value.Id;
 
     private Task<Result<CalculationSummary>> CalculateAsync(Guid run, IReadOnlyList<Guid>? selection = null) =>
@@ -68,7 +83,7 @@ public class PayrollCalculationServiceTests
     {
         _calculations.Events.Add("load");
         return Task.FromResult(Result.Success<IReadOnlyList<CalculationSubject>>(
-            [new(Employee, Company, new DateOnly(2025, 1, 1), new Money(_salary), "52998224725")]));
+            [new(Employee, Company, new DateOnly(2025, 1, 1), new Money(_salary), "52998224725", _termination)]));
     }
 
     private sealed class Legal : ILegalTableStore
@@ -100,6 +115,10 @@ public class PayrollCalculationServiceTests
 
         public Task<CalculationDetail?> FindAsync(Guid id, CancellationToken cancellationToken) =>
             Task.FromResult<CalculationDetail?>(null);
+
+        public Task<IReadOnlyDictionary<Guid, CalculationDetail>> FindManyAsync(
+            IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyDictionary<Guid, CalculationDetail>>(new Dictionary<Guid, CalculationDetail>());
 
         public Task AddCheckAsync(Guid calculationId, CheckMark mark, CancellationToken cancellationToken) =>
             Task.CompletedTask;

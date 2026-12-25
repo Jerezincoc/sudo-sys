@@ -34,9 +34,11 @@ export const emptyEntry = (): EntryForm => ({ description: '', type: '', amount:
 
 const answer = (value: boolean): Answer => (value ? 'yes' : 'no');
 
-export function movementForm(movement: Movement): MovementForm {
+/** Sem dependentes informados o campo abre vazio: gravar o 0 presumido apagaria o alerta. */
+export function movementForm(movement: Movement, warnings: readonly { code: string }[] = []): MovementForm {
+  const unknown = warnings.some(({ code }) => code === 'payroll.movement.dependents_not_informed');
   return {
-    dependents: String(movement.dependents),
+    dependents: unknown ? '' : String(movement.dependents),
     monthSalary: movement.monthSalary === null ? '' : formatMoney(movement.monthSalary),
     monthSalaryReason: movement.monthSalaryReason ?? '',
     offPayroll: movement.offPayroll,

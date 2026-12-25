@@ -1,6 +1,6 @@
 /*
  * Confecção da folha, contra a API real: abrir a folha → calcular → conferir pelo teclado → editar o
- * movimento (a conferência cai) → mudança no cadastro (desatualizada) → recalcular → filtros e memória.
+ * movimento (a conferência cai) → mudança no cadastro (desatualizada) → recalcular → filtros e memória → comparação com o mês anterior.
  * Todos os nomes, CPFs e valores são fictícios. Requisitos em `harness.mjs`.
  */
 import assert from 'node:assert/strict';
@@ -148,6 +148,7 @@ async function run(browser, url, setupCode, shots) {
     await field(`Incide no ${tax} do lançamento 2`).selectOption('no');
   }
 
+  await window_.getByText('“Incide: Sim” reduz a base').waitFor();
   await shot('02-movimento');
   await window_.getByRole('button', { name: 'Salvar e calcular' }).click();
   await window_.waitFor({ state: 'detached' });
@@ -162,6 +163,8 @@ async function run(browser, url, setupCode, shots) {
   // Fora da folha, com motivo.
   await line('Larissa Monteiro').focus();
   await page.keyboard.press('Enter');
+  // Dependentes que ninguém informou abrem vazios.
+  await field('Dependentes').fill('0');
   await page.getByRole('checkbox', { name: 'Fora da folha nesta competência' }).check();
   await field('Motivo').fill('Desligada em novembro');
   await page.getByRole('button', { name: 'Salvar e calcular' }).click();
@@ -180,6 +183,7 @@ async function run(browser, url, setupCode, shots) {
   await page.keyboard.press(' ');
   await sheet.getByText('só dá para conferir uma linha calculada e atualizada').waitFor();
   assert(await line('Ana Beatriz Nogueira').evaluate((row) => row === document.activeElement), 'não desce sem conferir');
+  await sheet.getByRole('rowheader', { name: 'Totais da folha (9 calculadas, 1 desatualizada)' }).waitFor();
   await shot('03-folha-conferencia-desatualizada-impedida');
 
   await sheet.getByRole('button', { name: 'Desatualizadas (1)' }).click();
@@ -205,6 +209,7 @@ async function run(browser, url, setupCode, shots) {
   // Admitido no meio do mês: informa o salário do mês e calcula.
   await line('Marcos Nunes').focus();
   await page.keyboard.press('Enter');
+  await field('Dependentes').fill('0');
   await field('Salário do mês (R$)').fill('1.190,00');
   await field('Justificativa do salário do mês').fill('17 dias de dezembro');
   await page.getByRole('button', { name: 'Salvar e calcular' }).click();
@@ -237,6 +242,89 @@ async function run(browser, url, setupCode, shots) {
   await progress(3, 11);
   await shot('06-folha-calculada');
 
+  // Holerites e resumo a partir do resultado gravado.
+  await page.evaluate(() => {
+    window.__printed = 0;
+    window.print = () => window.__printed++;
+  });
+  const asked = [];
+  page.on('dialog', (dialog) => {
+    asked.push(dialog.message());
+    void dialog.accept();
+  });
+  const view = sheet.locator('.payroll-print');
+  // Gerar o PDF dispara `afterprint`: cada medida precisa vir depois de um "Imprimir".
+  const pages = async (path) => {
+    const pdf = await page.pdf({ path, format: 'A4', margin: { top: '12mm', bottom: '12mm', left: '12mm', right: '12mm' } });
+    return pdf.toString('latin1').match(/\/Type\s*\/Page\b/g).length;
+  };
+
+  await line('Bruno Cardoso').focus();
+  await page.keyboard.press('h');
+  await view.getByText('1 holerite para imprimir').waitFor();
+  assert(await view.getByRole('cell', { name: 'Hora extra' }).isVisible(), 'lançamento avulso');
+  assert(await view.getByText('Vale-transporte').isVisible());
+  // 2.645,00 de salário + 312,40 de hora extra.
+  await view.getByText('FGTS (8% sobre 2.957,40').waitFor();
+  assert(await view.getByText('arredondamento (2 casas) ainda não validado').isVisible(), 'aviso de não validado');
+  assert.equal(await view.locator('.memory').count(), 0);
+  await shot('09-holerite-da-linha');
+  await view.getByLabel('Incluir a memória de cálculo').check();
+  await view.getByText('Faixa do INSS').first().waitFor();
+  await view.getByRole('button', { name: 'Voltar à folha' }).click();
+  assert(await line('Bruno Cardoso').evaluate((row) => row === document.activeElement), 'o foco volta à linha');
+  assert(await line('Larissa Monteiro').getByRole('button', { name: 'Holerite' }).isDisabled(), 'fora da folha');
+
+  await sheet.getByRole('button', { name: 'Holerites da folha' }).click();
+  await view.getByText('11 holerites para imprimir').waitFor();
+  assert.equal(await view.locator('.payslip').count(), 11);
+  // Imprimir pelo menu do navegador, sem reler a folha, não leva valores ao papel.
+  await page.emulateMedia({ media: 'print' });
+  assert(await view.locator('.payslip').first().isHidden(), 'sem reler não sai holerite');
+  assert(await view.getByText('Nada foi impresso').isVisible());
+  await page.emulateMedia({ media: 'screen' });
+  await page.keyboard.press('Control+p');
+  await page.waitForFunction(() => window.__printed === 1);
+  await page.emulateMedia({ media: 'print' });
+  assert.equal(await pages(), 11, 'um holerite por página');
+  await page.emulateMedia({ media: 'screen' });
+  assert.deepEqual(asked, [], 'fora da folha não pede confirmação');
+
+  // O cadastro muda com a tela aberta: imprimir relê, avisa e não imprime o que ficou velho.
+  await api('POST', `/employees/${ids['Diego Esteves']}/salary-changes`, {
+    effectiveFrom: '12/2026', baseSalary: 1800, jobTitle: 'Auxiliar de produção', reason: 'Reajuste',
+    version: (await api('GET', `/employees/${ids['Diego Esteves']}/salary-history`)).version,
+  });
+  await view.getByRole('button', { name: 'Imprimir' }).click();
+  await view.getByText('A folha mudou desde que esta tela foi aberta.').waitFor();
+  await view.getByText('10 holerites para imprimir').waitFor();
+  assert.equal(await page.evaluate(() => window.__printed), 1);
+  assert(await view.locator('.payslip.stale').getByText('NÃO IMPRIMIR').isVisible());
+  await view.getByText('Diego Esteves: Desatualizado').waitFor();
+  await shot('10-holerites-com-desatualizado');
+  await view.getByRole('button', { name: 'Imprimir' }).click();
+  await page.waitForFunction(() => window.__printed === 2);
+  assert.equal(asked.length, 1);
+  assert(asked[0].includes('Diego Esteves'), 'avisa antes de imprimir');
+  await page.emulateMedia({ media: 'print' });
+  assert(await view.locator('.payslip.stale').isHidden(), 'o desatualizado não vai para o papel');
+  await shot('12-holerite-impressao');
+  assert.equal(await pages(join(shots, '11-holerites.pdf')), 10);
+  await page.emulateMedia({ media: 'screen' });
+  await view.getByRole('button', { name: 'Voltar à folha' }).click();
+
+  await sheet.getByRole('button', { name: 'Resumo da folha' }).click();
+  await view.getByText('Resumo parcial: 1 linha está sem valores.').waitFor();
+  await view.getByRole('rowheader', { name: 'Totais (10 empregados)' }).waitFor();
+  await shot('13-resumo-da-folha');
+  await view.getByRole('button', { name: 'Imprimir' }).click();
+  await page.waitForFunction(() => window.__printed === 3);
+  await page.emulateMedia({ media: 'print' });
+  assert(await view.locator('.toolbar').isHidden(), 'no papel, só o resumo');
+  assert.equal(await pages(join(shots, '14-resumo-da-folha.pdf')), 1);
+  await page.emulateMedia({ media: 'screen' });
+  await view.getByRole('button', { name: 'Voltar à folha' }).click();
+
   // Cadastro: vigência ao mudar o salário e histórico.
   await page.getByRole('tab', { name: 'Empresas' }).click();
   await companyRow.focus();
@@ -262,6 +350,88 @@ async function run(browser, url, setupCode, shots) {
   await page.getByRole('tab', { name: /Folha — Padaria/ }).click();
   await situation('Bruno Cardoso', 'outdated');
   await progress(2, 11);
+
+  // Comparação com o mês anterior: sem folha em novembro, a tela diz isso.
+  await sheet.getByRole('button', { name: 'Calcular a folha' }).click();
+  await situation('Bruno Cardoso', 'current');
+  await line('Bruno Cardoso').focus();
+  await page.keyboard.press('a');
+  const comparison = sheet.locator('.comparison');
+  await comparison.getByText('Não há folha de 11/2026 para esta empresa').waitFor();
+  assert.equal(await comparison.getByRole('table').count(), 0);
+  await shot('20-comparacao-sem-mes-anterior');
+  await page.keyboard.press('Escape');
+  assert(await line('Bruno Cardoso').evaluate((row) => row === document.activeElement), 'Esc volta à linha');
+
+  const november = await api('POST', '/payroll/runs', { companyId: company.id, competence: '11/2026', paymentMonth: '11/2026' });
+  await page.keyboard.press('a');
+  await comparison.getByText('A folha de 11/2026 não foi calculada').waitFor();
+  await page.keyboard.press('Escape');
+
+  await api('PUT', `/payroll/runs/${november.id}/movements/${ids['Bruno Cardoso']}`, {
+    dependents: 2, offPayroll: false,
+    entries: [{ description: 'Hora extra', type: 'earning', amount: 120, inss: true, irrf: true, fgts: true }],
+  });
+  await api('POST', `/payroll/runs/${november.id}/calculate`, { idempotencyKey: 'novembro' });
+  await sheet.getByRole('button', { name: 'Comparar com o mês anterior' }).click();
+  await comparison.locator('.subtitle', { hasText: '12/2026 comparada com 11/2026' }).waitFor();
+  const compared = (name) => comparison.getByRole('row', { name: new RegExp(name) });
+  await compared('Larissa Monteiro').getByText('Saiu').waitFor();
+  await compared('Marcos Nunes').getByText('Entrou').waitFor();
+  await compared('Marcos Nunes').getByText('Não admitido').first().waitFor();
+  await compared('Bruno Cardoso').getByText('Hora extra').waitFor();
+  await compared('Ana Beatriz Nogueira').getByText('2.080,50').waitFor();
+  await shot('21-comparacao');
+
+  await comparison.getByRole('button', { name: 'Mudou ou sem comparação' }).click();
+  await compared('Heitor Iglesias').waitFor({ state: 'detached' });
+  await compared('Larissa Monteiro').waitFor();
+  await shot('22-comparacao-quem-mudou');
+  await field('Diferença mínima no líquido (%)').fill('5');
+  await comparison.getByText('2 linhas sem percentual não aparecem neste filtro.').waitFor();
+  await compared('Larissa Monteiro').waitFor({ state: 'detached' });
+  await compared('Bruno Cardoso').waitFor();
+  await shot('23-comparacao-percentual');
+  await page.keyboard.press('Escape');
+  await comparison.waitFor({ state: 'detached' });
+
+  // Cópia dos lançamentos: prévia, seleção, e quem já tem movimento é pulado.
+  const december = (await api('GET', `/payroll/runs?companyId=${company.id}`)).items.find((run) => run.competence === '12/2026');
+  const january = await api('POST', '/payroll/runs', { companyId: company.id, competence: '01/2027', paymentMonth: '01/2027' });
+  await api('PUT', `/payroll/runs/${january.id}/movements/${ids['Ana Beatriz Nogueira']}`, { dependents: 0, offPayroll: false, entries: [] });
+  for (const [name, amount] of [['Ana Beatriz Nogueira', 90], ['Camila Duarte', 75.5]]) {
+    const current = (await api('GET', `/payroll/runs/${december.id}`)).items.find((item) => item.employment.id === ids[name]);
+    await api('PUT', `/payroll/runs/${december.id}/movements/${ids[name]}`, {
+      version: current.movement.version, dependents: 0, offPayroll: false,
+      entries: [{ description: 'Adicional fictício', type: 'earning', amount, inss: true, irrf: true, fgts: true }],
+    });
+  }
+
+  await sheet.getByRole('button', { name: 'Escolher outra folha' }).click();
+  await sheet.getByRole('row', { name: /01\/2027/ }).getByRole('button', { name: 'Abrir' }).click();
+  await line('Bruno Cardoso').focus();
+  // Uma falha na prévia some ao atualizar.
+  await page.route('**/previous-entries', (route) => route.fulfill({ status: 500 }), { times: 1 });
+  await page.keyboard.press('l');
+  const copy = sheet.locator('.comparison');
+  await copy.locator('.alert').waitFor();
+  await copy.getByRole('button', { name: 'Atualizar' }).click();
+  await copy.locator('.alert').waitFor({ state: 'detached' });
+  await copy.locator('.subtitle', { hasText: 'Lançamentos da folha de 12/2026' }).waitFor();
+  assert(await copy.getByRole('checkbox', { name: 'Copiar os lançamentos de Ana Beatriz Nogueira' }).isDisabled(), 'já tem movimento');
+  assert(await copy.getByRole('button', { name: 'Copiar de 0 empregados' }).isDisabled(), 'nada vem marcado');
+  await copy.getByRole('checkbox', { name: 'Copiar os lançamentos de Camila Duarte' }).check();
+  await shot('24-copiar-lancamentos-previa');
+  await copy.getByRole('button', { name: 'Copiar de 1 empregado' }).click();
+  await copy.getByText('Lançamentos copiados para 1 empregado.').waitFor();
+  await copy.getByRole('row', { name: /Camila Duarte/ }).getByText('Já tem movimento nesta folha').waitFor();
+  await shot('25-copiar-lancamentos-feito');
+  await page.keyboard.press('Escape');
+  await copy.waitFor({ state: 'detached' });
+  await line('Camila Duarte').focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await field('Descrição do lançamento 1').inputValue(), 'Adicional fictício');
+  await page.keyboard.press('Escape');
   assert.deepEqual(problems, []);
 }
 

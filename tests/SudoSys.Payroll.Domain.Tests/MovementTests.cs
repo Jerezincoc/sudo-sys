@@ -11,6 +11,15 @@ public class MovementTests
     private static readonly EntryData Bonus = new("Bônus", EntryType.Earning, 150.25m, true, true, false);
 
     [Fact]
+    public void TiraCaracteresDeControleDoTexto()
+    {
+        var content = Content(new MovementData(
+            0, null, null, false, null, [Bonus with { Description = "Hora\u0000 extra\n" }])).Value;
+
+        Assert.Equal("Hora extra", Assert.Single(content.Entries).Description);
+    }
+
+    [Fact]
     public void AceitaConteudoCompleto()
     {
         var content = Content(new MovementData(2, 1000m, " Admitido no dia 10 ", false, null, [Bonus])).Value;

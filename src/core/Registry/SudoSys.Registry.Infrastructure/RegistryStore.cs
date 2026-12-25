@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 using SudoSys.Registry.Application;
 using SudoSys.Registry.Domain;
@@ -107,6 +108,23 @@ internal sealed class RegistryStore(RegistryDbContext context) : IRegistryStore
     public Task<Person?> FindPersonByCpfAsync(Cpf cpf, CancellationToken cancellationToken) =>
         context.Set<Person>().SingleOrDefaultAsync(person => person.Cpf == cpf, cancellationToken);
 
+    public async Task<IReadOnlyList<Person>> ListPeopleByCpfAsync(
+        IReadOnlyCollection<Cpf> cpfs, CancellationToken cancellationToken)
+    {
+        var wanted = cpfs.ToList();
+        return await context.Set<Person>().Where(person => wanted.Contains(person.Cpf)).ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlySet<PersonId>> ListEmployedAtAsync(
+        CompanyId companyId, IReadOnlyCollection<PersonId> ids, CancellationToken cancellationToken)
+    {
+        var wanted = ids.ToList();
+        return await context.Set<Employment>()
+            .Where(employment => employment.CompanyId == companyId && wanted.Contains(employment.PersonId))
+            .Select(employment => employment.PersonId)
+            .ToHashSetAsync(cancellationToken);
+    }
+
     public async Task<CompanyId?> FindCompanyIdByCnpjAsync(Cnpj cnpj, CancellationToken cancellationToken) =>
         (await context.Set<Company>().AsNoTracking()
             .SingleOrDefaultAsync(company => company.Cnpj == cnpj, cancellationToken))?.Id;
@@ -137,11 +155,55 @@ internal sealed class RegistryStore(RegistryDbContext context) : IRegistryStore
             employment => employment.PersonId == id && !allowed.Contains(employment.CompanyId), cancellationToken);
     }
 
+    public async Task<(IReadOnlyList<HistoryEntry> Items, int Total)> ListHistoryAsync(
+        HistoryFilter filter, int skip, int take, CancellationToken cancellationToken)
+    {
+        var query = context.Set<HistoryRow>().AsQueryable();
+        if (filter.CompanyId is { } company)
+        {
+            var people = context.Set<Employment>().Where(employment => employment.CompanyId == company)
+                .Select(employment => (Guid)(object)employment.PersonId);
+            query = query.Where(row => row.CompanyId == company
+                || (row.RecordType == "person" && people.Contains(row.RecordId)));
+        }
+        else
+        {
+            query = query.Where(row => row.EmploymentId == filter.EmploymentId
+                || (row.RecordType == "person" && row.RecordId == filter.PersonId));
+        }
+
+        var total = await query.CountAsync(cancellationToken);
+        var rows = await query.OrderByDescending(row => row.ChangedAt).ThenBy(row => row.Id).ThenBy(row => row.Field)
+            .Skip(skip).Take(take).ToListAsync(cancellationToken);
+        return ([.. rows.Select(row => new HistoryEntry(
+            row.ChangedAt, row.ChangedBy, row.Source, row.RecordType, row.RecordId, row.CompanyId?.Value,
+            row.EmploymentId, row.Operation, row.Field, row.ValueBefore, row.ValueAfter))], total);
+    }
+
+    public async Task<IRegistryTransaction> LockCompanyAsync(CompanyId id, CancellationToken cancellationToken)
+    {
+        var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await context.Database.ExecuteSqlAsync(
+            $"SELECT 1 FROM registry.companies WHERE id = {id.Value} FOR UPDATE", cancellationToken);
+        return new Transaction(transaction);
+    }
+
+    private sealed class Transaction(IDbContextTransaction transaction) : IRegistryTransaction
+    {
+        public Task CommitAsync(CancellationToken cancellationToken) => transaction.CommitAsync(cancellationToken);
+
+        public ValueTask DisposeAsync() => transaction.DisposeAsync();
+    }
+
     public void Add(Company company) => context.Add(company);
 
     public void Add(Person person) => context.Add(person);
 
     public void Add(Employment employment) => context.Add(employment);
+
+    public void Add(IReadOnlyList<FieldChange> changes) => context.AddRange(changes);
+
+    public void Touch(Person person) => context.Entry(person).Property(loaded => loaded.Name).IsModified = true;
 
     public uint VersionOf(object entity) => (uint)context.Entry(entity).Property("Version").CurrentValue!;
 
@@ -153,6 +215,11 @@ internal sealed class RegistryStore(RegistryDbContext context) : IRegistryStore
             return SaveOutcome.Saved;
         }
         catch (DbUpdateConcurrencyException)
+        {
+            context.ChangeTracker.Clear();
+            return SaveOutcome.Conflict;
+        }
+        catch (Exception exception) when (IsDeadlock(exception))
         {
             context.ChangeTracker.Clear();
             return SaveOutcome.Conflict;
@@ -173,4 +240,9 @@ internal sealed class RegistryStore(RegistryDbContext context) : IRegistryStore
             };
         }
     }
+
+    // O EF embrulha a falha transitória em outra exceção.
+    private static bool IsDeadlock(Exception exception) =>
+        exception is PostgresException { SqlState: PostgresErrorCodes.DeadlockDetected }
+        || (exception.InnerException is { } inner && IsDeadlock(inner));
 }

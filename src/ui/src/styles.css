@@ -173,6 +173,18 @@ td.money { font-size: 0.9375rem; font-weight: 700; }
 .filters { display: flex; gap: 0.25rem; }
 .filter { display: inline-flex; align-items: center; gap: 0.1rem; color: var(--ink-muted); font-size: 0.75rem; }
 button.icon-button[aria-pressed='true'] { background: var(--selection); border-color: var(--action); }
+.comparison .toolbar h1 { margin-right: auto; }
+.comparison .toolbar .field { width: 14rem; margin: 0; }
+.comparison-table { overflow-x: auto; }
+.comparison-table th[scope='row'] { color: inherit; font-size: inherit; font-weight: 400; }
+.comparison-table td, .comparison-table th[scope='row'] { vertical-align: top; padding-block: 0.35rem; }
+.comparison-table ul { margin: 0; padding-left: 1rem; min-width: 11rem; }
+.comparison small.block, .comparison th .name, .comparison th small { display: block; white-space: nowrap; }
+.comparison td small { white-space: nowrap; }
+.comparison td:nth-child(2) { white-space: nowrap; }
+.comparison .stale-value { color: var(--warning-ink); font-weight: 600; }
+.comparison p.count { margin: 0.25rem 0; }
+.comparison > button.primary { margin-top: var(--space); }
 .line-detail { position: sticky; bottom: -1rem; background: var(--paper); border-top: 1px solid var(--line); padding: 0.35rem 0; margin: 0; }
 .memory-panel { flex: 0 1 26rem; max-height: calc(100vh - 11rem); overflow: auto; }
 .memory-panel header { display: flex; justify-content: space-between; align-items: center; gap: var(--space); }
@@ -207,6 +219,13 @@ select { font: inherit; color: inherit; background: var(--surface); border: 1px 
 .identification dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .payslip tfoot th { white-space: normal; }
 .payslip tfoot .net > * { font-size: 1.0625rem; font-weight: 700; color: var(--ink); border-top: 3px double var(--action); border-bottom: 3px double var(--action); }
+.payroll-print .payslip { max-width: 56rem; border-top: 2px solid var(--chrome); margin-top: 1rem; }
+.payroll-print .check { display: inline-flex; align-items: center; gap: 0.4rem; margin-bottom: var(--space); }
+.payroll-summary h2 { display: none; }
+.print-only { display: none; }
+.payroll-summary th small { font-weight: 400; color: var(--ink-muted); display: block; }
+.payroll-summary th, .payroll-summary td { padding-inline: 0.4rem; }
+.payroll-summary tfoot th, .payroll-summary tfoot td { border-top: 2px solid var(--chrome); font-weight: 700; color: var(--ink); }
 .memory { margin-bottom: 0.75rem; }
 .memory caption { text-align: left; font-weight: 600; padding-bottom: 0.2rem; }
 .memory th:not(:first-child) { width: 8rem; }
@@ -228,6 +247,15 @@ select { font: inherit; color: inherit; background: var(--surface); border: 1px 
   .page-frame > .page-header > tr > td { border-bottom: 1px solid #000; padding: 0 0 0.25rem; font-weight: 600; }
   tfoot { display: table-row-group; }
   h3, caption { break-after: avoid; }
+  /* Folha: um holerite por página; o desatualizado nunca vai para o papel, nem pelo Ctrl+P. */
+  .screen-only, .payroll-print .toolbar, .payroll-print > [role='alert'], .payslip.stale { display: none !important; }
+  .payroll-print .payslip { border: 0; margin: 0; max-width: none; }
+  .payroll-print .payslip:not(.stale) ~ .payslip:not(.stale) { break-before: page; }
+  .payroll-summary { font-size: 0.7rem; }
+  .payroll-summary h2 { display: block; }
+  .payroll-print:not([data-verified]) :is(.payslip, .payroll-summary) { display: none !important; }
+  .payroll-print:not([data-verified]) .unverified-notice { display: block; }
+  .payroll-summary thead { display: table-header-group; }
 }
 
 @media (max-width: 40rem) {
@@ -237,3 +265,6 @@ select { font: inherit; color: inherit; background: var(--surface); border: 1px 
   .statusbar .who { display: none; }
   #content section { overflow-x: auto; }
 }
+
+/* Alternância entre usuários e perfis. */
+button[aria-pressed='true'] { background: var(--selection); border-color: var(--action); }
